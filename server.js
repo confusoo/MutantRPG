@@ -15,7 +15,7 @@ import { ensureSectors, activeSector, tokenOnMap, currentLevel, sectorView, sect
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
 import { createAdmin } from './admin.js';
-import { registerBlackjack, bjView } from './blackjack.js';
+import { registerBlackjack, bjView, isDealer } from './blackjack.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -463,6 +463,7 @@ io.on('connection', (socket) => {
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 0 || y < 0 || x > room.map.cols - size || y > room.map.rows - size) continue;
           if (!taken(x, y)) { tok.x = x; tok.y = y; break search; }
         }
+    isDealer(tok); // a token named after the Dealer gets his look and his cards
     room.tokens[tok.id] = tok;
     broadcast(room);
   });
