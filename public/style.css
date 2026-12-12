@@ -537,30 +537,40 @@ img.px { image-rendering: pixelated; width: 22px; height: 22px; vertical-align: 
 @media (max-width: 600px) { .reel { height: 120px; } .reel-cell { flex-basis: 104px; height: 96px; } .reel-track { padding: 10px 0; } .reel-cell .item-art, .reel-cell svg { width: 64px; height: 64px; } .barrel { width: 130px; height: 155px; } }
 
 /* always-on inventory on the map (desktop) */
-.hud { position: absolute; left: 64px; bottom: 12px; z-index: 6; width: 318px; background: rgba(20, 16, 12, .93); border: 2px solid #4b3d2c; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, .7); backdrop-filter: blur(2px); }
+.hud { position: fixed; left: 64px; top: 60vh; z-index: 6; width: 640px; max-width: calc(100vw - 16px); background: rgba(20, 16, 12, .94); border: 2px solid #4b3d2c; border-radius: 10px; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, .7); backdrop-filter: blur(2px); }
 .hud.over { outline: 2px dashed var(--base); }
-.hud header { display: flex; align-items: center; gap: 8px; }
-.hud header b { font-family: 'Special Elite', monospace; color: var(--base); font-size: 17px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud.moving { opacity: .88; box-shadow: 0 16px 40px rgba(0, 0, 0, .85); }
+.hud.gm-view { border-color: #6b5634; }
+.hud header { display: flex; align-items: center; gap: 8px; cursor: grab; user-select: none; touch-action: none; padding: 2px 0; }
+.hud.moving header { cursor: grabbing; }
+.hud header .grip { color: #6d5c45; font-size: 16px; letter-spacing: -2px; }
+.hud header b { font-family: 'Special Elite', monospace; color: var(--base); font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-who { color: var(--muted); font-size: 13px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud header b { flex: 0 1 auto; } .hud header .hud-load { margin-left: auto; }
 .hud-load { font-size: 14px; color: var(--muted); white-space: nowrap; }
 .hud-load.bad { color: var(--neg); }
 .hud-btn { width: 30px; height: 28px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); cursor: pointer; font-size: 16px; padding: 0; }
 .hud-btn:hover { border-color: var(--base); }
-.hud.min { width: 240px; }
-.hud-doll { display: grid; grid-template-columns: 58px 1fr 58px; gap: 6px; align-items: start; }
+.hud.min { width: 300px; }
+.hud-body { display: flex; gap: 10px; align-items: stretch; }
+.hud-doll { display: grid; grid-template-columns: 54px 128px 54px; gap: 6px; align-items: start; flex: none; }
 .hud .doll-side { gap: 6px; }
-.hud .slot { width: 58px; height: 58px; }
-.hud .slot .cell { width: 50px; height: 50px; margin-bottom: 7px; }
+.hud .slot { width: 54px; height: 54px; }
+.hud .slot .cell { width: 46px; height: 46px; margin-bottom: 7px; }
 .hud .doll-pic { display: flex; flex-direction: column; gap: 4px; }
-.hud .doll-pic .av-lg { aspect-ratio: 1; max-height: 150px; }
+.hud .doll-pic .av-lg { aspect-ratio: 1; width: 100%; max-height: 128px; }
 .hud-stats { display: flex; justify-content: center; gap: 14px; font-size: 15px; color: var(--muted); }
 .hud-stats b, .hud-res b { color: var(--text); }
 .hud-res { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; font-size: 13px; }
 .hud-res span { display: inline-flex; align-items: center; gap: 1px; }
-.hud-grid { max-height: 168px; overflow-y: auto; }
-.hud-bar { height: 6px; background: #120f0b; border-radius: 3px; overflow: hidden; }
+.hud-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.hud-grid { grid-template-columns: repeat(8, 1fr); max-height: 176px; overflow-y: auto; align-content: start; flex: 1; }
+.hud-bar { height: 6px; background: #120f0b; border-radius: 3px; overflow: hidden; flex: none; }
 .hud-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--skill), var(--base), var(--neg)); background-size: 300% 100%; }
+.who span.inv { cursor: pointer; }
+.who span.inv:hover { outline: 2px solid var(--base); outline-offset: 1px; }
 @media (max-width: 820px) { .hud { display: none !important; } }
-@media (max-height: 700px) { .hud .doll-pic .av-lg { aspect-ratio: 1; } .hud-grid { max-height: 110px; } }
+@media (max-height: 700px) { .hud-grid { max-height: 120px; } }
 .bag-cols { justify-content: safe center; }
 .bag.solo .bag-win { max-width: 640px; margin: 0 auto; width: 100%; }
 .bag.solo .bag-top p { display: none; }
