@@ -15,6 +15,7 @@ import { ensureSectors, activeSector, tokenOnMap, currentLevel, sectorView, regi
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
 import { createAdmin } from './admin.js';
+import { registerBlackjack, bjView } from './blackjack.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -138,6 +139,7 @@ function view(room, p) {
     handoutTs: room.handout?.ts || null,
     campaign: campaignView(ensureCampaign(room).campaign, p),
     ...sectorView(room, p),
+    bj: bjView(room, p),
   };
 }
 
@@ -428,6 +430,7 @@ io.on('connection', (socket) => {
   });
 
   items.register(on);
+  const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {
@@ -469,6 +472,7 @@ io.on('connection', (socket) => {
     tok.y = int(y, 0, room.map.rows - tok.size);
     const sector = activeSector(room);
     if (sector) sectors.explore(room, sector, tok, p);
+    blackjack.onMove(room, tok);
     broadcast(room);
   });
 

@@ -5,6 +5,7 @@ import { initBag } from './bag-ui.js';
 import { avatarHtml } from './portraits.js';
 import { initItems } from './items-ui.js';
 import { initSounds } from './sounds.js';
+import { initBlackjack } from './blackjack-ui.js';
 import { ICONS, ROLE_ICON, iconSvg, iconById } from './tokens.js';
 import { ATTRS, SKILLS, ROLES, CONDITIONS } from '/shared/sheet.js';
 import { t, setLang, getLang, onLang, translateDom, langSwitchHtml } from './i18n.js';
@@ -114,6 +115,7 @@ function setTool(tool) {
 }
 $$('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
 const sectors = initSectors({ $, $$, esc, send, toast, mapView, getState: () => S, setTool });
+const blackjack = initBlackjack({ $, send, toast, getState: () => S });
 $('#fit').onclick = () => mapView.fit();
 
 // ---------- state ----------
@@ -133,6 +135,7 @@ socket.on('state', (state) => {
   itemsUI.render();
   bag.render();
   sounds.render();
+  blackjack.update(S);
   translateDom();
 });
 
@@ -401,6 +404,7 @@ function renderTable() {
     .filter((t) => S.isGM || t.owner === S.me)
     .map((tk) => `<li><span class="tok-ic" style="--c:${tk.color}">${tk.img ? `<img src="${tk.img}" alt="">` : tk.icon ? iconSvg(tk.icon, 28) : ''}</span><span class="grow">${esc(tk.label)}${tk.hidden ? ' ' + t('(hidden)') : ''}</span>
       <button class="btn" data-tok-look="${tk.id}">${t('Look')}</button>
+      ${S.isGM && tk.icon === 'dealer' ? `<button class="btn" data-tok-shuffle="${tk.id}" title="${esc(t('Deal to everyone again'))}">${t('Shuffle')}</button>` : ''}
       ${S.isGM ? `<button class="btn" data-tok-hide="${tk.id}">${tk.hidden ? t('Show') : t('Hide')}</button>` : ''}
       <button class="btn" data-tok-del="${tk.id}">✕</button></li>`)
     .join('');
@@ -491,6 +495,7 @@ $('#tok-list').addEventListener('click', (e) => {
   if (look) openLook(look);
   if (hide) send('token:update', { id: hide, hidden: !S.tokens.find((t) => t.id === hide).hidden });
   if (del) send('token:remove', { id: del });
+  if (e.target.dataset.tokShuffle) blackjack.reset(e.target.dataset.tokShuffle).then((r) => !r?.error && toast('Shuffle'));
 });
 $('#players').addEventListener('click', (e) => {
   const id = e.target.dataset.kick;
