@@ -1,4 +1,5 @@
 import { MapView } from './map.js';
+import { initSectors } from './sectors-ui.js';
 import { initCampaign } from './campaign.js';
 import { initBag } from './bag-ui.js';
 import { avatarHtml } from './portraits.js';
@@ -100,10 +101,12 @@ const mapView = new MapView($('#map'), {
 });
 socket.on('map:bg', ({ dataUrl }) => mapView.setBg(dataUrl));
 socket.on('ping', ({ x, y, color }) => mapView.addPing(x, y, color));
-$$('[data-tool]').forEach((b) => (b.onclick = () => {
-  $$('[data-tool]').forEach((x) => x.classList.toggle('on', x === b));
-  mapView.setTool(b.dataset.tool);
-}));
+function setTool(tool) {
+  $$('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === tool));
+  mapView.setTool(tool);
+}
+$$('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
+const sectors = initSectors({ $, $$, esc, send, toast, mapView, getState: () => S, setTool });
 $('#fit').onclick = () => mapView.fit();
 
 // ---------- state ----------
@@ -118,6 +121,7 @@ socket.on('state', (state) => {
   fillSheet();
   renderTable();
   campaign.render();
+  sectors.render();
   if (first) itemsUI.setCatalog(S.isGM);
   itemsUI.render();
   bag.render();
