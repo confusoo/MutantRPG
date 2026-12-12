@@ -18,7 +18,17 @@ const PT = {
   'Reveal fog as player tokens walk': 'Revelar a névoa conforme os tokens dos jogadores andam', 'Sight (cells)': 'Visão (casas)',
   'Clear sight (cells)': 'Visão nítida (casas)', 'Dim sight (cells)': 'Visão fraca (casas)', 'Move per drag (0 = free)': 'Movimento por arrasto (0 = livre)',
   'Walls, fences and bedrock block both walking and sight. Players only see past a wall once they go through a door or gap.': 'Paredes, cercas e rocha bloqueiam o movimento e a visão. Os jogadores só veem além de uma parede depois de passar por uma porta ou brecha.',
-  'Too far: up to {n} squares per move, around walls.': 'Longe demais: até {n} casas por movimento, contornando paredes.', 'There is no way through.': 'Não há passagem.', 'Something is in the way.': 'Algo bloqueia o caminho.', 'Bedrock': 'Rocha maciça',
+  'Too far: up to {n} squares per move.': 'Longe demais: até {n} casas por movimento.',
+  'A wall is in the way: going around it takes more than {n} squares.': 'Uma parede está no caminho: contornar leva mais de {n} casas.',
+  "You can't stand there: a wall or obstacle is in the way.": 'Não dá para ficar aí: há uma parede ou obstáculo.',
+  'There is no way through: walls block every path.': 'Não há passagem: paredes bloqueiam todos os caminhos.',
+  'Break a wall (click a wall block)': 'Quebrar parede (clique num bloco de parede)',
+  'Wall or not: click or drag to switch': 'Parede ou não: clique ou arraste para trocar',
+  'Use 🧱 to decide what counts as a wall: click a wall to make it walkable, or anything else to make it a wall (drag to mark many). Red ✕ = wall, green square = walkable. Only you see the marks.': 'Use 🧱 para decidir o que conta como parede: clique numa parede para liberar a passagem, ou em qualquer outra casa para virar parede (arraste para marcar várias). ✕ vermelho = parede, quadrado verde = livre. Só você vê as marcas.',
+  'Clear wall marks': 'Limpar marcas de parede',
+  'Only walls, fences and rock can be broken.': 'Só paredes, cercas e rocha podem ser quebradas.',
+  '🔨 The wall gives way: there is a breach now.': '🔨 A parede cede: agora há uma brecha.',
+  'Use 🔨 on a wall block when a player breaks through it (e.g. a Force roll). It turns into rubble that can be walked and seen through.': 'Use 🔨 num bloco de parede quando um jogador conseguir quebrá-lo (ex.: teste de Força Bruta). Ele vira entulho, por onde dá para andar e ver.', 'Bedrock': 'Rocha maciça',
   'Entry here (map center)': 'Entrada aqui (centro do mapa)', 'Entry set.': 'Entrada definida.',
   'Hidden finds': 'Achados escondidos', 'found': 'achados',
   'Pick a kind, then use the ◆ tool and click the map to hide it. Players find it by moving a token next to it.': 'Escolha o tipo, use a ferramenta ◆ e clique no mapa para esconder. Os jogadores acham movendo um token ao lado.',
@@ -86,6 +96,8 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   };
   mk('paint', '🖌', 'Paint tiles');
   mk('item', '◆', 'Hide a find');
+  mk('break', '🔨', 'Break a wall (click a wall block)');
+  mk('wall', '🧱', 'Wall or not: click or drag to switch');
 
   const badge = document.createElement('div');
   badge.id = 'sector-badge';
@@ -163,7 +175,8 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   buildCard();
   onLang(() => {
     buildCard();
-    for (const b of tools.querySelectorAll('.sector-only')) b.title = t(b.dataset.tool === 'paint' ? 'Paint tiles' : 'Hide a find');
+    const titles = { paint: 'Paint tiles', item: 'Hide a find', break: 'Break a wall (click a wall block)', wall: 'Wall or not: click or drag to switch' };
+    for (const b of tools.querySelectorAll('.sector-only')) b.title = t(titles[b.dataset.tool]);
     render();
   });
 
@@ -180,6 +193,9 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
       const c = mapView.c, g = S().map.grid;
       const x = Math.floor((c.clientWidth / 2 - mapView.cam.x) / mapView.cam.z / g), y = Math.floor((c.clientHeight / 2 - mapView.cam.y) / mapView.cam.z / g);
       send('sector:update', { id: S().sector.id, start: { x, y } }).then(() => toast(t('Entry set.')));
+    } else if (act === 'walls-clear') {
+      const cells = Object.keys(S().sector.walls || {}).map((k) => k.split(',').map(Number));
+      send('sector:walls', { cells, mode: 'clear' });
     } else if (act === 'kind') { itemKind = b.dataset.kind; setTool('item'); render(); }
     else if (act === 'tile') { mapView.brush = b.dataset.tile; setTool('paint'); render(); }
     else if (act === 'fl-go') send('sector:floor', { op: 'switch', index: Number(b.dataset.i) });
@@ -224,6 +240,8 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     send('sector:item', { op: 'add', kind: itemKind, x, y }).then((r) => { if (r?.id) { selectedItem = r.id; render(); } });
   };
   mapView.api.paintTiles = (cells, tile) => send('sector:paint', { cells, tile });
+  mapView.api.breakWall = (x, y) => send('sector:break', { x, y });
+  mapView.api.markWalls = (cells, mode) => send('sector:walls', { cells, mode });
 
   const swatches = new Map();
   const swatch = (ch) => {
@@ -275,6 +293,9 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
         <label>${t('Dim sight (cells)')}<input data-sf="glimpse" type="number" min="0" max="20" value="${sec.glimpse ?? 10}" style="width:60px" /></label>
         <label>${t('Move per drag (0 = free)')}<input data-sf="moveLimit" type="number" min="0" max="30" value="${sec.moveLimit ?? 4}" style="width:60px" /></label>
         <p class="muted">${t('Walls, fences and bedrock block both walking and sight. Players only see past a wall once they go through a door or gap.')}</p>
+        <p class="muted">${t('Use 🔨 on a wall block when a player breaks through it (e.g. a Force roll). It turns into rubble that can be walked and seen through.')}</p>
+        <p class="muted">${t('Use 🧱 to decide what counts as a wall: click a wall to make it walkable, or anything else to make it a wall (drag to mark many). Red ✕ = wall, green square = walkable. Only you see the marks.')}</p>
+        ${Object.keys(sec.walls || {}).length ? `<div class="row"><button class="btn" data-sg="walls-clear">${t('Clear wall marks')} (${Object.keys(sec.walls).length})</button></div>` : ''}
       </div>
       <div class="row"><button class="btn" data-sg="entry">${t('Entry here (map center)')}</button></div>
       <h4>${t('Floors')}</h4>

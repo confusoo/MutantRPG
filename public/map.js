@@ -3,13 +3,13 @@
 // A Zone sector replaces the background image with a pixel-art tile map.
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
-import { reachable } from '/shared/sector-rules.js';
+import { reachable, checkMove, effective, BLOCK } from '/shared/sector-rules.js';
 
 export class MapView {
   constructor(canvas, api) {
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
-    this.api = api; // { moveToken, ping, paintFog, paintTiles, itemClick, notice }
+    this.api = api; // { moveToken, ping, paintFog, paintTiles, itemClick, breakWall, notice }
     this.cam = { x: 40, y: 40, z: 1 };
     this.tool = 'move';
     this.state = null;
@@ -161,6 +161,20 @@ export class MapView {
         this.api.itemClick?.(x, y, this.state.sector.items.find((it) => it.x === x && it.y === y));
       return;
     }
+    if (this.tool === 'break' && this.state.isGM && this.state.sector) {
+      const x = Math.floor(w.x / this.g), y = Math.floor(w.y / this.g);
+      if (x >= 0 && y >= 0 && x < this.state.map.cols && y < this.state.map.rows) this.api.breakWall?.(x, y);
+      return;
+    }
+    if (this.tool === 'wall' && this.state.isGM && this.state.sector) {
+      // the first cell decides: a wall becomes passable, anything else becomes a wall
+      const sec = this.state.sector, x = Math.floor(w.x / this.g), y = Math.floor(w.y / this.g);
+      const tiles = effective(sec.tiles, this.state.map.cols, sec.walls);
+      const mode = BLOCK.has(tiles[y * this.state.map.cols + x]) ? 'p' : 'b';
+      this.paint = { wall: mode, cells: new Map() };
+      this.paintCell(w);
+      return;
+    }
     if (this.tool === 'paint' && this.state.isGM && this.state.sector) {
       this.paint = { tile: this.brush, cells: new Map() };
       this.paintCell(w);
@@ -210,7 +224,8 @@ export class MapView {
     if (this.pointers.size < 2) this.pinch = null;
     if (this.paint) {
       const cells = [...this.paint.cells.values()];
-      if (cells.length && this.paint.tile) this.api.paintTiles?.(cells, this.paint.tile);
+      if (cells.length && this.paint.wall) this.api.markWalls?.(cells, this.paint.wall);
+      else if (cells.length && this.paint.tile) this.api.paintTiles?.(cells, this.paint.tile);
       else if (cells.length) this.api.paintFog(cells, this.paint.reveal);
       this.paint = null;
     }
@@ -223,8 +238,10 @@ export class MapView {
       if (nx === t.x && ny === t.y) { /* dropped where it was */ }
       else if (reach && !reach.has(`${nx},${ny}`)) {
         // the server would refuse it too: snap back and say why
-        const n = this.state.sector.moveLimit;
-        this.api.notice?.(n ? 'Too far: up to {n} squares per move, around walls.' : 'There is no way through.', { n });
+        const n = this.state.sector.moveLimit ?? 4;
+        const { cols, rows } = this.state.map;
+        const why = checkMove(effective(this.state.sector.tiles, cols, this.state.sector.walls), cols, rows, t, nx, ny, n);
+        this.api.notice?.(why.error || 'There is no way through: walls block every path.', { n });
       } else {
         t.x = nx;
         t.y = ny;
@@ -241,7 +258,7 @@ export class MapView {
     const sec = this.state.sector;
     if (!sec || this.state.isGM) return null;
     const { cols, rows } = this.state.map;
-    return reachable(sec.tiles, cols, rows, t, sec.moveLimit ?? 4);
+    return reachable(effective(sec.tiles, cols, sec.walls), cols, rows, t, sec.moveLimit ?? 4);
   }
 
   paintCell(w) {
@@ -251,7 +268,7 @@ export class MapView {
     const k = `${x},${y}`;
     if (this.paint.cells.has(k)) return;
     this.paint.cells.set(k, [x, y]);
-    if (this.paint.tile) { this.dirty = true; return; }
+    if (this.paint.tile || this.paint.wall) { this.dirty = true; return; }
     if (this.paint.reveal) revealed[k] = 1;
     else delete revealed[k];
     this.dirty = true;
@@ -287,6 +304,28 @@ export class MapView {
     if (this.paint?.tile) {
       ctx.fillStyle = 'rgba(242,193,78,0.35)';
       for (const [x, y] of this.paint.cells.values()) ctx.fillRect(x * g, y * g, g, g);
+    }
+
+    // the GM's wall marks: red cross = counts as a wall, green ring = walkable
+    if (isGM && this.state.sector) {
+      const marks = { ...(this.state.sector.walls || {}) };
+      if (this.paint?.wall) for (const k of this.paint.cells.keys()) marks[k] = this.paint.wall;
+      ctx.lineWidth = Math.max(2, 3 / this.cam.z);
+      for (const [k, m] of Object.entries(marks)) {
+        const [x, y] = k.split(',').map(Number);
+        if (m === 'b') {
+          ctx.fillStyle = 'rgba(217,83,79,0.28)';
+          ctx.fillRect(x * g, y * g, g, g);
+          ctx.strokeStyle = 'rgba(217,83,79,0.9)';
+          ctx.beginPath();
+          ctx.moveTo(x * g + g * 0.2, y * g + g * 0.2); ctx.lineTo(x * g + g * 0.8, y * g + g * 0.8);
+          ctx.moveTo(x * g + g * 0.8, y * g + g * 0.2); ctx.lineTo(x * g + g * 0.2, y * g + g * 0.8);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = 'rgba(120,200,110,0.9)';
+          ctx.strokeRect(x * g + 4, y * g + 4, g - 8, g - 8);
+        }
+      }
     }
 
     // grid
