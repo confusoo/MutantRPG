@@ -1,0 +1,247 @@
+// GM panel for Zone sectors: generate pixel-art sector maps, switch the table
+// between them as the group advances, paint tiles and hide finds.
+import { TILE_INFO, tileSwatch, itemIcon } from './tiles.js';
+
+// Interface text goes through t() with English keys. The app's i18n module
+// (when present) translates; this file brings its own pt-BR strings.
+const PT = {
+  'Zone sectors': 'Setores da Zona',
+  'Generate the Zone pack (one sector of each environment)': 'Gerar o pacote da Zona (um setor de cada ambiente)',
+  'Environment': 'Ambiente', 'Size': 'Tamanho', 'Name (optional)': 'Nome (opcional)', 'Seed (optional)': 'Semente (opcional)',
+  'Generate': 'Gerar', 'Generate & open': 'Gerar e abrir', 'Small': 'Pequeno', 'Medium': 'Médio', 'Large': 'Grande', 'Huge': 'Enorme',
+  'No sectors yet. Generate one, or the whole pack.': 'Nenhum setor ainda. Gere um, ou o pacote inteiro.',
+  'On the table': 'Na mesa', 'Open': 'Abrir', 'Next sector ▶': 'Próximo setor ▶', '◀ Previous': '◀ Anterior',
+  'Free map (image)': 'Mapa livre (imagem)', 'New terrain': 'Novo terreno', 'Delete': 'Excluir',
+  'Delete this sector, its fog and its finds?': 'Excluir este setor, a névoa e os achados dele?',
+  'Make new terrain and new finds for this sector?': 'Gerar novo terreno e novos achados para este setor?',
+  'Sector name': 'Nome do setor', 'Rot level': 'Nível de Podridão',
+  'Reveal fog as player tokens walk': 'Revelar a névoa conforme os tokens dos jogadores andam', 'Sight (cells)': 'Visão (casas)',
+  'Entry here (map center)': 'Entrada aqui (centro do mapa)', 'Entry set.': 'Entrada definida.',
+  'Hidden finds': 'Achados escondidos', 'found': 'achados',
+  'Pick a kind, then use the ◆ tool and click the map to hide it. Players find it by moving a token next to it.': 'Escolha o tipo, use a ferramenta ◆ e clique no mapa para esconder. Os jogadores acham movendo um token ao lado.',
+  'Kind': 'Tipo', 'Name': 'Nome', 'Found': 'Achado', 'Hidden': 'Escondido', 'Show on map': 'Mostrar no mapa', 'Remove': 'Remover',
+  'Rename': 'Renomear', 'GM note': 'Nota do Mestre',
+  'Brush': 'Pincel', 'Pick a tile, then use the 🖌 tool and drag on the map.': 'Escolha um tile, use a ferramenta 🖌 e arraste no mapa.',
+  'Artifact': 'Artefato', 'Scrap': 'Sucata', 'Grub': 'Grude', 'Water': 'Água', 'Bullets': 'Balas', 'Threat': 'Ameaça', 'Marker': 'Marcador',
+  'Paint tiles': 'Pintar tiles', 'Hide a find': 'Esconder um achado', 'Sector made.': 'Setor criado.',
+  'Players found': 'Os jogadores acharam', 'Creating the Zone pack…': 'Criando o pacote da Zona…', 'Zone pack ready.': 'Pacote da Zona pronto.',
+  'Rot 0 · oasis': 'Podridão 0 · oásis', 'Rot 1 · weak': 'Podridão 1 · fraca', 'Rot 2 · strong': 'Podridão 2 · forte', 'Rot 3 · hotspot': 'Podridão 3 · foco',
+  'Dirt': 'Terra', 'Dry grass': 'Capim seco', 'Green grass': 'Grama', 'Brush ': 'Mato', 'Tree': 'Árvore', 'Dead tree': 'Árvore morta', 'Log / planks': 'Tronco / tábuas',
+  'Shallow water': 'Água rasa', 'Deep water': 'Água funda', 'Mud': 'Lama', 'Reeds': 'Junco', 'Ash': 'Cinzas', 'Scorched ground': 'Chão queimado', 'Rocks': 'Pedras',
+  'Rubble': 'Entulho', 'Concrete wall': 'Parede de concreto', 'Brick wall': 'Parede de tijolo', 'Wall with vines': 'Parede com trepadeiras', 'Scrap wall': 'Parede de sucata',
+  'Floor': 'Piso', 'Metal floor': 'Piso de metal', 'Furniture': 'Móveis', 'Asphalt': 'Asfalto', 'Road marking': 'Faixa de estrada', 'Car wreck': 'Carcaça de carro',
+  'Machinery': 'Maquinário', 'Pipes': 'Canos', 'Fence': 'Cerca', 'Rot pool': 'Poça de Podridão', 'Campfire': 'Fogueira', 'Tent': 'Barraca',
+};
+let t = (s) => PT[s] || s;
+import('./i18n.js')
+  .then((m) => {
+    if (m.addPT) m.addPT(PT);
+    if (m.t) t = m.t;
+  })
+  .catch(() => {});
+
+// environments, in the order of the Zone table (keys match sectors.js)
+export const ENVS = [
+  ['campo', 'Campo'], ['cratera', 'Cratera Enorme'], ['deserto', 'Deserto de Cinzas'], ['fabricas', 'Fábricas Abandonadas'],
+  ['mata_densa', 'Mata Densa'], ['mata_morta', 'Mata Morta'], ['matagal', 'Matagal'], ['pantano', 'Pântano'], ['povoado', 'Povoado'],
+  ['ruinas_desabando', 'Ruínas Desabando'], ['ruinas_deterioradas', 'Ruínas Deterioradas'], ['ruinas_encobertas', 'Ruínas Encobertas'], ['ruinas_intactas', 'Ruínas Intactas'],
+];
+const ENV_NAME = Object.fromEntries(ENVS);
+// fixed seeds for the ready-made pack, so every table gets the same Zone
+const PACK_SEEDS = { campo: 1101, cratera: 1202, deserto: 1303, fabricas: 1404, mata_densa: 1505, mata_morta: 1606, matagal: 1707, pantano: 1808, povoado: 1909, ruinas_desabando: 2010, ruinas_deterioradas: 2111, ruinas_encobertas: 2212, ruinas_intactas: 2313 };
+const KINDS = [['artifact', 'Artifact'], ['scrap', 'Scrap'], ['grub', 'Grub'], ['water', 'Water'], ['bullets', 'Bullets'], ['threat', 'Threat'], ['note', 'Marker']];
+
+export function initSectors({ $, $$, esc, send, toast, mapView, getState, setTool }) {
+  const S = () => getState();
+  let itemKind = 'artifact';
+  let selectedItem = null;
+  let scrolledTo = null;
+
+  // map tools (GM only, shown while a sector is on the table)
+  const tools = $('#tools');
+  const fitBtn = $('#fit');
+  const mk = (tool, label, title) => {
+    const b = document.createElement('button');
+    b.className = 'tool gm-only sector-only';
+    b.dataset.tool = tool;
+    b.textContent = label;
+    b.title = t(title);
+    tools.insertBefore(b, fitBtn);
+    b.onclick = () => setTool(tool);
+    return b;
+  };
+  mk('paint', '🖌', 'Paint tiles');
+  mk('item', '◆', 'Hide a find');
+
+  const badge = document.createElement('div');
+  badge.id = 'sector-badge';
+  badge.className = 'sector-badge hidden';
+  $('#mapwrap').appendChild(badge);
+
+  // the GM card, at the top of the Zone tab
+  const card = document.createElement('section');
+  card.className = 'card gm-only';
+  card.id = 'sectors-card';
+  const zone = $('#tab-zone');
+  zone.insertBefore(card, zone.children[1] || null);
+
+  card.innerHTML = `
+    <h3>${t('Zone sectors')}</h3>
+    <div class="grid2">
+      <label>${t('Environment')}<select id="sg-env">${ENVS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></label>
+      <label>${t('Size')}<select id="sg-size">
+        <option value="p">${t('Small')} 32×24</option><option value="m">${t('Medium')} 48×36</option>
+        <option value="g" selected>${t('Large')} 64×48</option><option value="gg">${t('Huge')} 96×72</option></select></label>
+      <label>${t('Name (optional)')}<input id="sg-name" maxlength="40" /></label>
+      <label>${t('Seed (optional)')}<input id="sg-seed" type="number" min="1" /></label>
+    </div>
+    <div class="row"><button id="sg-gen" class="btn">${t('Generate')}</button><button id="sg-open" class="btn primary">${t('Generate & open')}</button></div>
+    <div class="row"><button id="sg-pack" class="btn">${t('Generate the Zone pack (one sector of each environment)')}</button></div>
+    <ul id="sg-list" class="sector-list"></ul>
+    <div class="row"><button id="sg-prev" class="btn">${t('◀ Previous')}</button><button id="sg-next" class="btn primary">${t('Next sector ▶')}</button><button id="sg-free" class="btn">${t('Free map (image)')}</button></div>
+    <div id="sg-current"></div>`;
+
+  const gen = async (open) => {
+    const res = await send('sector:generate', {
+      env: $('#sg-env').value,
+      size: $('#sg-size').value,
+      name: $('#sg-name').value,
+      seed: Number($('#sg-seed').value) || undefined,
+      open,
+    });
+    if (res?.ok) { toast(t('Sector made.')); $('#sg-name').value = ''; $('#sg-seed').value = ''; }
+  };
+  $('#sg-gen').onclick = () => gen(false);
+  $('#sg-open').onclick = () => gen(true);
+  $('#sg-pack').onclick = async () => {
+    toast(t('Creating the Zone pack…'));
+    for (const [env, name] of ENVS) await send('sector:generate', { env, size: 'g', seed: PACK_SEEDS[env], name });
+    toast(t('Zone pack ready.'));
+  };
+  const step = (d) => {
+    const list = S().sectors || [];
+    if (!list.length) return;
+    const i = list.findIndex((s) => s.id === S().sector?.id);
+    const j = i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + d));
+    if (j !== i) send('sector:switch', { id: list[j].id });
+  };
+  $('#sg-next').onclick = () => step(1);
+  $('#sg-prev').onclick = () => step(-1);
+  $('#sg-free').onclick = () => send('sector:switch', { id: null });
+
+  card.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sg]');
+    if (!b) return;
+    const id = b.dataset.id;
+    const act = b.dataset.sg;
+    if (act === 'open') send('sector:switch', { id });
+    else if (act === 'up' || act === 'down') send('sector:move', { id, dir: act === 'up' ? -1 : 1 });
+    else if (act === 'reroll' && confirm(t('Make new terrain and new finds for this sector?'))) send('sector:reroll', { id });
+    else if (act === 'del' && confirm(t('Delete this sector, its fog and its finds?'))) send('sector:delete', { id });
+    else if (act === 'entry') {
+      const c = mapView.c, g = S().map.grid;
+      const x = Math.floor((c.clientWidth / 2 - mapView.cam.x) / mapView.cam.z / g), y = Math.floor((c.clientHeight / 2 - mapView.cam.y) / mapView.cam.z / g);
+      send('sector:update', { id: S().sector.id, start: { x, y } }).then(() => toast(t('Entry set.')));
+    } else if (act === 'kind') { itemKind = b.dataset.kind; setTool('item'); render(); }
+    else if (act === 'tile') { mapView.brush = b.dataset.tile; setTool('paint'); render(); }
+    else if (act === 'found') send('sector:item', { op: 'set', id, found: b.dataset.v === '1' });
+    else if (act === 'rm') send('sector:item', { op: 'remove', id });
+    else if (act === 'goto') {
+      const it = S().sector.items.find((x) => x.id === id);
+      if (it) { centerOn(it.x, it.y); mapView.addPing(it.x + 0.5, it.y + 0.5, '#f2c14e'); }
+    } else if (act === 'rename') {
+      const it = S().sector.items.find((x) => x.id === id);
+      const name = it && prompt(t('Rename'), it.name);
+      if (name) send('sector:item', { op: 'set', id, name });
+    } else if (act === 'note') {
+      const it = S().sector.items.find((x) => x.id === id);
+      const note = it && prompt(t('GM note'), it.note || '');
+      if (note !== null && note !== undefined) send('sector:item', { op: 'set', id, note });
+    }
+  });
+  card.addEventListener('change', (e) => {
+    const f = e.target.dataset.sf;
+    if (!f || !S().sector) return;
+    const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    send('sector:update', { id: S().sector.id, [f]: f === 'rot' || f === 'sight' ? Number(v) : v });
+  });
+
+  function centerOn(x, y) {
+    const g = S().map.grid, c = mapView.c;
+    mapView.cam.x = c.clientWidth / 2 - (x + 0.5) * g * mapView.cam.z;
+    mapView.cam.y = c.clientHeight / 2 - (y + 0.5) * g * mapView.cam.z;
+    mapView.dirty = true;
+  }
+
+  // the ◆ tool: click an empty cell to hide a find there, or a find to select it
+  mapView.api.itemClick = (x, y, existing) => {
+    if (existing) { selectedItem = existing.id; render(); return; }
+    send('sector:item', { op: 'add', kind: itemKind, x, y }).then((r) => { if (r?.id) { selectedItem = r.id; render(); } });
+  };
+  mapView.api.paintTiles = (cells, tile) => send('sector:paint', { cells, tile });
+
+  const swatches = new Map();
+  const swatch = (ch) => {
+    if (!swatches.has(ch)) swatches.set(ch, tileSwatch(ch, 28).toDataURL());
+    return swatches.get(ch);
+  };
+  const icon = (k) => {
+    if (!swatches.has('i:' + k)) swatches.set('i:' + k, itemIcon(k).toDataURL());
+    return swatches.get('i:' + k);
+  };
+
+  function render() {
+    const st = S();
+    if (!st) return;
+    const sec = st.sector;
+    document.body.classList.toggle('has-sector', !!sec);
+    badge.classList.toggle('hidden', !sec);
+    if (sec) badge.textContent = `${sec.name} · ${t('Rot level')} ${sec.rot}`;
+    if (!st.isGM) return;
+
+    const list = st.sectors || [];
+    $('#sg-list').innerHTML = list.length
+      ? list.map((s, i) => `<li class="${s.id === sec?.id ? 'on' : ''}">
+          <span class="grow"><b>${i + 1}. ${esc(s.name)}</b><br><span class="muted">${esc(ENV_NAME[s.env] || s.env)} · ${s.cols}×${s.rows} · ${s.found}/${s.total} ${t('found')}</span></span>
+          ${s.id === sec?.id ? `<span class="pill">${t('On the table')}</span>` : `<button class="btn primary" data-sg="open" data-id="${s.id}">${t('Open')}</button>`}
+          <button class="btn" data-sg="up" data-id="${s.id}" title="↑">↑</button><button class="btn" data-sg="down" data-id="${s.id}" title="↓">↓</button>
+          <button class="btn" data-sg="reroll" data-id="${s.id}" title="${t('New terrain')}">🎲</button>
+          <button class="btn" data-sg="del" data-id="${s.id}" title="${t('Delete')}">✕</button></li>`).join('')
+      : `<li class="muted">${t('No sectors yet. Generate one, or the whole pack.')}</li>`;
+
+    const cur = $('#sg-current');
+    if (!sec) { cur.innerHTML = ''; return; }
+    // keep typing focus while state updates arrive
+    if (cur.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    const found = sec.items.filter((i) => i.found).length;
+    cur.innerHTML = `
+      <h4>${esc(sec.name)}</h4>
+      <div class="grid2">
+        <label>${t('Sector name')}<input data-sf="name" value="${esc(sec.name)}" maxlength="40" /></label>
+        <label>${t('Rot level')}<select data-sf="rot">${['Rot 0 · oasis', 'Rot 1 · weak', 'Rot 2 · strong', 'Rot 3 · hotspot'].map((n, i) => `<option value="${i}" ${i === sec.rot ? 'selected' : ''}>${t(n)}</option>`).join('')}</select></label>
+      </div>
+      <div class="row">
+        <label class="check"><input type="checkbox" data-sf="autoReveal" ${sec.autoReveal ? 'checked' : ''} /> ${t('Reveal fog as player tokens walk')}</label>
+        <label>${t('Sight (cells)')}<input data-sf="sight" type="number" min="1" max="12" value="${sec.sight || 4}" style="width:60px" /></label>
+      </div>
+      <div class="row"><button class="btn" data-sg="entry">${t('Entry here (map center)')}</button></div>
+      <h4>${t('Hidden finds')} <span class="muted">${found}/${sec.items.length} ${t('found')}</span></h4>
+      <p class="muted">${t('Pick a kind, then use the ◆ tool and click the map to hide it. Players find it by moving a token next to it.')}</p>
+      <div class="row kinds">${KINDS.map(([k, n]) => `<button class="btn ${k === itemKind ? 'on' : ''}" data-sg="kind" data-kind="${k}"><img src="${icon(k)}" alt="" class="px" /> ${t(n)}</button>`).join('')}</div>
+      <ul class="find-list">${sec.items.map((it) => `<li class="${it.found ? 'found' : ''} ${it.id === selectedItem ? 'sel' : ''}">
+          <img src="${icon(it.kind)}" alt="" class="px" />
+          <span class="grow">${esc(it.name)} <span class="muted">(${it.x},${it.y})</span>${it.note ? `<br><span class="muted">${esc(it.note)}</span>` : ''}</span>
+          <button class="btn" data-sg="goto" data-id="${it.id}" title="${t('Show on map')}">◎</button>
+          <button class="btn" data-sg="rename" data-id="${it.id}" title="${t('Rename')}">✎</button>
+          <button class="btn" data-sg="note" data-id="${it.id}" title="${t('GM note')}">🗒</button>
+          <button class="btn" data-sg="found" data-id="${it.id}" data-v="${it.found ? 0 : 1}">${it.found ? t('Hidden') : t('Found')}</button>
+          <button class="btn" data-sg="rm" data-id="${it.id}" title="${t('Remove')}">✕</button></li>`).join('')}</ul>
+      <h4>${t('Brush')}</h4>
+      <p class="muted">${t('Pick a tile, then use the 🖌 tool and drag on the map.')}</p>
+      <div class="palette">${TILE_INFO.map(([ch, n]) => `<button class="sw ${ch === mapView.brush ? 'on' : ''}" data-sg="tile" data-tile="${esc(ch)}" title="${esc(t(n === 'Brush' ? 'Brush ' : n))}"><img src="${swatch(ch)}" alt="${esc(n)}" class="px" /></button>`).join('')}</div>`;
+    const sel = cur.querySelector('.find-list .sel');
+    if (sel && scrolledTo !== selectedItem) { sel.scrollIntoView({ block: 'nearest' }); scrolledTo = selectedItem; }
+  }
+
+  return { render };
+}

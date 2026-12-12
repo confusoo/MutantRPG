@@ -259,3 +259,28 @@ body.gm .gm-hide { display: none !important; }
   .mobile-tabs { display: flex; background: var(--panel); border-top: 2px solid var(--rust2); height: 52px; padding-bottom: env(safe-area-inset-bottom); }
   .toast { bottom: 70px; }
 }
+
+/* ---------- Zone sectors ---------- */
+body:not(.has-sector) .sector-only { display: none; }
+.sector-badge {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  background: rgba(20, 17, 13, 0.85); border: 1px solid var(--line); border-bottom: 2px solid var(--rust);
+  padding: 4px 14px; border-radius: 6px; font-size: 15px; color: var(--base); pointer-events: none;
+  max-width: calc(100% - 140px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sector-list, .find-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.find-list { max-height: 280px; overflow: auto; }
+.sector-list li, .find-list li { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); }
+.sector-list li.on { border-color: var(--base); }
+.sector-list .btn, .find-list .btn { padding: 4px 8px; min-height: 32px; }
+.find-list li.found { opacity: 0.7; }
+.find-list li.sel { border-color: var(--base); }
+.sector-list .grow, .find-list .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pill { font-size: 13px; padding: 2px 8px; border-radius: 10px; background: var(--rust2); color: #fff4e0; }
+img.px { image-rendering: pixelated; width: 22px; height: 22px; vertical-align: middle; }
+.kinds { flex-wrap: wrap; }
+.kinds .btn.on, .palette .sw.on { border-color: var(--base); background: var(--rust2); }
+.palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; margin-top: 6px; }
+.palette .sw { padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); cursor: pointer; min-height: 40px; }
+.palette .sw img { width: 30px; height: 30px; }
+#sg-pack { white-space: normal; text-align: left; }

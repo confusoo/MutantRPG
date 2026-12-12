@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
 import { createAuth } from './auth.js';
+import { ensureSectors, activeSector, tokenOnMap, sectorView, registerSectorHandlers } from './sectors.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -63,7 +64,8 @@ function makeRoom(code) {
     sheets: {},
     tokens: {},
     log: [],
-    map: { bg: null, bgVersion: 0, grid: 70, cols: 24, rows: 16, fog: true, revealed: {} },
+    map: { bg: null, bgVersion: 0, grid: 70, cols: 24, rows: 16, fog: true, revealed: {}, sectorId: null },
+    sectors: {},
     handout: null,
     campaign: blankCampaign(),
   };
@@ -111,19 +113,21 @@ function tokenVisible(room, tok, p) {
 }
 
 function view(room, p) {
+  ensureSectors(room);
   const online = onlineIds(room.code);
-  const { bg, ...map } = room.map;
+  const { bg, classic, ...map } = room.map;
   return {
     code: room.code,
     me: p.id,
     isGM: !!p.isGM,
     players: Object.values(room.players).map(({ id, name, color, isGM }) => ({ id, name, color, isGM, online: online.has(id) })),
     sheets: room.sheets,
-    tokens: Object.values(room.tokens).filter((t) => tokenVisible(room, t, p)),
+    tokens: Object.values(room.tokens).filter((t) => tokenOnMap(room, t) && tokenVisible(room, t, p)),
     log: room.log.filter((e) => !e.secret || p.isGM || e.by === p.id),
     map: { ...map, hasBg: !!bg },
     handoutTs: room.handout?.ts || null,
     campaign: campaignView(ensureCampaign(room).campaign, p),
+    ...sectorView(room, p),
   };
 }
 
@@ -315,8 +319,10 @@ io.on('connection', (socket) => {
       size,
       hidden: p.isGM ? !!t.hidden : false,
     };
+    // GM tokens (NPCs, threats) live in the sector they were placed in
+    if (!tok.owner && room.map.sectorId) tok.sector = room.map.sectorId;
     // don't stack on top of another token: walk outward to the nearest free cell
-    const taken = (x, y) => Object.values(room.tokens).some((o) => x < o.x + o.size && x + size > o.x && y < o.y + o.size && y + size > o.y);
+    const taken = (x, y) => Object.values(room.tokens).some((o) => tokenOnMap(room, o) && x < o.x + o.size && x + size > o.x && y < o.y + o.size && y + size > o.y);
     search: for (let r = 0; r < 12; r++)
       for (let dx = -r; dx <= r; dx++)
         for (let dy = -r; dy <= r; dy++) {
@@ -335,6 +341,8 @@ io.on('connection', (socket) => {
     if (!canTouch(p, tok)) return { error: 'Not your token.' };
     tok.x = int(x, 0, room.map.cols - tok.size);
     tok.y = int(y, 0, room.map.rows - tok.size);
+    const sector = activeSector(room);
+    if (sector) sectors.explore(room, sector, tok, p);
     broadcast(room);
   });
 
@@ -357,8 +365,12 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // ----- Zone sectors (pixel-art maps, hidden finds) -----
+  const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, io });
+
   // ----- map -----
   on('map:bg', { gm: true }, (room, _p, { dataUrl, width, height }) => {
+    if (dataUrl !== null && room.map.sectorId) sectors.switchTo(room, null, { gather: false });
     if (dataUrl === null) {
       room.map.bg = null;
     } else {
@@ -374,8 +386,9 @@ io.on('connection', (socket) => {
 
   on('map:settings', { gm: true }, (room, _p, s) => {
     if (s.grid !== undefined) room.map.grid = int(s.grid, 20, 300);
-    if (s.cols !== undefined) room.map.cols = int(s.cols, 4, 120);
-    if (s.rows !== undefined) room.map.rows = int(s.rows, 4, 120);
+    // a sector's size comes from its tiles
+    if (s.cols !== undefined && !room.map.sectorId) room.map.cols = int(s.cols, 4, 120);
+    if (s.rows !== undefined && !room.map.sectorId) room.map.rows = int(s.rows, 4, 120);
     if (s.fog !== undefined) room.map.fog = !!s.fog;
     broadcast(room);
   });

@@ -1,10 +1,13 @@
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
+// A Zone sector replaces the background image with a pixel-art tile map.
+import { renderSector, itemIcon } from './tiles.js';
+
 export class MapView {
   constructor(canvas, api) {
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
-    this.api = api; // { moveToken, ping, paintFog, me, isGM }
+    this.api = api; // { moveToken, ping, paintFog, paintTiles, itemClick }
     this.cam = { x: 40, y: 40, z: 1 };
     this.tool = 'move';
     this.state = null;
@@ -16,6 +19,9 @@ export class MapView {
     this.paint = null;
     this.dirty = true;
     this.fitted = false;
+    this.ground = null; // rendered sector canvas
+    this.groundKey = '';
+    this.brush = '.';
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     canvas.addEventListener('pointerdown', (e) => this.down(e));
@@ -41,9 +47,30 @@ export class MapView {
   get g() { return this.state?.map.grid || 70; }
 
   setState(state) {
+    const prevSector = this.state?.sector?.id;
     this.state = state;
+    const sec = state.sector;
+    const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}` : '';
+    if (key !== this.groundKey) {
+      this.groundKey = key;
+      this.ground = sec ? renderSector({ tiles: sec.tiles, cols: state.map.cols, rows: state.map.rows }) : null;
+      if (sec?.id !== prevSector && this.fitted) this.fit();
+      this.focusPending = !!sec && !state.isGM;
+    }
     if (!this.fitted && this.c.clientWidth) { this.fit(); this.fitted = true; }
+    if (this.focusPending && this.focusOwn()) this.focusPending = false;
     this.dirty = true;
+  }
+
+  // players on a big sector map: start zoomed in on their own token
+  focusOwn() {
+    const t = this.state?.tokens.find((x) => x.owner === this.state.me);
+    const cw = this.c.clientWidth, ch = this.c.clientHeight;
+    if (!t || !cw || !ch) return false;
+    const z = Math.max(0.35, Math.min(1.2, Math.min(cw, ch) / (11 * this.g)));
+    this.cam = { z, x: cw / 2 - (t.x + t.size / 2) * this.g * z, y: ch / 2 - (t.y + t.size / 2) * this.g * z };
+    this.dirty = true;
+    return true;
   }
 
   setBg(dataUrl) {
@@ -67,6 +94,7 @@ export class MapView {
     this.c.width = Math.round(this.c.clientWidth * dpr);
     this.c.height = Math.round(this.c.clientHeight * dpr);
     if (!this.fitted && this.state) { this.fit(); this.fitted = true; }
+    if (this.focusPending && this.focusOwn()) this.focusPending = false;
     this.dirty = true;
   }
 
@@ -125,6 +153,17 @@ export class MapView {
       this.api.ping(w.x / this.g, w.y / this.g);
       return;
     }
+    if (this.tool === 'item' && this.state.isGM && this.state.sector) {
+      const x = Math.floor(w.x / this.g), y = Math.floor(w.y / this.g);
+      if (x >= 0 && y >= 0 && x < this.state.map.cols && y < this.state.map.rows)
+        this.api.itemClick?.(x, y, this.state.sector.items.find((it) => it.x === x && it.y === y));
+      return;
+    }
+    if (this.tool === 'paint' && this.state.isGM && this.state.sector) {
+      this.paint = { tile: this.brush, cells: new Map() };
+      this.paintCell(w);
+      return;
+    }
     if ((this.tool === 'reveal' || this.tool === 'hide') && this.state.isGM) {
       this.paint = { reveal: this.tool === 'reveal', cells: new Map() };
       this.paintCell(w);
@@ -169,7 +208,8 @@ export class MapView {
     if (this.pointers.size < 2) this.pinch = null;
     if (this.paint) {
       const cells = [...this.paint.cells.values()];
-      if (cells.length) this.api.paintFog(cells, this.paint.reveal);
+      if (cells.length && this.paint.tile) this.api.paintTiles?.(cells, this.paint.tile);
+      else if (cells.length) this.api.paintFog(cells, this.paint.reveal);
       this.paint = null;
     }
     if (this.drag?.type === 'token') {
@@ -193,6 +233,7 @@ export class MapView {
     const k = `${x},${y}`;
     if (this.paint.cells.has(k)) return;
     this.paint.cells.set(k, [x, y]);
+    if (this.paint.tile) { this.dirty = true; return; }
     if (this.paint.reveal) revealed[k] = 1;
     else delete revealed[k];
     this.dirty = true;
@@ -211,7 +252,11 @@ export class MapView {
     ctx.setTransform(dpr * this.cam.z, 0, 0, dpr * this.cam.z, dpr * this.cam.x, dpr * this.cam.y);
 
     // ground
-    if (this.bg) ctx.drawImage(this.bg, 0, 0);
+    if (this.ground) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.ground, 0, 0, W, H);
+      ctx.imageSmoothingEnabled = true;
+    } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
     else {
       ctx.fillStyle = '#2a241b';
       ctx.fillRect(0, 0, W, H);
@@ -220,8 +265,14 @@ export class MapView {
         for (let y = 0; y < map.rows; y++) if ((x * 7 + y * 13) % 5 === 0) ctx.fillRect(x * g + 6, y * g + 9, g * 0.4, g * 0.25);
     }
 
+    // tiles being painted (preview until the server confirms)
+    if (this.paint?.tile) {
+      ctx.fillStyle = 'rgba(242,193,78,0.35)';
+      for (const [x, y] of this.paint.cells.values()) ctx.fillRect(x * g, y * g, g, g);
+    }
+
     // grid
-    ctx.strokeStyle = 'rgba(232,220,196,0.16)';
+    ctx.strokeStyle = this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
     ctx.lineWidth = 1 / this.cam.z;
     ctx.beginPath();
     for (let x = 0; x <= map.cols; x++) { ctx.moveTo(x * g, 0); ctx.lineTo(x * g, H); }
@@ -240,6 +291,9 @@ export class MapView {
         }
       }
     }
+
+    // hidden finds: players see what they found, the GM sees everything
+    if (this.state.sector) this.drawItems(this.state.sector.items, g, isGM);
 
     // tokens
     for (const t of tokens) {
@@ -263,6 +317,33 @@ export class MapView {
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
+    }
+  }
+
+  drawItems(items, g, isGM) {
+    const { ctx } = this;
+    ctx.imageSmoothingEnabled = false;
+    const s = g * 0.62, o = (g - s) / 2;
+    for (const it of items) {
+      const x = it.x * g, y = it.y * g;
+      ctx.globalAlpha = it.found ? 1 : 0.55;
+      if (it.found) { ctx.fillStyle = 'rgba(242,193,78,0.22)'; ctx.fillRect(x + 2, y + 2, g - 4, g - 4); }
+      ctx.drawImage(itemIcon(it.kind), x + o, y + o, s, s);
+      if (isGM && !it.found) {
+        ctx.strokeStyle = '#f2c14e';
+        ctx.lineWidth = 2 / this.cam.z;
+        ctx.setLineDash([5 / this.cam.z, 4 / this.cam.z]);
+        ctx.strokeRect(x + 3, y + 3, g - 6, g - 6);
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = true;
+    if (isGM && this.state.sector.start) {
+      const { x, y } = this.state.sector.start;
+      ctx.strokeStyle = 'rgba(92,154,58,0.9)';
+      ctx.lineWidth = 3 / this.cam.z;
+      ctx.strokeRect(x * g + 2, (y - 1) * g + 2, g * 2 - 4, g * 3 - 4);
     }
   }
 
