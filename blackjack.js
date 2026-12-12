@@ -31,6 +31,16 @@ export function handValue(cards) {
 }
 const natural = (cards) => cards.length === 2 && handValue(cards) === 21;
 
+// a token is the Dealer if it wears his icon, or if the GM named it after him
+// (an icon picked twice in the grid gets unpicked, leaving only the name)
+const DEALER_NAME = /crupi[eê]|dealer|vinte-e-um|blackjack/i;
+export function isDealer(tok) {
+  if (tok.icon === 'dealer') return true;
+  if (tok.owner || !DEALER_NAME.test(tok.label || '')) return false;
+  if (!tok.icon && !tok.img) tok.icon = 'dealer'; // and from now on he looks the part
+  return true;
+}
+
 // squares between two tokens, counting diagonals (0 = touching... overlapping)
 export function gap(a, b) {
   const dx = Math.max(0, a.x - (b.x + b.size - 1), b.x - (a.x + a.size - 1));
@@ -105,7 +115,7 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     const pid = tok.owner;
     if (!pid || !room.sheets[pid] || room.bj?.[pid]) return;
     for (const d of Object.values(room.tokens)) {
-      if (d.icon !== 'dealer' || d.hidden || d.id === tok.id || !tokenOnMap(room, d)) continue;
+      if (!isDealer(d) || d.hidden || d.id === tok.id || !tokenOnMap(room, d)) continue;
       if (d.dealt?.[pid]) continue;
       if (gap(tok, d) <= 1) return start(room, pid, d);
     }
@@ -172,7 +182,7 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
   // GM: the dealer shuffles up and deals to everybody again
   on('bj:reset', { gm: true }, (room, _p, { id }) => {
     const d = room.tokens[id];
-    if (!d || d.icon !== 'dealer') return { error: 'Not a dealer.' };
+    if (!d || !isDealer(d)) return { error: 'Not a dealer.' };
     d.dealt = {};
     broadcast(room);
   });
