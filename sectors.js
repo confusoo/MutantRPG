@@ -6,6 +6,8 @@
 // Tiles are one character per cell, row by row. The client draws each
 // character with its own original pixel-art tile (public/tiles.js).
 
+import { checkMove, sight, openUp, reachable } from './sector-rules.js';
+
 // The sector environments of the Zone (names as in the Brazilian edition's
 // "Criando a Zona" table). ruin/artifacts say what the environment usually has.
 export const ENVIRONMENTS = {
@@ -41,7 +43,7 @@ export const ITEM_KINDS = {
 };
 
 // Every tile character the generator or the GM's brush may use.
-export const TILES = '.,;"Ttk~w%jasor#Bv=_-cmpfhxReFDLHUCZ';
+export const TILES = '.,;"Ttk~w%jasor#Bv=_-cmpfhxReFDLHUCZX';
 export const SIZES = { p: [32, 24], m: [48, 36], g: [64, 48], gg: [96, 72] };
 
 // ---------- seeded randomness ----------
@@ -448,8 +450,7 @@ const SPECIAL = {
     top.set(24, 20, 'L');
     for (const [x, y] of [[22, 16], [25, 15], [26, 18], [23, 18]]) top.set(x, y, 'r');
     // tunnels and reservoirs under the island
-    const under = new Grid(g.cols, g.rows, 'o');
-    under.each((x, y) => { if (r.chance(0.2)) under.set(x, y, 's'); });
+    const under = new Grid(g.cols, g.rows, 'X');
     const tunnel = (x0, y0, x1, y1) => { for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let k = -1; k <= 1; k++) under.set(x, y0 + k, k ? '#' : '='); for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let k = -1; k <= 1; k++) under.set(x1 + k, y, k ? '#' : '='); };
     box(under, 28, 18, 13, 7, '#', '=');
     tunnel(30, 24, 30, 28);
@@ -533,8 +534,7 @@ const SPECIAL = {
     top.set(31, 10, 'L');
     for (const [x, y] of [[30, 20], [30, 21], [49, 12], [38, 27]]) top.set(x, y, 'r');
     // the basement under the tower
-    const cellar = new Grid(g.cols, g.rows, 'o');
-    cellar.each((x, y) => { if (r.chance(0.2)) cellar.set(x, y, 's'); });
+    const cellar = new Grid(g.cols, g.rows, 'X');
     box(cellar, 30, 9, 20, 19, '#', '=');
     vline(cellar, 40, 9, 27, '#'); cellar.set(40, 15, '='); cellar.set(40, 22, '=');
     hline(cellar, 30, 40, 18, '#'); cellar.set(35, 18, '=');
@@ -591,8 +591,7 @@ const SPECIAL = {
     ring(g, 52, 35, 4, 'U', 'H');
 
     // underground: the shaft, the cult's base and the missile silo
-    const u = new Grid(g.cols, g.rows, 'o');
-    u.each((x, y) => { if (r.chance(0.25)) u.set(x, y, 's'); });
+    const u = new Grid(g.cols, g.rows, 'X');
     box(u, 21, 21, 5, 5, '#', '=');
     u.set(23, 23, 'L');
     for (let x = 25; x <= 33; x++) { u.set(x, 22, '#'); u.set(x, 23, '='); u.set(x, 24, '#'); }
@@ -605,8 +604,8 @@ const SPECIAL = {
     vline(u, 40, 18, 21, '='); vline(u, 39, 18, 21, '#'); vline(u, 41, 18, 21, '#');
     ring(u, 52, 35, 7, 'U', 'x');
     u.rect(51, 34, 3, 3, 'm');
-    hline(u, 43, 46, 23, '='); vline(u, 46, 23, 28, '=');
-    for (let y = 23; y <= 28; y++) { if (u.get(45, y) !== '=') u.set(45, y, '#'); if (u.get(47, y) !== '=') u.set(47, y, '#'); }
+    hline(u, 43, 46, 23, '='); for (let y = 23; y <= 31 && u.get(46, y) !== 'x'; y++) u.set(46, y, '='); // down to the silo hatch
+    for (let y = 23; y <= 31; y++) for (const x of [45, 47]) if (u.get(x, y) === 'X') u.set(x, y, '#');
     building(u, r, 34, 33, 8, 6, { wall: '#', floor: '=', decay: 0, rooms: false, furniture: 0.25 });
     hline(u, 38, 38, 26, '='); vline(u, 38, 26, 33, '=');
     return {
@@ -808,12 +807,12 @@ const HIDE = {
 };
 const FILLER = '.,;"a_-skx%=';
 
-function place(g, r, kind, taken) {
+function place(g, r, kind, taken, ok = () => true) {
   const pref = HIDE[kind] || FILLER;
   for (let i = 0; i < 400; i++) {
     const x = r.int(2, g.cols - 3), y = r.int(2, g.rows - 3);
     const t = g.get(x, y), k = `${x},${y}`;
-    if (taken.has(k) || x < 5) continue; // keep the entry edge clear
+    if (taken.has(k) || x < 5 || !ok(x, y)) continue; // keep the entry edge clear
     if (pref.includes(t) || (i > 250 && FILLER.includes(t))) { taken.add(k); return { x, y }; }
   }
   return null;
@@ -831,6 +830,11 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
   let sy = r.int(Math.floor(rows / 3), Math.floor((rows * 2) / 3));
   if (spec.start) sy = spec.start.y;
   else for (let y = sy - 1; y <= sy + 2; y++) for (let x = 0; x < 3; x++) if (!'.,;_'.includes(g.get(x, y))) g.set(x, y, '.');
+
+  // every room gets a way in; random finds go only where a token can get next to them
+  g.t = connect(g.toString(), cols, rows, [spec.start || { x: 1, y: sy }]).split('');
+  const walk = reachable(g.toString(), cols, rows, spec.start || { x: 1, y: sy }, 0);
+  const nearWalk = (x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (walk.has(`${x + dx},${y + dy}`)) return true; return false; };
 
   const info = ENVIRONMENTS[env];
   const counts = {
@@ -850,7 +854,7 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
   if (spec.items) Object.assign(counts, { artifact: 0, bullets: 0, grub: 0, water: 0, scrap: r.int(3, 5) });
   for (const [kind, n] of Object.entries(counts))
     for (let i = 0; i < Math.min(30, n); i++) {
-      const at = place(g, r, kind, taken);
+      const at = place(g, r, kind, taken, nearWalk);
       if (at) items.push({ id: `${seed.toString(36)}${items.length}`, kind, name: ITEM_KINDS[kind], ...at, found: false, auto: true });
     }
 
@@ -858,7 +862,7 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
   const mkItems = (list, tag) => (list || []).map((it, i) => ({ id: `${seed.toString(36)}${tag}${i}`, name: ITEM_KINDS[it.kind], found: false, auto: it.kind !== 'threat' && it.kind !== 'note', ...it }));
   const floors = [{ level: 0, name: spec.groundName || 'Térreo' }];
   for (const [i, f] of (spec.floors || []).entries())
-    floors.push({ level: f.level, name: f.name, tiles: f.grid.toString(), items: mkItems(f.items, `f${i}_`), labels: f.labels || [], revealed: {} });
+    floors.push({ level: f.level, name: f.name, tiles: connect(f.grid.toString(), cols, rows, []), items: mkItems(f.items, `f${i}_`), labels: f.labels || [], revealed: {} });
   floors.sort((a, b) => b.level - a.level);
 
   return {
@@ -875,10 +879,20 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
     start: spec.start || { x: 1, y: sy },
     labels: spec.labels || [],
     autoReveal: true,
-    sight: 4,
+    sight: 5, // seen clearly
+    glimpse: 10, // barely seen
+    moveLimit: 4, // squares per drag for players (0 = no limit)
     floors, // floors[floor] mirrors the live tiles/items/labels above; the others are stored here
     floor: floors.findIndex((f) => f.level === 0),
   };
+}
+
+// walls and fences block walking, so make sure every room has a way in:
+// from the entry point on the ground, from the stairs and hatches on other floors
+function connect(tiles, cols, rows, starts) {
+  const all = [...starts];
+  if (!starts.length) for (let k = 0; k < tiles.length; k++) if (tiles[k] === 'L' || tiles[k] === 'H') all.push({ x: k % cols, y: (k / cols) | 0 });
+  return openUp(tiles, cols, rows, all);
 }
 
 // ---------- floors ----------
@@ -941,8 +955,7 @@ export function generateFloor(s, dir, seed) {
   const up = dir !== 'down';
   const levels = s.floors.map((f) => f.level);
   const level = up ? Math.max(0, ...levels) + 1 : Math.min(0, ...levels) - 1;
-  const out = new Array(cols * rows).fill(up ? 'Z' : 'o');
-  if (!up) for (let i = 0; i < out.length; i++) if (r.chance(0.2)) out[i] = 's';
+  const out = new Array(cols * rows).fill(up ? 'Z' : 'X'); // basements: solid bedrock around the rooms
   const groups = buildingGroups(ground.join(''), cols, rows);
   const items = [];
   const art = ENVIRONMENTS[s.env]?.artifacts;
@@ -959,6 +972,18 @@ export function generateFloor(s, dir, seed) {
         out[k] = r.chance(0.04) ? 'e' : r.chance(up ? 0.05 : 0.03) ? 'r' : up && r.chance(0.04) ? 'Z' : up ? '=' : r.chance(0.04) ? '~' : '=';
         inner.push(k);
       }
+    }
+    // a basement is dug as a whole rectangle under the building, even where the ruin above fell in
+    if (!up) {
+      const xs = cells.map((k) => k % cols), ys = cells.map((k) => (k / cols) | 0);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) {
+          const k = y * cols + x;
+          if (out[k] !== 'X') continue;
+          if (x === x0 || x === x1 || y === y0 || y === y1) out[k] = '#';
+          else { out[k] = '='; inner.push(k); }
+        }
     }
     if (!inner.length) continue;
     // stairs at the same spot on this floor and on the ground
@@ -980,7 +1005,7 @@ export function generateFloor(s, dir, seed) {
   const groundStr = ground.join('');
   if (g0i === s.floor) s.tiles = groundStr; else s.floors[g0i].tiles = groundStr;
   const name = up ? `${level}º andar` : level === -1 ? 'Subsolo' : `Subsolo ${-level}`;
-  s.floors.push({ level, name, tiles: out.join(''), items, labels: [], revealed: {} });
+  s.floors.push({ level, name, tiles: connect(out.join(''), cols, rows, []), items, labels: [], revealed: {} });
   // keep floors ordered from the top down to the basements
   const live = s.floors[s.floor];
   s.floors.sort((a, b) => b.level - a.level);
@@ -988,14 +1013,17 @@ export function generateFloor(s, dir, seed) {
   return { ok: true, index: s.floors.findIndex((f) => f.level === level) };
 }
 
-// cells within `radius` of a token, as fog keys
-export function sightCells(x, y, size, radius, cols, rows) {
-  const out = [];
-  const cx = x + size / 2, cy = y + size / 2;
-  for (let yy = Math.floor(cy - radius - 1); yy <= cy + radius; yy++)
-    for (let xx = Math.floor(cx - radius - 1); xx <= cx + radius; xx++)
-      if (xx >= 0 && yy >= 0 && xx < cols && yy < rows && Math.hypot(xx + 0.5 - cx, yy + 0.5 - cy) <= radius + 0.25) out.push(`${xx},${yy}`);
-  return out;
+// sight radii of a sector: [seen clearly, barely seen]; older sectors had only `sight`
+export const radii = (s) => [s.sight || 5, s.glimpse ?? (s.sight || 4) * 2 + 2];
+// squares a player may move per drag (0 = no limit); older sectors default to 4
+export const moveLimit = (s) => s.moveLimit ?? 4;
+
+// may this player put the token at (x, y)? The GM goes anywhere.
+export function sectorMove(s, tok, x, y, isGM) {
+  if (isGM) return { ok: true };
+  const n = moveLimit(s);
+  const r = checkMove(s.tiles, s.cols, s.rows, tok, x, y, n);
+  return r.error ? { ...r, args: { n } } : r;
 }
 
 // hidden finds within one cell of a token (that the token sits on or touches)
@@ -1035,7 +1063,7 @@ export function sectorView(room, p) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
     ensureFloors(s);
     out.sector = {
-      id: s.id, name: s.name, env: s.env, tiles: s.tiles, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, items,
+      id: s.id, name: s.name, env: s.env, tiles: s.tiles, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items,
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
@@ -1093,7 +1121,12 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
 
   // reveal around a token and pick up anything hidden next to it
   function explore(room, s, tok, p) {
-    if (s.autoReveal && tok.owner) for (const k of sightCells(tok.x, tok.y, tok.size, s.sight || 4, s.cols, s.rows)) room.map.revealed[k] = 1;
+    if (s.autoReveal && tok.owner) {
+      // seen clearly (1) or barely (0.5); a glimpse never dims what was seen well
+      const v = sight(s.tiles, s.cols, s.rows, tok, ...radii(s));
+      for (const k of v.clear) room.map.revealed[k] = 1;
+      for (const k of v.dim) room.map.revealed[k] ||= 0.5;
+    }
     if (!tok.owner) return;
     const finder = room.players[tok.owner];
     for (const it of findsNear(s, tok)) {
@@ -1152,6 +1185,8 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     if (o.rot !== undefined) s.rot = int(o.rot, 0, 3);
     if (o.autoReveal !== undefined) s.autoReveal = !!o.autoReveal;
     if (o.sight !== undefined) s.sight = int(o.sight, 1, 12);
+    if (o.glimpse !== undefined) s.glimpse = int(o.glimpse, 0, 20);
+    if (o.moveLimit !== undefined) s.moveLimit = int(o.moveLimit, 0, 30);
     if (o.start) s.start = { x: int(o.start.x, 0, s.cols - 1), y: int(o.start.y, 0, s.rows - 1) };
     if (room.map.sectorId === s.id && room.campaign?.sector) { room.campaign.sector.name = s.name; room.campaign.sector.rot = s.rot; }
     broadcast(room);

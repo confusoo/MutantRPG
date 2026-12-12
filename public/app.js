@@ -34,7 +34,7 @@ function toast(msg, vars) {
   toast.timer = setTimeout(() => el.classList.add('hidden'), 2500);
 }
 const send = (event, payload) =>
-  new Promise((resolve) => socket.emit(event, payload, (res) => { if (res?.error) toast(res.error); resolve(res); }));
+  new Promise((resolve) => socket.emit(event, payload, (res) => { if (res?.error) toast(res.error, res.args); resolve(res); }));
 
 // ---------- join screen ----------
 const params = new URLSearchParams(location.search);
@@ -105,6 +105,7 @@ const mapView = new MapView($('#map'), {
   moveToken: (id, x, y) => send('token:move', { id, x, y }),
   ping: (x, y) => send('ping', { x, y }),
   paintFog: (cells, reveal) => send('fog:set', { cells, reveal }),
+  notice: (msg, vars) => toast(msg, vars),
 });
 socket.on('map:bg', ({ dataUrl }) => mapView.setBg(dataUrl));
 socket.on('ping', ({ x, y, color }) => mapView.addPing(x, y, color));

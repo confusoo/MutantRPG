@@ -10,9 +10,9 @@ export const TILE_INFO = [
   ['~', 'Shallow water'], ['w', 'Deep water'], ['%', 'Mud'], ['j', 'Reeds'], ['a', 'Ash'], ['s', 'Scorched ground'], ['o', 'Rocks'],
   ['r', 'Rubble'], ['#', 'Concrete wall'], ['B', 'Brick wall'], ['v', 'Wall with vines'], ['h', 'Scrap wall'], ['=', 'Floor'], ['x', 'Metal floor'],
   ['e', 'Furniture'], ['_', 'Asphalt'], ['-', 'Road marking'], ['c', 'Car wreck'], ['m', 'Machinery'], ['p', 'Pipes'], ['f', 'Fence'],
-  ['R', 'Rot pool'], ['F', 'Campfire'], ['D', 'Tent'], ['L', 'Stairs / ladder'], ['H', 'Hatch / well'], ['U', 'Rusty hull'], ['C', 'Chimney / tower'], ['Z', 'Open air / void'],
+  ['R', 'Rot pool'], ['F', 'Campfire'], ['D', 'Tent'], ['L', 'Stairs / ladder'], ['H', 'Hatch / well'], ['U', 'Rusty hull'], ['C', 'Chimney / tower'], ['Z', 'Open air / void'], ['X', 'Bedrock'],
 ];
-const WALLS = '#BvhUC';
+const WALLS = '#BvhUCX';
 
 function rnd(seed) {
   let a = seed >>> 0;
@@ -281,6 +281,17 @@ function chimney(P) {
   P.speck(['#2a221c', '#3a2e24', '#1e1a16'], 18);
 }
 
+// solid rock around a basement: dark, cracked, can't be walked or seen through
+function bedrock(P) {
+  P.fill('#26221d');
+  P.speck(['#2e2923', '#1f1b17', '#332d26'], 40);
+  for (let i = 0; i < 2; i++) {
+    let x = (P.r() * 14) | 0, y = (P.r() * 14) | 0;
+    for (let k = 0; k < 5; k++) { P.px(x, y, '#15120f'); x += P.r() < 0.5 ? 1 : 0; y += 1; if (x > 15 || y > 15) break; }
+  }
+  P.px((P.r() * 15) | 0, (P.r() * 15) | 0, '#4a4238');
+}
+
 // nothing here: open air beside an upper floor
 function voidTile(P) {
   P.fill('#0e0c0a');
@@ -289,7 +300,7 @@ function voidTile(P) {
 }
 
 const DRAW = {
-  Z: voidTile,
+  Z: voidTile, X: bedrock,
   L: stairs, H: hatch, U: hull, C: chimney,
   '.': dirt, ',': dry, ';': green, '"': brush, T: tree, t: deadTree, k: log, '~': water(false), w: water(true), '%': mud, j: reeds,
   a: ash, s: scorched, o: rocks, r: rubble, '#': concrete, B: brick, v: vines, h: scrapWall, '=': floor, x: metal, e: furniture,

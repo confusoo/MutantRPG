@@ -16,6 +16,9 @@ const PT = {
   'Make new terrain and new finds for this sector?': 'Gerar novo terreno e novos achados para este setor?',
   'Sector name': 'Nome do setor', 'Rot level': 'Nível de Podridão',
   'Reveal fog as player tokens walk': 'Revelar a névoa conforme os tokens dos jogadores andam', 'Sight (cells)': 'Visão (casas)',
+  'Clear sight (cells)': 'Visão nítida (casas)', 'Dim sight (cells)': 'Visão fraca (casas)', 'Move per drag (0 = free)': 'Movimento por arrasto (0 = livre)',
+  'Walls, fences and bedrock block both walking and sight. Players only see past a wall once they go through a door or gap.': 'Paredes, cercas e rocha bloqueiam o movimento e a visão. Os jogadores só veem além de uma parede depois de passar por uma porta ou brecha.',
+  'Too far: up to {n} squares per move, around walls.': 'Longe demais: até {n} casas por movimento, contornando paredes.', 'There is no way through.': 'Não há passagem.', 'Something is in the way.': 'Algo bloqueia o caminho.', 'Bedrock': 'Rocha maciça',
   'Entry here (map center)': 'Entrada aqui (centro do mapa)', 'Entry set.': 'Entrada definida.',
   'Hidden finds': 'Achados escondidos', 'found': 'achados',
   'Pick a kind, then use the ◆ tool and click the map to hide it. Players find it by moving a token next to it.': 'Escolha o tipo, use a ferramenta ◆ e clique no mapa para esconder. Os jogadores acham movendo um token ao lado.',
@@ -205,7 +208,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     const f = e.target.dataset.sf;
     if (!f || !S().sector) return;
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-    send('sector:update', { id: S().sector.id, [f]: f === 'rot' || f === 'sight' ? Number(v) : v });
+    send('sector:update', { id: S().sector.id, [f]: ['rot', 'sight', 'glimpse', 'moveLimit'].includes(f) ? Number(v) : v });
   });
 
   function centerOn(x, y) {
@@ -268,7 +271,10 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
       </div>
       <div class="row">
         <label class="check"><input type="checkbox" data-sf="autoReveal" ${sec.autoReveal ? 'checked' : ''} /> ${t('Reveal fog as player tokens walk')}</label>
-        <label>${t('Sight (cells)')}<input data-sf="sight" type="number" min="1" max="12" value="${sec.sight || 4}" style="width:60px" /></label>
+        <label>${t('Clear sight (cells)')}<input data-sf="sight" type="number" min="1" max="12" value="${sec.sight || 5}" style="width:60px" /></label>
+        <label>${t('Dim sight (cells)')}<input data-sf="glimpse" type="number" min="0" max="20" value="${sec.glimpse ?? 10}" style="width:60px" /></label>
+        <label>${t('Move per drag (0 = free)')}<input data-sf="moveLimit" type="number" min="0" max="30" value="${sec.moveLimit ?? 4}" style="width:60px" /></label>
+        <p class="muted">${t('Walls, fences and bedrock block both walking and sight. Players only see past a wall once they go through a door or gap.')}</p>
       </div>
       <div class="row"><button class="btn" data-sg="entry">${t('Entry here (map center)')}</button></div>
       <h4>${t('Floors')}</h4>
