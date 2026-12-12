@@ -1,6 +1,8 @@
 import { MapView } from './map.js';
 import { initSectors } from './sectors-ui.js';
 import { initCampaign } from './campaign.js';
+import { initBag } from './bag-ui.js';
+import { avatarHtml } from './portraits.js';
 import { initItems } from './items-ui.js';
 import { initSounds } from './sounds.js';
 import { ICONS, ROLE_ICON, iconSvg, iconById } from './tokens.js';
@@ -122,6 +124,7 @@ socket.on('state', (state) => {
   sectors.render();
   if (first) itemsUI.setCatalog(S.isGM);
   itemsUI.render();
+  bag.render();
   sounds.render();
   translateDom();
 });
@@ -315,12 +318,33 @@ function fillSheet(force) {
     if (el.type === 'checkbox') el.checked = !!v;
     else el.value = v ?? '';
   }
+  renderAvatar(sheet, ro);
   for (const [k] of ATTRS) {
     const cur = sheet.attrs[k] - sheet.dmg[k];
     $(`[data-cur="${k}"]`).textContent = `${cur}/${sheet.attrs[k]}`;
     $(`[data-attr="${k}"]`).classList.toggle('broken', sheet.attrs[k] > 0 && cur <= 0);
   }
 }
+
+// the sheet's picture: the role's drawing, or one the player uploads
+function renderAvatar(sheet, ro) {
+  $('#sheet-avatar').innerHTML = `${avatarHtml(sheet, 'av-md')}<div class="av-actions">${ro ? '' : `
+    <label class="btn file">📷 ${t('Upload your picture')}<input type="file" id="av-file" accept="image/*" hidden></label>
+    ${sheet.avatar ? `<button type="button" class="btn ghost" id="av-clear">${t('Use the role drawing')}</button>` : ''}
+    ${sheet.avatar && tokenOf(sheetId) ? `<button type="button" class="btn ghost" id="av-token">${t('Use it on my token')}</button>` : ''}`}
+    <small class="muted">${esc(sheet.avatar ? t('Your own picture') : t('Drawing for the {role} role', { role: t(sheet.role) }))}</small></div>`;
+}
+const tokenOf = (pid) => (S.tokens || []).find((tk) => tk.owner === pid);
+$('#sheet-avatar').addEventListener('change', async (e) => {
+  if (e.target.id !== 'av-file' || !e.target.files[0]) return;
+  const img = await squareImage(e.target.files[0], 256, 4 / 5);
+  const r = await send('avatar:set', { playerId: sheetId, img });
+  if (r?.ok) toast(t('Picture saved.'));
+});
+$('#sheet-avatar').addEventListener('click', (e) => {
+  if (e.target.id === 'av-clear') send('avatar:set', { playerId: sheetId, img: null });
+  if (e.target.id === 'av-token') { const tk = tokenOf(sheetId); if (tk) send('token:update', { id: tk.id, img: S.sheets[sheetId].avatar }); }
+});
 
 let sheetTimer = null;
 $('#sheet').addEventListener('input', (e) => {
@@ -330,6 +354,7 @@ $('#sheet').addEventListener('input', (e) => {
   const v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Number(e.target.value) : e.target.value;
   setPath(base, f, v);
   pending = { id: sheetId, sheet: base };
+  if (f === 'role') renderAvatar(base, false);
   clearTimeout(sheetTimer);
   sheetTimer = setTimeout(async () => {
     const p = pending;
@@ -433,12 +458,14 @@ $('#look-file').onchange = async (e) => {
 $('#look-nophoto').onclick = () => { send('token:update', { id: lookId, img: null }); $('#look').classList.add('hidden'); };
 $('#look-close').onclick = () => $('#look').classList.add('hidden');
 // crop the middle square and shrink it, so a phone photo fits in a token
-async function squareImage(file, size) {
+async function squareImage(file, size, ratio = 1) {
   const bmp = await createImageBitmap(file);
-  const side = Math.min(bmp.width, bmp.height);
+  // crop the middle to width/height = ratio
+  let w = bmp.width, h = w / ratio;
+  if (h > bmp.height) { h = bmp.height; w = h * ratio; }
   const cv = document.createElement('canvas');
-  cv.width = cv.height = size;
-  cv.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+  cv.width = size; cv.height = Math.round(size / ratio);
+  cv.getContext('2d').drawImage(bmp, (bmp.width - w) / 2, (bmp.height - h) / 2, w, h, 0, 0, cv.width, cv.height);
   for (const q of [0.85, 0.7, 0.55, 0.4]) {
     const url = cv.toDataURL('image/jpeg', q);
     if (url.length < 140000) return url;
@@ -536,6 +563,8 @@ $('#lang-join').innerHTML = langSwitchHtml();
 setLang(getLang());
 
 const itemsUI = initItems({ $, $$, esc, send, toast, showTab, getState: () => S, socket, loadPool });
+const bag = initBag({ $, esc, send, toast, getState: () => S, items: itemsUI });
+$('#bag-open').onclick = () => bag.open();
 const sounds = initSounds({ $, esc, send, toast, getState: () => S, getSeat: () => seats.get(code), getCode: () => code, socket });
 const campaign = initCampaign({ $, $$, esc, send, toast, showTab, getState: () => S, getSeat: () => seats.get(code), getCode: () => code });
 

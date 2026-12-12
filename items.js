@@ -3,6 +3,15 @@
 // Numbers follow the rulebook's tables; every description and teaser here is
 // our own wording, written for this table.
 
+// Where an item can be worn or held in the backpack window.
+export const SLOTS = ['main', 'off', 'body', 'head', 'tool'];
+export function slotFits(item, slot) {
+  if (!slot) return true;
+  if (slot === 'head') return item.kind === 'armor' || ['gasmask', 'sunglasses', 'helmet', 'bikehelmet'].includes(item.key);
+  if (slot === 'body') return item.kind === 'armor' || ['hazmat', 'warmclothes', 'kevlar', 'tuxedo', 'dress'].includes(item.key);
+  if (slot === 'main' || slot === 'off') return item.kind === 'weapon' || item.kind === 'armor' && item.key === 'shield' || item.kind === 'gadget' || !!item.skill;
+  return item.kind !== 'scrap' && item.kind !== 'vehicle';
+}
 export const KINDS = ['weapon', 'armor', 'gear', 'artifact', 'scrap', 'consumable', 'vehicle', 'gadget'];
 export const RANGES = ['', 'arm', 'near', 'short', 'long'];
 export const DEV_TYPES = ['tech', 'culture', 'war', 'food'];
@@ -256,6 +265,7 @@ export function sanitizeItem(i = {}, id) {
     dev: [devType, devType ? int(i.dev?.[1], 0, 99) : 0],
     devBonus: Object.fromEntries(Object.entries(i.devBonus || {}).filter(([k, v]) => DEV_TYPES.includes(k) && ['1', 'D6'].includes(v))),
     upgrades: int(i.upgrades, 0, 5),
+    slot: SLOTS.includes(i.slot) ? i.slot : '',
     note: str(i.note, 300),
     notePt: str(i.notePt, 300),
     teaser: str(i.teaser, 200),

@@ -387,7 +387,16 @@ io.on('connection', (socket) => {
     if (playerId !== p.id && !p.isGM) return { error: 'Not your sheet.' };
     // items and resources change through their own events, never through a whole-sheet save
     const old = room.sheets[playerId];
-    room.sheets[playerId] = { ...sanitizeSheet(sheet), items: old.items || [], res: old.res || sanitizeSheet({}).res };
+    room.sheets[playerId] = { ...sanitizeSheet(sheet), items: old.items || [], res: old.res || sanitizeSheet({}).res, avatar: old.avatar || null };
+    broadcast(room);
+  });
+
+  // a picture for the sheet and the backpack window (own upload; null = the role's drawing)
+  on('avatar:set', {}, (room, p, { playerId, img }) => {
+    if (!room.sheets[playerId]) return { error: 'No such sheet.' };
+    if (playerId !== p.id && !p.isGM) return { error: 'Not your sheet.' };
+    if (img && !(isImage(img) && img.length <= MAX_TOKEN_IMG)) return { error: 'Image too big or not an image.' };
+    room.sheets[playerId].avatar = img || null;
     broadcast(room);
   });
 

@@ -1,6 +1,6 @@
 // Server side of items, loot, the workbench and artifacts.
 import { randomInt } from 'node:crypto';
-import { RECIPES, ARTIFACTS, SCRAP, RES, sanitizeItem, itemFrom, rollArtifact, rollScrap } from './items.js';
+import { RECIPES, ARTIFACTS, SCRAP, RES, sanitizeItem, itemFrom, rollArtifact, rollScrap, SLOTS, slotFits } from './items.js';
 
 const d6 = () => randomInt(1, 7);
 const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.trunc(Number(v) || 0)));
@@ -194,6 +194,16 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
       sheet.items.splice(idx, 1);
       broadcast(room);
     });
+    on('item:equip', {}, (room, p, { playerId, itemId, slot }) => {
+      if (!owns(p, playerId)) return { error: 'Not your sheet.' };
+      const { sheet, item } = findItem(room, playerId, itemId);
+      if (!item) return { error: 'Item not found.' };
+      slot = SLOTS.includes(slot) ? slot : '';
+      if (!slotFits(item, slot)) return { error: 'That does not go there.' };
+      if (slot) for (const i of sheet.items) if (i.slot === slot) i.slot = '';
+      item.slot = slot;
+      broadcast(room);
+    });
     on('item:give', {}, (room, p, { playerId, itemId, to }) => {
       if (!owns(p, playerId)) return { error: 'Not your sheet.' };
       const target = room.sheets[to];
@@ -201,6 +211,7 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
       if (!item || !target || to === playerId) return { error: 'Item not found.' };
       if (target.items.length >= MAX_ITEMS) return { error: 'Inventory is full.' };
       sheet.items.splice(idx, 1);
+      item.slot = '';
       target.items.push(item);
       addLog(room, { type: 'system', text: '{from} gave {item} to {to}.', args: { from: sheet.name || room.players[playerId]?.name, item: item.name, to: target.name || room.players[to]?.name }, tr: ['item'] });
       broadcast(room);
