@@ -24,9 +24,14 @@ const PHASE_NAMES = { ark: 'In the Ark', journey: 'Into the Zone', sector: 'Expl
 const COLORS = ['#d9b72b', '#5c9a3a', '#3f8fb0', '#c4572a', '#9a5cc4', '#c43a6a', '#2ab0a0', '#e08a2c'];
 
 // ---------- persistence ----------
-const store = await createStore({ dataDir: DATA_DIR });
-let rooms = await store.loadRooms();
-console.log(`Storage: ${store.kind}, ${Object.keys(rooms).length} room(s) loaded.`);
+// No top-level await here: some hosts (LiteSpeed's lsnode) load this file with require().
+let store = null;
+let rooms = {};
+const ready = createStore({ dataDir: DATA_DIR }).then(async (s) => {
+  store = s;
+  rooms = await s.loadRooms();
+  console.log(`Storage: ${store.kind}, ${Object.keys(rooms).length} room(s) loaded.`);
+});
 let saveTimer = null;
 let saving = Promise.resolve();
 function save() {
@@ -35,7 +40,7 @@ function save() {
     saving = saving
       .then(() => store.saveRooms(rooms))
       .catch((err) => console.error('Could not save rooms:', err.message));
-  }, store.kind === 'mysql' ? 1500 : 400);
+  }, store?.kind === 'mysql' ? 1500 : 400);
 }
 
 // ---------- helpers ----------
@@ -656,13 +661,18 @@ io.on('connection', (socket) => {
   });
 });
 
-http.listen(PORT, () => console.log(`Zone Table running on http://localhost:${PORT}`));
+ready
+  .then(() => http.listen(PORT, () => console.log(`Zone Table running on http://localhost:${PORT}`)))
+  .catch((err) => {
+    console.error('Could not open storage:', err);
+    process.exit(1);
+  });
 
 // write pending changes before the host stops or restarts the app
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.once(sig, async () => {
     clearTimeout(saveTimer);
-    try { await saving; await store.saveRooms(rooms); } catch (err) { console.error('Final save failed:', err.message); }
+    try { await saving; if (store) await store.saveRooms(rooms); } catch (err) { console.error('Final save failed:', err.message); }
     process.exit(0);
   });
 }
