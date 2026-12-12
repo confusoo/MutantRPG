@@ -1,4 +1,4 @@
-// The Dealer: an NPC token (icon 'dealer') the GM drops on the map. When a
+// El Tigre (the Dealer): an NPC token (icon 'dealer') the GM drops on the map. When a
 // player's token stands within one square of it, that player sits at his desk
 // for a hand of blackjack. A win lets them pick a prize: a weapon, an artifact
 // or a random piece of scrap. All cards live on the server; the dealer's face-down
@@ -33,7 +33,7 @@ const natural = (cards) => cards.length === 2 && handValue(cards) === 21;
 
 // a token is the Dealer if it wears his icon, or if the GM named it after him
 // (an icon picked twice in the grid gets unpicked, leaving only the name)
-const DEALER_NAME = /crupi[eê]|dealer|vinte-e-um|blackjack/i;
+const DEALER_NAME = /tigre|tiger|crupi[eê]|dealer|vinte-e-um|blackjack/i;
 export function isDealer(tok) {
   if (tok.icon === 'dealer') return true;
   if (tok.owner || !DEALER_NAME.test(tok.label || '')) return false;
@@ -106,7 +106,7 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
   function start(room, pid, dealer) {
     room.bj ||= {};
     room.bj[pid] = { id: uid(), dealer: dealer.id, ...deal() };
-    log(room, '🃏 {name} sits at the Dealer\'s desk.', pid);
+    log(room, '🃏 {name} sits at El Tigre\'s table.', pid);
     finish(room, pid);
   }
 
@@ -127,7 +127,7 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     if (!g || g.phase === 'play') return;
     if (g.logged !== g.result) {
       g.logged = g.result;
-      const text = { blackjack: '🃏 Blackjack! {name} beat the Dealer.', win: '🃏 {name} beat the Dealer.', push: '🃏 {name} tied with the Dealer.', lose: '🃏 The Dealer beat {name}.', bust: '🃏 {name} went bust.' }[g.result];
+      const text = { blackjack: '🃏 Blackjack! {name} beat El Tigre.', win: '🃏 {name} beat El Tigre.', push: '🃏 {name} tied with El Tigre.', lose: '🃏 El Tigre beat {name}.', bust: '🃏 {name} went bust.' }[g.result];
       log(room, text, pid);
     }
     if (g.result !== 'push') {

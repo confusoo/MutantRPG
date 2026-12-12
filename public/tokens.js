@@ -144,8 +144,8 @@ export const ICONS = [
   { id: 'trader', name: 'Water trader', group: 'people', color: '#2f4a5a',
     svg: `<path d="M50 8 C44 22 32 36 32 52 C32 66 40 76 50 76 C60 76 68 66 68 52 C68 36 56 22 50 8 Z"/>
       <path d="M42 54 Q42 66 52 68" stroke="${D}" stroke-width="3" fill="none"/><rect x="28" y="80" width="44" height="10" rx="3"/>` },
-  // pixel-art NPC: stand next to him and he deals you a hand of blackjack
-  { id: 'dealer', name: 'The Dealer (blackjack)', group: 'people', color: '#7a1f3a', svg: DEALER_TOKEN_SVG },
+  // El Tigre, the card-dealing NPC: stand next to him and he deals you a hand of blackjack
+  { id: 'dealer', name: 'El Tigre (blackjack)', group: 'people', color: '#b8231f', svg: DEALER_TOKEN_SVG },
 
   // ---------------- phenomena & markers ----------------
   { id: 'acidrain', name: 'Acid rain', group: 'phenomenon', color: '#3a4a1a',
