@@ -340,6 +340,21 @@ export class MapView {
     }
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = true;
+    // GM-only notes naming the key places of a special sector
+    if (isGM && this.state.sector.labels?.length) {
+      const fs = Math.max(g * 0.32, 13 / this.cam.z); // stays readable when zoomed out
+      ctx.font = `600 ${fs}px "Barlow Condensed", sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (const l of this.state.sector.labels) {
+        const w = ctx.measureText(l.text).width + fs * 0.6;
+        const x = l.x * g, y = l.y * g + g / 2;
+        ctx.fillStyle = 'rgba(20,17,13,0.82)';
+        ctx.fillRect(x, y - fs * 0.7, w, fs * 1.4);
+        ctx.fillStyle = '#f2c14e';
+        ctx.fillText(l.text, x + fs * 0.3, y);
+      }
+    }
     if (isGM && this.state.sector.start) {
       const { x, y } = this.state.sector.start;
       ctx.strokeStyle = 'rgba(92,154,58,0.9)';

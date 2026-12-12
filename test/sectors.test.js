@@ -20,6 +20,7 @@ test('every environment makes a full, deterministic sector with finds off the en
       assert.equal(it.found, false);
     }
     assert.equal(a.items.some((i) => i.kind === 'artifact'), ENVIRONMENTS[env].artifacts, `${env} artifacts`);
+    if (ENVIRONMENTS[env].special) assert.ok(a.labels.length >= 5 && a.cols === 64 && a.items.some((i) => i.kind === 'threat'), `${env} special layout`);
   }
   assert.notEqual(generateSector({ env: 'campo', seed: 1 }).tiles, generateSector({ env: 'campo', seed: 2 }).tiles);
   assert.equal(sightCells(5, 5, 1, 0, 20, 20).length, 1);

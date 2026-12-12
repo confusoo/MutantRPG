@@ -32,6 +32,10 @@ const PT = {
   'Shallow water': 'Água rasa', 'Deep water': 'Água funda', 'Mud': 'Lama', 'Reeds': 'Junco', 'Ash': 'Cinzas', 'Scorched ground': 'Chão queimado', 'Rocks': 'Pedras',
   'Rubble': 'Entulho', 'Concrete wall': 'Parede de concreto', 'Brick wall': 'Parede de tijolo', 'Wall with vines': 'Parede com trepadeiras', 'Scrap wall': 'Parede de sucata',
   'Floor': 'Piso', 'Metal floor': 'Piso de metal', 'Furniture': 'Móveis', 'Asphalt': 'Asfalto', 'Road marking': 'Faixa de estrada', 'Car wreck': 'Carcaça de carro',
+  'Zone environments': 'Ambientes da Zona', 'Special Zone Sectors': 'Setores Especiais da Zona',
+  'Add the 5 Special Zone Sectors': 'Adicionar os 5 Setores Especiais da Zona', 'Special sectors ready.': 'Setores especiais prontos.',
+  'Special sectors are always 64×48. Their key places are labeled on the map for the GM only.': 'Os setores especiais têm sempre 64×48. Os locais importantes aparecem escritos no mapa, só para o Mestre.',
+  'Stairs / ladder': 'Escada', 'Hatch / well': 'Escotilha / poço', 'Rusty hull': 'Casco enferrujado', 'Chimney / tower': 'Chaminé / torre',
   'Machinery': 'Maquinário', 'Pipes': 'Canos', 'Fence': 'Cerca', 'Rot pool': 'Poça de Podridão', 'Campfire': 'Fogueira', 'Tent': 'Barraca',
 };
 addPT(PT);
@@ -42,7 +46,12 @@ export const ENVS = [
   ['mata_densa', 'Mata Densa'], ['mata_morta', 'Mata Morta'], ['matagal', 'Matagal'], ['pantano', 'Pântano'], ['povoado', 'Povoado'],
   ['ruinas_desabando', 'Ruínas Desabando'], ['ruinas_deterioradas', 'Ruínas Deterioradas'], ['ruinas_encobertas', 'Ruínas Encobertas'], ['ruinas_intactas', 'Ruínas Intactas'],
 ];
-const ENV_NAME = Object.fromEntries(ENVS);
+// the Special Zone Sectors of the book (chapter 15), laid out by hand
+export const SPECIALS = [
+  ['esp_estacao', 'A Estação Pura'], ['esp_outra_arca', 'A Outra Arca'], ['esp_culto_nova', 'O Culto Nova'],
+  ['esp_helldrivers', 'Os Helldrivers'], ['esp_castelo', 'Castelo da Ferrugem'],
+];
+const ENV_NAME = Object.fromEntries([...ENVS, ...SPECIALS]);
 // fixed seeds for the ready-made pack, so every table gets the same Zone
 const PACK_SEEDS = { campo: 1101, cratera: 1202, deserto: 1303, fabricas: 1404, mata_densa: 1505, mata_morta: 1606, matagal: 1707, pantano: 1808, povoado: 1909, ruinas_desabando: 2010, ruinas_deterioradas: 2111, ruinas_encobertas: 2212, ruinas_intactas: 2313 };
 const KINDS = [['artifact', 'Artifact'], ['scrap', 'Scrap'], ['grub', 'Grub'], ['water', 'Water'], ['bullets', 'Bullets'], ['threat', 'Threat'], ['note', 'Marker']];
@@ -85,7 +94,8 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   card.innerHTML = `
     <h3>${t('Zone sectors')}</h3>
     <div class="grid2">
-      <label>${t('Environment')}<select id="sg-env">${ENVS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select></label>
+      <label>${t('Environment')}<select id="sg-env"><optgroup label="${t('Zone environments')}">${ENVS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</optgroup>
+        <optgroup label="${t('Special Zone Sectors')}">${SPECIALS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</optgroup></select></label>
       <label>${t('Size')}<select id="sg-size">
         <option value="p">${t('Small')} 32×24</option><option value="m">${t('Medium')} 48×36</option>
         <option value="g" selected>${t('Large')} 64×48</option><option value="gg">${t('Huge')} 96×72</option></select></label>
@@ -94,6 +104,8 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     </div>
     <div class="row"><button id="sg-gen" class="btn">${t('Generate')}</button><button id="sg-open" class="btn primary">${t('Generate & open')}</button></div>
     <div class="row"><button id="sg-pack" class="btn">${t('Generate the Zone pack (one sector of each environment)')}</button></div>
+    <div class="row"><button id="sg-special" class="btn">${t('Add the 5 Special Zone Sectors')}</button></div>
+    <p class="muted">${t('Special sectors are always 64×48. Their key places are labeled on the map for the GM only.')}</p>
     <ul id="sg-list" class="sector-list"></ul>
     <div class="row"><button id="sg-prev" class="btn">${t('◀ Previous')}</button><button id="sg-next" class="btn primary">${t('Next sector ▶')}</button><button id="sg-free" class="btn">${t('Free map (image)')}</button></div>
     <div id="sg-current"></div>`;
@@ -114,6 +126,10 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     toast(t('Creating the Zone pack…'));
     for (const [env, name] of ENVS) await send('sector:generate', { env, size: 'g', seed: PACK_SEEDS[env], name });
     toast(t('Zone pack ready.'));
+  };
+  $('#sg-special').onclick = async () => {
+    for (const [env, name] of SPECIALS) await send('sector:generate', { env, seed: 1500, name });
+    toast(t('Special sectors ready.'));
   };
   const step = (d) => {
     const list = S().sectors || [];

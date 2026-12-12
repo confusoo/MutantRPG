@@ -10,9 +10,9 @@ export const TILE_INFO = [
   ['~', 'Shallow water'], ['w', 'Deep water'], ['%', 'Mud'], ['j', 'Reeds'], ['a', 'Ash'], ['s', 'Scorched ground'], ['o', 'Rocks'],
   ['r', 'Rubble'], ['#', 'Concrete wall'], ['B', 'Brick wall'], ['v', 'Wall with vines'], ['h', 'Scrap wall'], ['=', 'Floor'], ['x', 'Metal floor'],
   ['e', 'Furniture'], ['_', 'Asphalt'], ['-', 'Road marking'], ['c', 'Car wreck'], ['m', 'Machinery'], ['p', 'Pipes'], ['f', 'Fence'],
-  ['R', 'Rot pool'], ['F', 'Campfire'], ['D', 'Tent'],
+  ['R', 'Rot pool'], ['F', 'Campfire'], ['D', 'Tent'], ['L', 'Stairs / ladder'], ['H', 'Hatch / well'], ['U', 'Rusty hull'], ['C', 'Chimney / tower'],
 ];
-const WALLS = '#Bvh';
+const WALLS = '#BvhUC';
 
 function rnd(seed) {
   let a = seed >>> 0;
@@ -252,7 +252,37 @@ function tent(P) {
   P.rect(7, 10, 2, 4, '#2a221c');
 }
 
+function stairs(P) {
+  P.fill('#3a3631');
+  for (let y = 1; y < 16; y += 3) { P.rect(2, y, 12, 2, '#7a756c'); P.rect(2, y, 12, 1, '#948f85'); }
+  P.rect(1, 0, 1, 16, '#2a2622'); P.rect(14, 0, 1, 16, '#2a2622');
+}
+function hatch(P) {
+  dirt(P);
+  P.disc(8, 8, 6, 'rgba(0,0,0,0.35)');
+  P.disc(8, 8, 6, '#4f5355');
+  P.disc(8, 8, 5, '#666a6c');
+  P.rect(3, 7, 10, 2, '#4a4d4f');
+  P.disc(8, 8, 1, '#8a4a2a');
+  P.speck(['#8a4a2a', '#6a3a22'], 6);
+}
+function hull(P) {
+  P.fill('#5a4436');
+  for (let y = 0; y < 16; y += 5) P.rect(0, y, 16, 1, '#3e2e24');
+  for (let x = 2; x < 16; x += 6) for (let y = 2; y < 16; y += 5) P.px(x, y, '#9a8a7a');
+  P.speck(['#8a4a2a', '#9a5a30', '#6a5040', '#3e2e24'], 22);
+  P.rect(0, 0, 16, 1, '#7a6250');
+}
+function chimney(P) {
+  // round brick tower seen from above: solid soot-stained brick
+  P.fill('#6a3c2c');
+  for (let y = 0; y < 16; y += 3)
+    for (let x = (y / 3) % 2 ? -2 : 0; x < 16; x += 5) P.rect(x + 1, y + 1, 4, 2, P.r() < 0.5 ? '#7e4a36' : '#8a523c');
+  P.speck(['#2a221c', '#3a2e24', '#1e1a16'], 18);
+}
+
 const DRAW = {
+  L: stairs, H: hatch, U: hull, C: chimney,
   '.': dirt, ',': dry, ';': green, '"': brush, T: tree, t: deadTree, k: log, '~': water(false), w: water(true), '%': mud, j: reeds,
   a: ash, s: scorched, o: rocks, r: rubble, '#': concrete, B: brick, v: vines, h: scrapWall, '=': floor, x: metal, e: furniture,
   _: asphalt, '-': lane, c: car, m: machine, p: dirt, f: dirt, R: rotPool, F: fire, D: tent,

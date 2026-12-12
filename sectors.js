@@ -22,6 +22,12 @@ export const ENVIRONMENTS = {
   ruinas_deterioradas: { name: 'Ruínas Deterioradas', ruin: true, artifacts: true },
   ruinas_encobertas: { name: 'Ruínas Encobertas', ruin: true, artifacts: true },
   ruinas_intactas: { name: 'Ruínas Intactas', ruin: true, artifacts: true },
+  // the five Special Zone Sectors of the book's chapter 15 (fixed 64x48 layouts)
+  esp_estacao: { name: 'A Estação Pura', ruin: true, artifacts: true, special: true },
+  esp_outra_arca: { name: 'A Outra Arca', ruin: true, artifacts: true, special: true },
+  esp_culto_nova: { name: 'O Culto Nova', ruin: true, artifacts: true, special: true },
+  esp_helldrivers: { name: 'Os Helldrivers', ruin: true, artifacts: true, special: true },
+  esp_castelo: { name: 'Castelo da Ferrugem', ruin: true, artifacts: true, special: true },
 };
 
 export const ITEM_KINDS = {
@@ -35,7 +41,7 @@ export const ITEM_KINDS = {
 };
 
 // Every tile character the generator or the GM's brush may use.
-export const TILES = '.,;"Ttk~w%jasor#Bv=_-cmpfhxReFD';
+export const TILES = '.,;"Ttk~w%jasor#Bv=_-cmpfhxReFDLHUC';
 export const SIZES = { p: [32, 24], m: [48, 36], g: [64, 48], gg: [96, 72] };
 
 // ---------- seeded randomness ----------
@@ -384,6 +390,275 @@ const GEN = {
   ruinas_intactas(g, r) { city(g, r, { ground: '.', decay: 0.02, rubble: 0.01, cars: 0.06, lanes: true }); scatter(g, r, ',', 0.03, (t) => t === '.'); },
 };
 
+// ---------- the five Special Zone Sectors (book chapter 15) ----------
+// Laid out by hand from the book's descriptions, as one top-down map each.
+// Multi-level places (silo, garage floors, ship decks) are drawn side by side.
+// Labels are GM-only notes on the map; finds and hazards sit where the book puts them.
+function ring(g, cx, cy, rad, wall, floor) {
+  for (let y = cy - rad - 1; y <= cy + rad + 1; y++)
+    for (let x = cx - rad - 1; x <= cx + rad + 1; x++) {
+      const d = Math.hypot(x - cx, y - cy);
+      if (d <= rad - 0.5) { if (floor) g.set(x, y, floor); }
+      else if (d <= rad + 0.5) g.set(x, y, wall);
+    }
+}
+function box(g, x0, y0, w, h, wall, floor) {
+  for (let y = y0; y < y0 + h; y++)
+    for (let x = x0; x < x0 + w; x++) {
+      const edge = x === x0 || y === y0 || x === x0 + w - 1 || y === y0 + h - 1;
+      if (edge) g.set(x, y, wall);
+      else if (floor) g.set(x, y, floor);
+    }
+}
+const hline = (g, x0, x1, y, c) => { for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) g.set(x, y, c); };
+const vline = (g, x, y0, y1, c) => { for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) g.set(x, y, c); };
+const find = (kind, x, y, name, note) => ({ kind, x, y, ...(name ? { name } : {}), ...(note ? { note } : {}) });
+
+const SPECIAL = {
+  // a water purification plant on an island in a murky lake
+  esp_estacao(g, r) {
+    const n = noise(r.int(1, 1e9), 5);
+    g.each((x, y) => g.set(x, y, n(x, y) < 0.35 ? '~' : 'w'));
+    // west shore and pier
+    for (let y = 0; y < g.rows; y++) for (let x = 0; x < 3 + Math.round(n(0, y) * 3); x++) g.set(x, y, x > 2 ? 'j' : r.chance(0.5) ? ',' : '%');
+    blob(g, r, 34, 24, 22, 17, (x, y, d) => g.set(x, y, d > 0.9 ? (r.chance(0.5) ? 'j' : '%') : d > 0.8 ? '.' : r.chance(0.15) ? 'r' : r.chance(0.4) ? ',' : '.'));
+    for (let x = 3; x < 14; x++) { g.set(x, 24, 'k'); g.set(x, 25, 'k'); }
+    // the chimney with its ladder
+    ring(g, 24, 17, 2, 'C', 'C');
+    vline(g, 24, 20, 21, 'L');
+    // control room
+    building(g, r, 36, 9, 13, 9, { wall: '#', floor: '=', decay: 0.08, furniture: 0.08 });
+    // purification tanks
+    for (const [cx, cy] of [[20, 32], [28, 35], [36, 33]]) ring(g, cx, cy, 3, 'U', 'x');
+    // open reservoirs of clean water
+    box(g, 43, 23, 11, 9, '#', '~');
+    box(g, 44, 34, 9, 6, '#', '~');
+    hline(g, 23, 43, 29, 'p');
+    vline(g, 40, 29, 34, 'p');
+    hline(g, 40, 44, 34, 'p');
+    // wells down to the tunnels
+    g.set(32, 21, 'H'); g.set(38, 21, 'H'); g.set(30, 27, 'H');
+    building(g, r, 16, 12, 5, 4, { wall: 'h', decay: 0.2, rooms: false });
+    return {
+      start: { x: 1, y: 24 },
+      labels: [
+        { x: 20, y: 13, text: 'A Chaminé (35 m, ninho no topo)' }, { x: 37, y: 8, text: 'Sala de Controle' },
+        { x: 20, y: 39, text: 'Tanques' }, { x: 43, y: 22, text: 'Reservatórios' }, { x: 29, y: 20, text: 'Poços / túneis' },
+        { x: 4, y: 22, text: 'Píer' },
+      ],
+      items: [
+        find('artifact', 23, 17, 'Artefato', 'No ninho no topo da chaminé. Subir: Mover.'),
+        find('scrap', 25, 17, 'Restos da primeira expedição', 'Equipamento útil no ninho.'),
+        find('note', 24, 16, 'Corpo com diário', 'Restos no ninho: o diário fala de Éden.'),
+        find('threat', 24, 18, 'Gavião do Lixo', 'Ninho no topo da chaminé.'),
+        find('threat', 32, 21, 'Enxame de Vermes', 'No saguão dos poços.'),
+        find('threat', 28, 31, 'Carniçais da Zona', 'Território deles: emboscam quem chega.'),
+        find('grub', 45, 14, 'Rações', 'Dúzias de rações na sala de controle.'),
+        find('water', 47, 27, 'Água limpa', 'Suprimento quase infinito nos reservatórios.'),
+        find('water', 48, 36, 'Água limpa'),
+        find('artifact', 41, 12, 'Artefato'),
+      ],
+    };
+  },
+
+  // a fortified skyscraper ark ruled by a "President"
+  esp_outra_arca(g, r) {
+    city(g, r, { ground: '.', decay: 0.4, rubble: 0.08, cars: 0.04, overgrowth: 0.06 });
+    g.rect(11, 5, 47, 41, '.');
+    scatter(g, r, ',', 0.12, (t, x, y) => x > 11 && x < 57 && y > 5 && y < 45);
+    // wall of car wrecks and scrap, gate on the west
+    for (let x = 11; x <= 57; x++) { g.set(x, 5, r.chance(0.5) ? 'c' : 'h'); g.set(x, 45, r.chance(0.5) ? 'c' : 'h'); }
+    for (let y = 5; y <= 45; y++) { g.set(11, y, r.chance(0.5) ? 'c' : 'h'); g.set(57, y, r.chance(0.5) ? 'c' : 'h'); }
+    for (let y = 23; y <= 26; y++) g.set(11, y, '.');
+    g.set(11, 22, 'm'); g.set(11, 27, 'm');
+    for (let y = 22; y <= 27; y++) for (let x = 0; x < 11; x++) g.set(x, y, '_');
+    scatter(g, r, 'r', 0.25, (t, x, y) => x >= 5 && x <= 10 && y >= 19 && y <= 30);
+    // the tower
+    building(g, r, 30, 9, 20, 19, { wall: '#', floor: '=', decay: 0.06, furniture: 0.06 });
+    g.set(31, 10, 'L'); g.set(48, 26, 'L');
+    // garage with armored buses
+    building(g, r, 15, 31, 13, 9, { wall: 'B', floor: '_', decay: 0.05, rooms: false, furniture: 0, rubble: 0 });
+    for (const y of [33, 35, 37]) hline(g, 17, 20, y, 'c');
+    // slaughterhouse, cages, generator wheel, gardens
+    building(g, r, 33, 34, 9, 6, { wall: '#', floor: 'x', decay: 0.05, rooms: false, furniture: 0 });
+    for (const [x, y] of [[46, 33], [50, 33], [46, 38], [50, 38]]) box(g, x, y, 4, 4, 'f', '.');
+    g.set(23, 18, 'm'); g.set(24, 18, 'm'); g.set(23, 19, 'p');
+    for (let y = 10; y < 16; y++) for (let x = 14; x < 22; x++) g.set(x, y, r.chance(0.8) ? ';' : '.');
+    return {
+      start: { x: 1, y: 24 },
+      labels: [
+        { x: 4, y: 20, text: 'Portão e holofote' }, { x: 30, y: 8, text: 'Arranha-céu (Suíte do Presidente no topo)' },
+        { x: 32, y: 11, text: 'Elevador manual' }, { x: 40, y: 27, text: 'Sala dos artefatos (porão)' },
+        { x: 15, y: 30, text: 'Garagem (ônibus blindados)' }, { x: 33, y: 33, text: 'Abatedouro' },
+        { x: 46, y: 32, text: 'Jaulas dos "Doadores"' }, { x: 20, y: 17, text: 'Roda do gerador' }, { x: 14, y: 9, text: 'Hortas' },
+      ],
+      items: [
+        find('artifact', 44, 25, 'Artefato', 'Coleção do porão: um que leva a Éden?'),
+        find('artifact', 46, 24, 'Artefato'),
+        find('scrap', 42, 25, 'Sucata da Velha Era'), find('scrap', 43, 23, 'Sucata da Velha Era'),
+        find('grub', 36, 26, 'Carne seca', 'Estoque no porão (de onde vem?).'),
+        find('water', 34, 21, 'Água limpa', 'Tubulação velha ainda traz água sem Podridão.'),
+        find('threat', 12, 24, 'Guardas do portão', 'Atiram por cima das cabeças primeiro.'),
+        find('note', 37, 36, 'O segredo da Arca', 'O que acontece no abatedouro.'),
+        find('note', 40, 11, 'Suíte do Presidente', 'Cobertura: ninguém sobe sem convite.'),
+      ],
+    };
+  },
+
+  // a cult in an old missile silo under a field of brush
+  esp_culto_nova(g, r) {
+    const n = noise(r.int(1, 1e9), 4);
+    g.each((x, y) => g.set(x, y, x < 30 ? (n(x, y) > 0.5 ? '"' : n(x, y) > 0.32 ? ',' : '.') : 'o'));
+    scatter(g, r, 'T', 0.02, (t, x) => x < 28);
+    for (let y = 0; y < g.rows; y++) { g.set(30, y, 's'); g.set(31, y, 's'); }
+    // shacks and pigsties
+    building(g, r, 5, 7, 7, 5, { wall: 'h', decay: 0.1, rooms: false, furniture: 0.1 });
+    building(g, r, 5, 35, 7, 5, { wall: 'h', decay: 0.1, rooms: false, furniture: 0.1 });
+    box(g, 15, 8, 9, 7, 'f', '%');
+    box(g, 15, 33, 8, 6, 'f', '%');
+    // the big metal hatch
+    g.rect(22, 22, 3, 3, 'H');
+    // underground: stairs, halls, the cult's base and the silo
+    g.each((x, y, t) => { if (x > 31 && t === 'o' && r.chance(0.25)) g.set(x, y, 's'); });
+    g.set(33, 23, 'L');
+    box(g, 32, 21, 12, 5, '#', '=');
+    ring(g, 46, 14, 8, '#', '=');
+    ring(g, 46, 14, 3, '#', '=');
+    g.set(46, 11, '='); g.set(43, 14, '=');
+    scatter(g, r, 'e', 0.08, (t, x, y) => t === '=' && Math.hypot(x - 46, y - 14) > 4 && Math.hypot(x - 46, y - 14) < 7.5);
+    vline(g, 40, 18, 21, '='); vline(g, 39, 18, 21, '#'); vline(g, 41, 18, 21, '#');
+    ring(g, 52, 35, 7, 'U', 'x');
+    g.rect(51, 34, 3, 3, 'm');
+    hline(g, 43, 46, 23, '='); vline(g, 46, 23, 28, '=');
+    for (let y = 23; y <= 28; y++) { if (g.get(45, y) !== '=') g.set(45, y, '#'); if (g.get(47, y) !== '=') g.set(47, y, '#'); }
+    building(g, r, 34, 33, 8, 6, { wall: '#', floor: '=', decay: 0, rooms: false, furniture: 0.25 });
+    hline(g, 38, 38, 26, '='); vline(g, 38, 26, 33, '=');
+    return {
+      start: { x: 1, y: 24 },
+      labels: [
+        { x: 15, y: 7, text: 'Chiqueiro (porcos)' }, { x: 19, y: 21, text: 'Escotilha de metal (10 m)' },
+        { x: 40, y: 1, text: 'SUBSOLO' }, { x: 40, y: 4, text: 'Base do culto (templo)' },
+        { x: 47, y: 26, text: 'Silo de mísseis' }, { x: 34, y: 32, text: 'Armários trancados' }, { x: 32, y: 20, text: 'Escada' },
+      ],
+      items: [
+        find('artifact', 46, 13, 'Artefato', 'Coleção dos cultistas.'),
+        find('artifact', 50, 10, 'Artefato'),
+        find('scrap', 42, 9, 'Sucata da Velha Era'), find('scrap', 51, 17, 'Sucata da Velha Era'),
+        find('grub', 36, 35, 'Grude enlatado', 'Para uma semana. A líder tem a chave.'),
+        find('water', 39, 36, 'Água limpa', 'Bombonas e garrafas.'),
+        find('note', 46, 15, 'Chave de lançamento', 'Com a líder do culto.'),
+        find('threat', 52, 35, 'O míssil', 'Se lançado, atinge um setor a até 10 de distância.'),
+        find('threat', 44, 12, 'Cultistas Nova', 'Mutantes psiônicos.'),
+        find('threat', 18, 11, 'Porcos e o criador', 'Guarda a entrada na superfície.'),
+      ],
+    };
+  },
+
+  // a gang of vehicle-mad mutants in an open parking garage
+  esp_helldrivers(g, r) {
+    const n = noise(r.int(1, 1e9), 6);
+    g.each((x, y) => g.set(x, y, n(x, y) < 0.35 ? 'a' : n(x, y) > 0.7 ? ',' : '.'));
+    for (let x = 0; x < g.cols; x++) for (let y = 41; y <= 43; y++) g.set(x, y, y === 42 && x % 3 === 0 ? '-' : '_');
+    // barbed wire around the territory, warning signs and carcasses
+    for (let x = 6; x <= 58; x++) { if (r.chance(0.92)) g.set(x, 4, 'f'); if (r.chance(0.92)) g.set(x, 38, 'f'); }
+    for (let y = 4; y <= 38; y++) { if (r.chance(0.92)) g.set(6, y, 'f'); if (r.chance(0.92)) g.set(58, y, 'f'); }
+    for (let x = 30; x <= 33; x++) { g.set(x, 38, '_'); for (let y = 39; y < 41; y++) g.set(x, y, '_'); }
+    scatter(g, r, 'r', 0.04, (t, x, y) => x > 6 && x < 58 && y > 4 && y < 38 && t !== 'f');
+    // the garage: an open concrete block of many floors
+    g.rect(24, 9, 21, 17, '_');
+    box(g, 24, 9, 21, 17, '#');
+    for (let y = 11; y < 25; y += 4) for (let x = 26; x < 44; x += 4) g.set(x, y, '#');
+    for (let x = 30; x <= 34; x++) g.set(x, 25, '_');
+    g.set(25, 10, 'L'); g.set(43, 24, 'L');
+    for (let y = 12; y < 24; y += 4) for (let x = 27; x < 43; x += 2) if (r.chance(0.55) && g.get(x, y) === '_') g.set(x, y, 'c');
+    // workshop, the leader's armored trailer, trailers and tents
+    building(g, r, 47, 8, 9, 7, { wall: 'h', floor: 'x', decay: 0.05, rooms: false, furniture: 0.15 });
+    box(g, 10, 8, 7, 4, 'U', 'x');
+    for (const [x, y] of [[9, 16], [9, 21], [14, 26], [10, 31], [18, 16]]) box(g, x, y, 5, 3, 'h', '=');
+    for (const [x, y] of [[16, 22], [20, 28], [12, 35], [22, 34], [50, 18]]) g.set(x, y, 'D');
+    // fighting cage with fires, the camp fire and the well
+    box(g, 46, 26, 7, 7, 'f', '.');
+    for (const [x, y] of [[45, 25], [53, 25], [45, 33], [53, 33]]) g.set(x, y, 'F');
+    g.set(20, 22, 'F');
+    g.set(34, 29, 'H');
+    for (let x = 12; x < 20; x++) for (let y = 29; y < 31; y++) if (r.chance(0.7)) g.set(x, y, 'c');
+    return {
+      start: { x: 1, y: 42 },
+      labels: [
+        { x: 24, y: 7, text: 'Estacionamento (8 andares abertos)' }, { x: 36, y: 10, text: 'Guarda no telhado' },
+        { x: 47, y: 7, text: 'Oficina' }, { x: 8, y: 7, text: 'Trailer blindado da líder' }, { x: 46, y: 35, text: 'Arena de lutas' },
+        { x: 12, y: 28, text: 'Carros dos Helldrivers' }, { x: 33, y: 30, text: 'Poço (água limpa)' }, { x: 8, y: 3, text: 'Arame farpado e placas de PARE' },
+      ],
+      items: [
+        find('artifact', 13, 9, 'Artefato', 'No trailer da líder.'),
+        find('artifact', 51, 11, 'Artefato', 'Na oficina.'),
+        find('scrap', 49, 12, 'Peças de carro'), find('scrap', 28, 20, 'Sucata'), find('scrap', 12, 31, 'Sucata'),
+        find('grub', 41, 11, 'Estoque de grude', 'No último andar do estacionamento.'),
+        find('water', 34, 29, 'Água limpa', 'Poço atrás da garagem.'),
+        find('bullets', 54, 10, 'Balas'),
+        find('threat', 36, 11, 'Guarda no telhado', 'Vê quem se aproxima de longe.'),
+        find('threat', 20, 23, 'Helldrivers', 'Cerca de 50 guerreiros e escravos acorrentados.'),
+      ],
+    };
+  },
+
+  // a stranded ship turned trading post on a bay
+  esp_castelo(g, r) {
+    const n = noise(r.int(1, 1e9), 5);
+    g.each((x, y) => g.set(x, y, n(x, y) < 0.3 ? '~' : 'w'));
+    for (let y = 0; y < g.rows; y++) {
+      const edge = 7 + Math.round(n(1, y) * 4);
+      for (let x = 0; x < edge; x++) g.set(x, y, x >= edge - 1 ? 'j' : x >= edge - 2 ? '%' : r.chance(0.3) ? ',' : '.');
+    }
+    for (let x = 0; x < g.cols; x++) for (let y = 44 + Math.round(n(x, 2) * 2); y < g.rows; y++) g.set(x, y, y === 44 ? 'j' : '.');
+    // the hull, bow to the east
+    for (let x = 18; x <= 60; x++) {
+      const taper = x > 52 ? x - 52 : 0;
+      const y0 = 13 + taper, y1 = 33 - taper;
+      if (y0 > y1) break;
+      for (let y = y0; y <= y1; y++) g.set(x, y, y === y0 || y === y1 || x === 18 ? 'U' : 'x');
+      if (taper) { g.set(x, y0, 'U'); g.set(x, y1, 'U'); }
+    }
+    // inner bulkheads: market hold, quarters, bridge
+    vline(g, 30, 14, 32, 'U'); g.set(30, 23, 'x'); g.set(30, 28, 'x');
+    hline(g, 31, 52, 22, 'U'); g.set(36, 22, 'x'); g.set(46, 22, 'x');
+    box(g, 38, 15, 9, 6, '#', '=');
+    g.set(42, 20, '=');
+    ring(g, 44, 26, 1, 'C', 'C');
+    scatter(g, r, 'e', 0.12, (t, x, y) => t === 'x' && x > 18 && x < 30);
+    scatter(g, r, 'e', 0.08, (t, x, y) => t === 'x' && x > 30 && y < 22);
+    scatter(g, r, 'm', 0.04, (t, x, y) => t === 'x' && x > 46);
+    scatter(g, r, 'j', 0.3, (t, x, y) => (t === 'w' || t === '~') && (g.get(x, y - 1) === 'U' || g.get(x, y + 1) === 'U'));
+    // ramp from the shore into the vehicle deck
+    for (let x = 9; x < 18; x++) for (let y = 23; y <= 25; y++) g.set(x, y, 'k');
+    for (let y = 23; y <= 25; y++) g.set(18, y, 'x');
+    // the steamboat and canoes
+    box(g, 30, 37, 9, 4, 'U', 'k');
+    g.set(36, 38, 'C');
+    for (const [x, y] of [[12, 10], [12, 36], [14, 30]]) { g.set(x, y, 'k'); g.set(x + 1, y, 'k'); }
+    return {
+      start: { x: 1, y: 24 },
+      labels: [
+        { x: 9, y: 21, text: 'Rampa (deixe as armas)' }, { x: 19, y: 11, text: 'Mercado (convés de veículos)' },
+        { x: 31, y: 11, text: 'Quartos dos Mecânicos' }, { x: 38, y: 14, text: 'Biblioteca / sala de aula' },
+        { x: 47, y: 23, text: 'Armadilhas de lanças' }, { x: 29, y: 42, text: 'Barco a vapor' }, { x: 22, y: 35, text: 'Vigas submarinas' },
+      ],
+      items: [
+        find('artifact', 41, 17, 'Artefato', 'Livros da Velha Era na biblioteca.'),
+        find('scrap', 22, 16, 'Sucata do mercado'), find('scrap', 25, 30, 'Sucata do mercado'), find('scrap', 50, 27, 'Canos e chapas'),
+        find('grub', 34, 16, 'Peixe seco', 'Os Mecânicos pescam.'),
+        find('water', 52, 18, 'Água da chuva purificada'),
+        find('bullets', 33, 19, 'Balas escondidas'),
+        find('threat', 47, 25, 'Armadilha de lanças', 'Observar para achar. Mover para escapar.'),
+        find('threat', 40, 29, 'Armadilha de lanças'),
+        find('threat', 17, 24, 'Os Grandões', 'Guardas da rampa: pedem as armas.'),
+        find('note', 23, 34, 'O casco está cedendo', 'A ferrugem vence; o navio pode afundar.'),
+      ],
+    };
+  },
+};
+Object.assign(GEN, SPECIAL);
+
 // what each find is likely hidden in
 const HIDE = {
   artifact: ['=', 'x', 'e', 'r', 'm'],
@@ -408,13 +683,15 @@ function place(g, r, kind, taken) {
 export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, grub, water, rot, cols, rows } = {}) {
   if (!GEN[env]) env = 'ruinas_deterioradas';
   [cols, rows] = cols && rows ? [cols, rows] : SIZES[size] || SIZES.g;
+  if (ENVIRONMENTS[env].special) [cols, rows] = SIZES.g; // hand-laid layouts
   seed = Number.isFinite(seed) && seed > 0 ? seed >>> 0 : Math.floor(Math.random() * 2 ** 31) + 1;
   const r = rng(seed);
   const g = new Grid(cols, rows, '.');
-  GEN[env](g, r);
+  const spec = GEN[env](g, r) || {};
   // entry edge on the west side: a clear stretch to start on
-  const sy = r.int(Math.floor(rows / 3), Math.floor((rows * 2) / 3));
-  for (let y = sy - 1; y <= sy + 2; y++) for (let x = 0; x < 3; x++) if (!'.,;_'.includes(g.get(x, y))) g.set(x, y, '.');
+  let sy = r.int(Math.floor(rows / 3), Math.floor((rows * 2) / 3));
+  if (spec.start) sy = spec.start.y;
+  else for (let y = sy - 1; y <= sy + 2; y++) for (let x = 0; x < 3; x++) if (!'.,;_'.includes(g.get(x, y))) g.set(x, y, '.');
 
   const info = ENVIRONMENTS[env];
   const counts = {
@@ -426,6 +703,12 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
   };
   const taken = new Set();
   const items = [];
+  // special sectors place their own finds and hazards where the book puts them
+  for (const it of spec.items || []) {
+    taken.add(`${it.x},${it.y}`);
+    items.push({ id: `${seed.toString(36)}${items.length}`, name: ITEM_KINDS[it.kind], found: false, auto: it.kind !== 'threat' && it.kind !== 'note', ...it });
+  }
+  if (spec.items) Object.assign(counts, { artifact: 0, bullets: 0, grub: 0, water: 0, scrap: r.int(3, 5) });
   for (const [kind, n] of Object.entries(counts))
     for (let i = 0; i < Math.min(30, n); i++) {
       const at = place(g, r, kind, taken);
@@ -443,7 +726,8 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
     tiles: g.toString(),
     items,
     revealed: {},
-    start: { x: 1, y: sy },
+    start: spec.start || { x: 1, y: sy },
+    labels: spec.labels || [],
     autoReveal: true,
     sight: 4,
   };
@@ -486,7 +770,7 @@ export function sectorView(room, p) {
   const out = {};
   if (s) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
-    out.sector = { id: s.id, name: s.name, env: s.env, tiles: s.tiles, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, items, start: p.isGM ? s.start : undefined };
+    out.sector = { id: s.id, name: s.name, env: s.env, tiles: s.tiles, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, items, start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [] };
   }
   if (p.isGM)
     out.sectors = Object.values(room.sectors || {})
@@ -575,7 +859,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     const s = getSector(room, id);
     if (!s) return { error: 'No such sector.' };
     const n = generateSector({ env: s.env, cols: s.cols, rows: s.rows, seed: Number(seed) || undefined, name: s.name, rot: s.rot });
-    Object.assign(s, { tiles: n.tiles, items: n.items, seed: n.seed, start: n.start, revealed: {} });
+    Object.assign(s, { tiles: n.tiles, items: n.items, seed: n.seed, start: n.start, labels: n.labels, revealed: {} });
     if (room.map.sectorId === s.id) { room.map.revealed = {}; switchTo(room, s.id); }
     broadcast(room);
   });
