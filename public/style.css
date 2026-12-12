@@ -499,3 +499,6 @@ img.px { image-rendering: pixelated; width: 22px; height: 22px; vertical-align: 
 .floor-bar { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .floor-bar .tool { font-size: 15px; font-weight: 700; color: var(--text); }
 .admin-link { display: block; text-align: center; margin-top: 6px; font-size: 14px; }
+.item-art { display: block; object-fit: contain; pointer-events: none; }
+.cell .item-art { width: 86%; height: 86%; }
+.it-ic .item-art { width: 34px; height: 34px; }

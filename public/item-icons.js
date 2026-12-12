@@ -164,10 +164,13 @@ function drawingFor(item) {
 }
 
 const cache = new Map();
+const ART = new Set(["chain", "scrapknife", "machete", "scrapspear", "scrapaxe", "club", "knuckles", "spikedbat", "bat", "bow", "derringer", "sling", "flamer", "scrappistol", "scraprifle", "scrapcannon", "scraparmor", "shield", "signshield", "warmclothes", "torch", "lamp", "scrapbino", "foghorn", "raft", "cart", "balloon", "bomb", "painkillers", "antidepressants", "car", "battery", "crossbow", "bicycle", "binoculars", "smokebomb", "jerrycan", "compass", "camera", "canoe", "helmet", "idcard", "wrench", "mattress", "kevlar", "energypills", "diary", "diving", "shotgun", "stimulants", "perfume", "assault", "generator", "comic", "grenade", "umbrella", "katana", "motorboat", "flashlight", "soda", "map", "gasmask", "moped", "sunglasses", "pistol", "painting", "regen", "magazine", "revolver", "huntingrifle", "chainsaw", "flaregun", "tuxedo", "tapeplayer", "hazmat", "dress", "guitar", "springs", "pipe", "caps", "hubcap", "wire", "nails", "plates", "glass", "sign", "tire", "blade", "cans", "rope", "tarp", "gears", "doll", "radio", "sheet", "pan", "shoes", "bulbs", "tubes", "grub", "water", "bullets", "booze", "grub2", "charge", "gaspipe", "keyboard", "umbrellaframe", "toolbox", "mystery"]);
 export function itemIconSvg(item, size = 48) {
   if (item.understood === false) {
     return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">${C(32, 32, 24, '#3a2a4a')}<text x="32" y="44" text-anchor="middle" font-size="34" font-family="serif" fill="${yel}">?</text></svg>`;
   }
+  // painted art the group supplied, one file per item key (public/item-art/)
+  if (ART.has(item.key)) return `<img class="item-art" src="/item-art/${item.key}.webp" width="${size}" height="${size}" alt="" draggable="false">`;
   const k = `${item.src}:${item.key}:${item.kind}:${size}`;
   if (!cache.has(k)) cache.set(k, `<svg viewBox="0 0 64 64" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">${drawingFor(item)()}</svg>`);
   return cache.get(k);
