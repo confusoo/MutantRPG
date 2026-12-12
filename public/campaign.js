@@ -293,5 +293,5 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
     for (const el of $$('.guide-phase')) el.style.textDecoration = el.dataset.gphase === c.phase ? 'underline' : '';
   }
 
-  return { render, rebuild: () => { buildPhases(); buildGuide(); } };
+  return { render, openBook, rebuild: () => { buildPhases(); buildGuide(); } };
 }

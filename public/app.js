@@ -1,6 +1,7 @@
 import { MapView } from './map.js';
 import { initSectors } from './sectors-ui.js';
 import { initCampaign } from './campaign.js';
+import { initRules } from './rules-ui.js';
 import { initBag } from './bag-ui.js';
 import { avatarHtml } from './portraits.js';
 import { initItems } from './items-ui.js';
@@ -585,6 +586,8 @@ $('#bag-open').onclick = () => bag.open();
 $('#who').addEventListener('click', (e) => { const c = e.target.closest('[data-inv]'); if (c) bag.showFor(c.dataset.inv); });
 const sounds = initSounds({ $, esc, send, toast, getState: () => S, getSeat: () => seats.get(code), getCode: () => code, socket });
 const campaign = initCampaign({ $, $$, esc, send, toast, showTab, getState: () => S, getSeat: () => seats.get(code), getCode: () => code });
+const rules = initRules({ $, $$, esc, toast, showTab, openBook: (p) => campaign.openBook(p), getState: () => S });
+$('#rules-open').onclick = () => rules.open();
 
 // auto-join from link if we already hold a seat for it
 if (params.get('room') && seats.get(params.get('room').toUpperCase())) enter(params.get('room').toUpperCase());
