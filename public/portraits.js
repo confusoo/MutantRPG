@@ -1,5 +1,6 @@
-// Original role portraits for the sheet and the backpack window: one bust per
-// role, drawn here in SVG (no art from the book). A player can upload their own picture instead.
+// Role portraits for the sheet and the backpack window. The painted ones in
+// public/portraits/ are used; the SVG busts below are the earlier drawn versions,
+// kept as a light fallback. A player can upload their own picture instead.
 
 const INK = '#1b1612';
 const o = `stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"`;
@@ -114,10 +115,13 @@ export function portraitSvg(role) {
   return cache.get(r);
 }
 
-// An <img> or the role's drawing for a sheet.
+// Painted portrait per role (art the group supplied), in public/portraits/.
+const ART = { Enforcer: 'enforcer', Gearhead: 'gearhead', Stalker: 'stalker', Fixer: 'fixer', 'Dog Handler': 'dog-handler', Chronicler: 'chronicler', Boss: 'boss', Slave: 'slave', Other: 'other' };
+export const portraitUrl = (role) => `/portraits/${ART[role] || 'other'}.webp`;
+
+// The player's own picture, or the role's portrait.
 export function avatarHtml(sheet, cls = 'avatar') {
-  if (sheet?.avatar) return `<img class="${cls}" src="${sheet.avatar}" alt="">`;
-  return `<span class="${cls}">${portraitSvg(sheet?.role)}</span>`;
+  return `<img class="${cls}" src="${sheet?.avatar || portraitUrl(sheet?.role)}" alt="">`;
 }
 
 export const PORTRAIT_ROLES = Object.keys(P);

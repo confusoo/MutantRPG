@@ -11,8 +11,8 @@ addPT({
   Backpack: 'Mochila', 'Open backpack': 'Abrir mochila', "The group's backpacks": 'Mochilas do grupo',
   'Click an item for details. Drag it onto a slot to equip it, or onto a friend to hand it over.': 'Clique num item para ver detalhes. Arraste para um espaço para equipar, ou para um amigo para entregar.',
   'Protection {n}': 'Proteção {n}', Empty: 'Vazio', 'Drop here to equip': 'Solte aqui para equipar', 'Press I': 'Tecla I',
-  'Upload your picture': 'Enviar sua foto', 'Use the role drawing': 'Usar o desenho do papel', 'Use it on my token': 'Usar no meu token',
-  'Your own picture': 'Sua foto', 'Drawing for the {role} role': 'Desenho do papel {role}', 'Picture saved.': 'Foto salva.',
+  'Upload your picture': 'Enviar sua foto', 'Use the role drawing': 'Usar o retrato do papel', 'Use it on my token': 'Usar no meu token',
+  'Your own picture': 'Sua foto', 'Drawing for the {role} role': 'Retrato do papel {role}', 'Picture saved.': 'Foto salva.',
   Artifact: 'Artefato', Weapon: 'Arma', Armor: 'Armadura', Consumable: 'Consumível', Vehicle: 'Veículo', Gadget: 'Engenhoca',
 });
 
