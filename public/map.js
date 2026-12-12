@@ -359,7 +359,7 @@ export class MapView {
     }
     const fc = f.getContext('2d');
     const img = fc.createImageData(cols, rows);
-    const [none, dim] = isGM ? [140, 60] : [255, 165];
+    const [none, dim] = isGM ? [175, 80] : [255, 170];
     for (let y = 0; y < rows; y++)
       for (let x = 0; x < cols; x++) {
         const v = revealed[`${x},${y}`], i = (y * cols + x) * 4;
