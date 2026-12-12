@@ -31,8 +31,8 @@ export const BARREL_SVG = `<svg viewBox="0 0 160 190" xmlns="http://www.w3.org/2
 </svg>`;
 
 const CELL = 112; // px, cell width plus gap
-const WIN = 38; // index of the cell the reel stops on
-const COUNT = 46;
+const WIN = 50; // index of the cell the reel stops on
+const COUNT = 58;
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 // a short click for every cell that passes the marker
@@ -62,7 +62,7 @@ export function spinReel(reel, item, { src, label }, done) {
   const jitter = (Math.random() - 0.5) * (CELL * 0.6);
   const target = -(WIN * CELL + CELL / 2 - center + jitter);
   void track.offsetWidth;
-  const ms = 5600;
+  const ms = 7100;
   track.style.transition = `transform ${ms}ms cubic-bezier(0.06, 0.72, 0.12, 1)`;
   track.style.transform = `translateX(${target}px)`;
   // clicks as cells pass the marker
