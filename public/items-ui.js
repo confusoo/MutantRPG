@@ -2,6 +2,7 @@
 // "you found something" reveal.
 import { GEAR, RECIPES, ARTIFACTS, SCRAP, RES, SLOTS, slotFits, load } from '/shared/items.js';
 import { itemIconSvg } from './item-icons.js';
+import { BARREL_SVG, spinReel } from './reel.js';
 import { SKILLS, ATTRS } from '/shared/sheet.js';
 import { t, getLang, addPT } from './i18n.js';
 
@@ -400,9 +401,12 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
 
   // ---------- reveal ----------
   let revealItem = null;
+  $('#rv-crate').innerHTML = BARREL_SVG;
   socket.on('loot:reveal', ({ item, src, roll, res }) => {
     revealItem = { item, src, roll, res };
-    $('#rv-crate').className = 'crate shake' + (src === 'artifact' ? ' glow' : '');
+    $('#rv-crate').className = 'barrel shake' + (src === 'artifact' ? ' glow' : '');
+    $('#rv-crate').classList.remove('hidden');
+    $('#rv-reel').classList.add('hidden');
     $('#rv-hint').innerHTML = `${t('You found something in the Zone…')}<br><small>${t('Tap to open')}</small>`;
     $('#rv-item').classList.add('hidden');
     $('#rv-actions').innerHTML = '';
@@ -410,17 +414,20 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
   });
   $('#rv-crate').onclick = () => {
     if (!revealItem || $('#rv-crate').classList.contains('open')) return;
-    const { item, roll, res } = revealItem;
-    $('#rv-crate').className = 'crate open';
+    const { item, src, roll, res } = revealItem;
+    $('#rv-crate').className = 'barrel open';
     $('#rv-hint').textContent = '';
     setTimeout(() => {
-      $('#rv-item').innerHTML = `${roll ? `<div class="rv-roll">${roll}</div>` : ''}<div class="rv-icon">${itemIconSvg(item, 96)}</div><h2>${esc(nm(item))}</h2>
-        ${!item.understood ? `<p class="teaser">“${esc(teaser(item))}”</p><p>${t('Nobody knows what this is. Roll Comprehend to figure it out, or bring it to someone who knows.')}</p>`
-          : `<div class="chips">${chips(item)}</div>${note(item) ? `<p class="muted">${esc(note(item))}</p>` : ''}`}
-        ${res ? `<p class="big-res">${Object.entries(res).map(([k, v]) => `+${v} ${t(k)}`).join(' · ')}</p>` : ''}`;
-      $('#rv-item').classList.remove('hidden');
-      $('#rv-actions').innerHTML = (!item.understood ? `<button class="btn primary" data-rv="comprehend">🧠 ${t('Roll Comprehend')}</button>` : '') + `<button class="btn" data-rv="close">${t('Keep it')}</button>`;
-    }, 650);
+      $('#rv-crate').classList.add('hidden');
+      spinReel($('#rv-reel'), item, { src, label: esc(nm(item)) }, () => {
+        $('#rv-item').innerHTML = `${roll ? `<div class="rv-roll">${roll}</div>` : ''}<h2>${esc(nm(item))}</h2>
+          ${!item.understood ? `<p class="teaser">“${esc(teaser(item))}”</p><p>${t('Nobody knows what this is. Roll Comprehend to figure it out, or bring it to someone who knows.')}</p>`
+            : `<div class="chips">${chips(item)}</div>${note(item) ? `<p class="muted">${esc(note(item))}</p>` : ''}`}
+          ${res ? `<p class="big-res">${Object.entries(res).map(([k, v]) => `+${v} ${t(k)}`).join(' · ')}</p>` : ''}`;
+        $('#rv-item').classList.remove('hidden');
+        $('#rv-actions').innerHTML = (!item.understood ? `<button class="btn primary" data-rv="comprehend">🧠 ${t('Roll Comprehend')}</button>` : '') + `<button class="btn" data-rv="close">${t('Keep it')}</button>`;
+      });
+    }, 700);
   };
   $('#rv-actions').addEventListener('click', (e) => {
     const a = e.target.dataset.rv;
