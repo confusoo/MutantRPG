@@ -581,6 +581,8 @@ setLang(getLang());
 
 const itemsUI = initItems({ $, $$, esc, send, toast, showTab, getState: () => S, socket, loadPool });
 const bag = initBag({ $, esc, send, toast, getState: () => S, items: itemsUI });
+// phones: the side panel starts right under the top bar, whatever its real height (notch, wrapping)
+new ResizeObserver(([e]) => document.documentElement.style.setProperty('--top-h', e.target.getBoundingClientRect().height + 'px')).observe($('.topbar'), { box: 'border-box' });
 $('#bag-open').onclick = () => bag.open();
 $('#who').addEventListener('click', (e) => { const c = e.target.closest('[data-inv]'); if (c) bag.showFor(c.dataset.inv); });
 const sounds = initSounds({ $, esc, send, toast, getState: () => S, getSeat: () => seats.get(code), getCode: () => code, socket });
