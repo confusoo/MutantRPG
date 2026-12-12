@@ -241,7 +241,8 @@ app.delete('/api/rooms/:code/sounds/:id', async (req, res) => {
   res.json({ ok: true });
 });
 app.use('/vendor/pdfjs', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/build')));
-app.get('/health', (_req, res) => res.send('ok'));
+const BOOT = uid(6); // tells apart copies of the app, if a host starts more than one
+app.get('/health', (_req, res) => res.send(`ok ${BOOT}`));
 const http = createServer(app);
 const io = new Server(http, { maxHttpBufferSize: 8e6, allowRequest: auth.allowSocket });
 
