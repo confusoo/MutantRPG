@@ -1,8 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#14110d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Zone Table</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Barlow+Condensed:wght@400;500;700&display=swap" />
@@ -20,6 +24,7 @@
       <div class="or">or</div>
       <button id="j-create" class="btn">Start a new game as GM</button>
       <p id="j-error" class="error"></p>
+      <div id="lang-join" class="center"></div>
       <div id="j-recent"></div>
     </div>
   </section>
@@ -31,6 +36,7 @@
       <button id="copy-link" class="chip" title="Copy invite link"><span class="lbl">Code </span><b id="room-code"></b></button>
       <span id="phase-banner" class="phase"></span>
       <div id="who" class="who"></div>
+      <span id="lang-top"></span>
     </header>
 
     <main class="layout">
@@ -49,6 +55,7 @@
         <nav class="tabs">
           <button data-tab="log" class="on">Rolls</button>
           <button data-tab="sheet">Sheet</button>
+          <button data-tab="items">Items</button>
           <button data-tab="zone">Zone</button>
           <button data-tab="rules" class="gm-only">GM</button>
           <button data-tab="table">Table</button>
@@ -56,13 +63,14 @@
 
         <!-- LOG + DICE -->
         <div class="tab" id="tab-log">
-          <div id="log" class="log"></div>
+          <div id="log" class="log" data-noi18n></div>
           <div class="dice-box">
             <div class="pool">
               <div class="pool-col base"><span>Base</span><div class="step"><button data-d="base" data-v="-1">−</button><b id="n-base">0</b><button data-d="base" data-v="1">+</button></div></div>
               <div class="pool-col skill"><span>Skill</span><div class="step"><button data-d="skill" data-v="-1">−</button><b id="n-skill">0</b><button data-d="skill" data-v="1">+</button></div></div>
               <div class="pool-col gear"><span>Gear</span><div class="step"><button data-d="gear" data-v="-1">−</button><b id="n-gear">0</b><button data-d="gear" data-v="1">+</button></div></div>
             </div>
+            <div id="pool-tag" class="pool-tag hidden"></div>
             <div class="roll-row">
               <input id="r-label" placeholder="What are you rolling?" maxlength="40" />
               <label class="secret" title="Only you and the GM see it"><input type="checkbox" id="r-secret" /> secret</label>
@@ -81,6 +89,57 @@
         <div class="tab hidden" id="tab-sheet">
           <div class="sheet-pick"><select id="sheet-who"></select><span id="sheet-ro" class="muted"></span></div>
           <form id="sheet" class="sheet" autocomplete="off"></form>
+        </div>
+
+        <!-- ITEMS: inventory, workbench, loot -->
+        <div class="tab hidden" id="tab-items">
+          <section class="card gm-only loot-card">
+            <h3>Zone finds</h3>
+            <p class="muted" id="loot-count"></p>
+            <div class="row">
+              <button class="btn primary" data-loot-roll="artifact">☢ Artifact D666</button>
+              <button class="btn" data-loot-roll="scrap">⚙ Scrap D66</button>
+            </div>
+            <div id="loot-preview" class="loot-preview hidden"></div>
+            <div class="grid2">
+              <label>Give to<select id="loot-to"></select></label>
+              <label>Or pick it yourself<select id="loot-pick"></select></label>
+            </div>
+            <div class="row res-give">
+              <span class="muted">Quick give</span>
+              <button class="btn" data-res-give="grub">+1 Grub</button>
+              <button class="btn" data-res-give="water">+1 Water</button>
+              <button class="btn" data-res-give="bullets">+1 Bullets</button>
+              <button class="btn" data-res-give="booze">+1 Booze</button>
+            </div>
+            <details class="loot-off">
+              <summary>Switch entries off</summary>
+              <p class="muted">Unticked entries never come up in a random roll. Useful when an artifact would break your story.</p>
+              <div id="loot-off-list" class="off-list"></div>
+            </details>
+          </section>
+          <section class="card">
+            <div class="sheet-pick"><select id="it-who"></select><span id="it-load" class="load"></span></div>
+            <div id="it-res" class="res-row"></div>
+            <ul id="it-list" class="it-list"></ul>
+            <details class="it-add">
+              <summary>Add an item</summary>
+              <div class="grid2">
+                <label>From the lists<select id="it-cat"></select></label>
+                <label>Or name your own<input id="it-custom" maxlength="40" placeholder="e.g. Lucky rabbit foot" /></label>
+              </div>
+              <button id="it-add" class="btn">Add</button>
+            </details>
+          </section>
+          <section class="card bench">
+            <h3>Gearhead's workbench</h3>
+            <p id="bench-who" class="muted"></p>
+            <label>Build<select id="bench-recipe"></select></label>
+            <div id="bench-info" class="bench-info"></div>
+            <label>Tool<select id="bench-tool"></select></label>
+            <button id="bench-go" class="btn primary">Jury-rig it!</button>
+            <p class="muted">Roll Wits + Jury-rig. One success builds it. Gadgets last for a single use unless you get a second success. Every extra success makes it better. Fail and the scrap is lost. You may push.</p>
+          </section>
         </div>
 
         <!-- ZONE: phase, sector, Ark, initiative (shared, GM edits) -->
@@ -135,6 +194,25 @@
         <!-- GM: rules book + session guide -->
         <div class="tab hidden gm-only" id="tab-rules">
           <section class="card">
+            <h3>Soundboard</h3>
+            <div id="sb-grid" class="sb-grid"></div>
+            <div class="row sb-bar">
+              <label class="check" title="Off: only you hear it"><input type="checkbox" id="sb-all" checked /> Everyone hears it</label>
+              <label class="sb-vol">Volume<input type="range" id="sb-vol" min="0" max="100" value="80" /></label>
+              <button id="sb-stop" class="btn">■ Stop all</button>
+            </div>
+            <details class="sb-add">
+              <summary>Add a sound</summary>
+              <div class="grid2">
+                <input id="sb-name" maxlength="24" placeholder="Name (e.g. Gunshot)" />
+                <input id="sb-emoji" maxlength="4" placeholder="Emoji 💥" />
+              </div>
+              <label class="check"><input type="checkbox" id="sb-loop" /> Loop (ambience)</label>
+              <label class="btn file">Pick a sound file and add<input type="file" id="sb-file" accept="audio/*" hidden /></label>
+              <p class="muted">MP3, OGG or WAV, up to 5 MB. Tap a button to play, long-press to remove.</p>
+            </details>
+          </section>
+          <section class="card">
             <h3>Your rulebook</h3>
             <p class="muted" id="book-status">Upload the PDF you own. It stays on this server, only you can open it, and it is never shared with players.</p>
             <div class="row">
@@ -166,11 +244,13 @@
             <h3>Tokens</h3>
             <div class="row gm-hide"><button id="my-token" class="btn">Place my token</button></div>
             <form id="tok-form" class="gm-only grid2">
+              <div id="tok-icons" class="icon-grid span2"></div>
+              <input type="hidden" name="icon" />
               <input name="label" placeholder="Label (e.g. Zone ghoul)" maxlength="24" />
               <input name="color" type="color" value="#a82222" />
               <select name="owner"><option value="">No owner</option></select>
               <select name="size"><option value="1">Size 1</option><option value="2">Size 2</option><option value="3">Size 3</option></select>
-              <label class="check"><input type="checkbox" name="hidden" /> Hidden from players</label>
+              <label class="check span2"><input type="checkbox" name="hidden" /> Hidden from players</label>
               <button class="btn">Add token</button>
             </form>
             <ul id="tok-list" class="tok-list"></ul>
@@ -206,12 +286,13 @@
     </main>
 
     <nav class="mobile-tabs">
-      <button data-mtab="map" class="on">Map</button>
-      <button data-mtab="log">Rolls</button>
-      <button data-mtab="sheet">Sheet</button>
-      <button data-mtab="zone">Zone</button>
-      <button data-mtab="rules" class="gm-only">GM</button>
-      <button data-mtab="table">Table</button>
+      <button data-mtab="map" class="on"><i>🗺</i>Map</button>
+      <button data-mtab="log"><i>🎲</i>Rolls</button>
+      <button data-mtab="sheet"><i>📜</i>Sheet</button>
+      <button data-mtab="items"><i>🎒</i>Items</button>
+      <button data-mtab="zone"><i>☢</i>Zone</button>
+      <button data-mtab="rules" class="gm-only"><i>📖</i>GM</button>
+      <button data-mtab="table"><i>⚙</i>Table</button>
     </nav>
   </section>
 
@@ -235,6 +316,25 @@
         <button id="bk-close" class="btn" style="margin-left:auto">Close</button>
       </div>
       <div class="book-scroll"><canvas id="bk-canvas"></canvas></div>
+    </div>
+  </div>
+  <div id="reveal" class="overlay hidden" data-noi18n>
+    <div class="reveal-card">
+      <div class="crate" id="rv-crate"><div class="lid"></div><div class="box">☢</div></div>
+      <p class="rv-hint" id="rv-hint"></p>
+      <div class="rv-item hidden" id="rv-item"></div>
+      <div class="row center" id="rv-actions"></div>
+    </div>
+  </div>
+  <div id="look" class="overlay hidden">
+    <div class="look-card">
+      <h3>Token look</h3>
+      <div id="look-grid" class="icon-grid"></div>
+      <div class="row">
+        <label class="btn file">Upload a picture<input type="file" id="look-file" accept="image/*" hidden /></label>
+        <button id="look-nophoto" class="btn">Remove picture</button>
+        <button id="look-close" class="btn" style="margin-left:auto">Close</button>
+      </div>
     </div>
   </div>
   <div id="toast" class="toast hidden"></div>

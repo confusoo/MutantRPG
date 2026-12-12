@@ -1,5 +1,6 @@
 // Zone tab (phase, sector, initiative, Ark) and GM tab (rulebook, bookmarks, session guide).
 import { PHASES, GUIDE } from './guide.js';
+import { t } from './i18n.js';
 
 const DEFAULT_PAGES = Object.fromEntries(GUIDE.flatMap((g) => g.steps.map(([id, , , pt]) => [id, pt])));
 
@@ -22,7 +23,8 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
   const keepFocus = (el) => el === document.activeElement;
 
   // ---------- phase ----------
-  $('#phases').innerHTML = PHASES.map(([k, n]) => `<button class="btn" data-phase="${k}">${n}</button>`).join('');
+  const buildPhases = () => ($('#phases').innerHTML = PHASES.map(([k, n]) => `<button class="btn" data-phase="${k}">${t(n)}</button>`).join(''));
+  buildPhases();
   $('#phases').onclick = (e) => {
     const k = e.target.dataset.phase;
     if (k && S().isGM) send('camp:phase', { phase: k });
@@ -133,7 +135,7 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
   $('#bk-zoom-in').onclick = () => { zoom = Math.min(3, zoom * 1.2); renderPage(); };
   $('#bk-zoom-out').onclick = () => { zoom = Math.max(0.4, zoom / 1.2); renderPage(); };
   $('#bk-mark').onclick = () => {
-    const label = prompt(`Bookmark page ${pageNo} as:`, '');
+    const label = prompt(t('Bookmark page {n} as:', { n: pageNo }), '');
     if (label !== null) send('bookmark:add', { label, page: pageNo });
   };
   document.addEventListener('keydown', (e) => {
@@ -147,7 +149,7 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
     const file = e.target.files[0];
     if (!file) return;
     const seat = getSeat();
-    toast(`Uploading ${Math.round(file.size / 1e6)} MB…`);
+    toast('Uploading {n} MB…', { n: Math.round(file.size / 1e6) });
     const res = await fetch(`/api/rooms/${getCode()}/book`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/pdf', 'x-player-id': seat.playerId, 'x-key': seat.key },
@@ -159,7 +161,7 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
     toast('Book uploaded.');
   };
   $('#book-remove').onclick = async () => {
-    if (!confirm('Remove the rulebook from the server?')) return;
+    if (!confirm(t('Remove the rulebook from the server?'))) return;
     const seat = getSeat();
     await fetch(`/api/rooms/${getCode()}/book`, { method: 'DELETE', headers: { 'x-player-id': seat.playerId, 'x-key': seat.key } });
     pdf = null;
@@ -170,7 +172,7 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
     const doc = await loadPdf();
     const out = [];
     for (let i = 1; i <= doc.numPages; i++) {
-      if (i % 25 === 1) $('#book-results').innerHTML = `<li><small>Reading page ${i} of ${doc.numPages}…</small></li>`;
+      if (i % 25 === 1) $('#book-results').innerHTML = `<li><small>${t('Reading page {i} of {n}…', { i, n: doc.numPages })}</small></li>`;
       const tc = await (await doc.getPage(i)).getTextContent();
       out.push(fixText(tc.items.map((it) => it.str).join(' ')).replace(/\s+/g, ' '));
     }
@@ -204,7 +206,7 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
     });
     $('#book-results').innerHTML = hits.length
       ? hits.map((h) => `<li data-page="${h.page}"><b>p.${h.page}</b><small>…${h.html}…</small></li>`).join('')
-      : '<li><small>Nothing found.</small></li>';
+      : `<li><small>${t('Nothing found.')}</small></li>`;
   };
   $('#book-results').onclick = (e) => { const p = e.target.closest('[data-page]')?.dataset.page; if (p) openBook(Number(p)); };
 
@@ -224,15 +226,16 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
   };
 
   // ---------- guide ----------
-  $('#guide').innerHTML = GUIDE.map((g) => `
-    <div class="guide-phase" data-gphase="${g.phase}">${esc(g.title)}</div>
+  const buildGuide = () => ($('#guide').innerHTML = GUIDE.map((g) => `
+    <div class="guide-phase" data-gphase="${g.phase}">${esc(t(g.title))}</div>
     ${g.steps.map(([id, title, text, pt]) => `
       <div class="guide-step" data-step="${id}">
         <input type="checkbox" data-gdone="${id}" />
-        <p><b>${esc(title)}</b>${esc(text)}</p>
-        <input type="number" min="1" placeholder="${pt || 'page'}" data-gpage="${id}" title="PDF page in your book${pt ? ` (default ${pt}, Brazilian edition)` : ''}" />
-        <button class="btn" data-gopen="${id}" title="Open that page">📖</button>
-      </div>`).join('')}`).join('');
+        <p><b>${esc(t(title))}</b>${esc(t(text))}</p>
+        <input type="number" min="1" placeholder="${pt || t('page')}" data-gpage="${id}" title="${t('PDF page in your book')}" />
+        <button class="btn" data-gopen="${id}" title="${t('Open that page')}">📖</button>
+      </div>`).join('')}`).join(''));
+  buildGuide();
   $('#guide').addEventListener('change', (e) => {
     const { gdone, gpage } = e.target.dataset;
     if (gdone) send('guide:set', { step: gdone, done: e.target.checked });
@@ -245,22 +248,22 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
     if (!page) return toast('Type the page number from your book first.');
     openBook(page);
   });
-  $('#guide-reset').onclick = () => confirm('Untick every step for a new session?') && send('guide:reset', {});
+  $('#guide-reset').onclick = () => confirm(t('Untick every step for a new session?')) && send('guide:reset', {});
 
   // ---------- render ----------
   function render() {
     const s = S(), c = C();
     const phaseName = PHASES.find(([k]) => k === c.phase)?.[1] || '';
-    $('#phase-banner').textContent = phaseName + (c.sector.name ? ` · ${c.sector.name}` : '') + (c.phase !== 'ark' && c.phase !== 'home' ? ` · Rot ${c.sector.rot}` : '');
+    $('#phase-banner').textContent = t(phaseName) + (c.sector.name ? ` · ${c.sector.name}` : '') + (c.phase !== 'ark' && c.phase !== 'home' ? ` · Rot ${c.sector.rot}` : '');
     $$('#phases button').forEach((b) => b.classList.toggle('on', b.dataset.phase === c.phase));
     if (!keepFocus($('#sec-name'))) $('#sec-name').value = c.sector.name;
     $('#sec-rot').value = c.sector.rot;
     if (s.isGM && !keepFocus($('#sec-notes'))) $('#sec-notes').value = c.sector.notes || '';
 
     const i = c.init;
-    $('#init-round').textContent = i.list.length && i.round ? `· round ${i.round}` : '';
+    $('#init-round').textContent = i.list.length && i.round ? t('· round {n}', { n: i.round }) : '';
     const ROT_HINT = ['Rot oasis: no Rot here.', 'Weak Rot: one Rot point per day.', 'Strong Rot: one Rot point per hour.', 'Rot hotspot: one Rot point per minute.'];
-    $('#rot-hint').textContent = `${ROT_HINT[c.sector.rot] || ''} Taking a Rot point rolls one die per Rot point you carry; each 1 is Strength damage.`;
+    $('#rot-hint').textContent = `${t(ROT_HINT[c.sector.rot] || '')} ${t('Taking a Rot point rolls one die per Rot point you carry; each 1 is Strength damage.')}`;
     if (s.isGM) {
       const sel = $('#rot-who'), cur = sel.value;
       sel.innerHTML = s.players.filter((p) => !p.isGM && s.sheets[p.id]).map((p) => `<option value="${p.id}">${esc(s.sheets[p.id].name || p.name)}</option>`).join('');
@@ -270,7 +273,7 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
       ? i.list.map((x, n) => `<li class="${i.round && n === i.turn ? 'now' : ''}"><span class="dot" style="background:${x.color}"></span><span class="n">${esc(x.name)}</span>${
           s.isGM ? `<input type="number" min="0" max="99" value="${x.value}" data-initv="${x.id}" /><button class="btn" data-initdel="${x.id}" style="padding:2px 8px">✕</button>` : `<span class="card-v">${x.value || '–'}</span>`
         }</li>`).join('')
-      : '<li><span class="muted">No fight going on.</span></li>';
+      : `<li><span class="muted">${t('No fight going on.')}</span></li>`;
 
     for (const el of $$('[data-ark]')) if (!keepFocus(el)) el.value = c.ark[el.dataset.ark];
     $('#projects').innerHTML = c.ark.projects.map((p) => `<li class="${p.done ? 'done' : ''}"><span>${esc(p.name)}</span><div class="bar"><i style="width:${(100 * p.progress) / p.needed}%"></i></div><small>${p.progress}/${p.needed}</small>${
@@ -278,17 +281,17 @@ export function initCampaign({ $, $$, esc, send, toast, getState, getSeat, getCo
     }</li>`).join('');
 
     if (!s.isGM) return;
-    $('#book-status').textContent = c.hasBook
+    $('#book-status').textContent = t(c.hasBook
       ? 'Your book is uploaded. Only you can open it. Search, bookmark pages, and link guide steps to pages.'
-      : 'Upload the PDF you own. It stays on this server, only you can open it, and it is never shared with players.';
+      : 'Upload the PDF you own. It stays on this server, only you can open it, and it is never shared with players.');
     $('#bookmarks').innerHTML = c.bookmarks.length
       ? c.bookmarks.map((b) => `<li data-page="${b.page}"><b>p.${b.page}</b><small>${esc(b.label)}</small><button class="btn" data-bmdel="${b.id}">✕</button></li>`).join('')
-      : '<li><small>No bookmarks yet. Use ★ while reading.</small></li>';
+      : `<li><small>${t('No bookmarks yet. Use ★ while reading.')}</small></li>`;
     for (const el of $$('[data-gdone]')) el.checked = !!c.guideDone[el.dataset.gdone];
     for (const el of $$('[data-gpage]')) if (!keepFocus(el)) el.value = c.guidePages[el.dataset.gpage] || '';
     for (const el of $$('.guide-step')) el.classList.toggle('done', !!c.guideDone[el.dataset.step]);
     for (const el of $$('.guide-phase')) el.style.textDecoration = el.dataset.gphase === c.phase ? 'underline' : '';
   }
 
-  return { render };
+  return { render, rebuild: () => { buildPhases(); buildGuide(); } };
 }

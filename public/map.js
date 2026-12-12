@@ -1,5 +1,7 @@
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
+import { iconById, iconImage, photoImage } from './tokens.js';
+
 export class MapView {
   constructor(canvas, api) {
     this.c = canvas;
@@ -268,33 +270,66 @@ export class MapView {
 
   drawToken(t, x, y, s) {
     const { ctx } = this;
-    const r = s / 2 - 4;
+    const r = s / 2 - 4, cx = x + s / 2, cy = y + s / 2;
+    const redraw = () => (this.dirty = true);
     ctx.save();
     if (t.hidden) ctx.globalAlpha = 0.5;
     ctx.shadowColor = 'rgba(0,0,0,0.7)';
     ctx.shadowBlur = 8;
-    ctx.fillStyle = t.color;
     ctx.beginPath();
-    ctx.arc(x + s / 2, y + s / 2, r, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    const ic = t.icon && iconById[t.icon];
+    if (ic || t.img) {
+      const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.4, r * 0.1, cx, cy, r);
+      g.addColorStop(0, ic ? ic.color : '#333');
+      g.addColorStop(1, '#0d0b08');
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = t.color;
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = t.owner === this.state.me ? '#fff4e0' : '#120f0b';
+    if (t.img) {
+      const im = photoImage(t.img, redraw);
+      if (im.complete && im.naturalWidth) {
+        ctx.save();
+        ctx.clip();
+        const k = Math.max((2 * r) / im.naturalWidth, (2 * r) / im.naturalHeight);
+        ctx.drawImage(im, cx - (im.naturalWidth * k) / 2, cy - (im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
+        ctx.restore();
+      }
+    } else if (ic) {
+      const im = iconImage(t.icon, redraw);
+      if (im.complete && im.naturalWidth) ctx.drawImage(im, cx - r * 0.72, cy - r * 0.72, r * 1.44, r * 1.44);
+    } else {
+      const initials = t.label.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+      ctx.fillStyle = '#120f0b';
+      ctx.font = `700 ${Math.round(r * 0.8)}px "Barlow Condensed", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(initials, cx, cy + 1);
+    }
+    // ring in the token's colour (players' own token gets a bright inner ring)
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(3, s * 0.05);
+    ctx.strokeStyle = ic || t.img ? t.color : '#120f0b';
     if (t.hidden) ctx.setLineDash([6, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
-    const initials = t.label.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-    ctx.fillStyle = '#120f0b';
-    ctx.font = `700 ${Math.round(r * 0.8)}px "Barlow Condensed", sans-serif`;
+    if (t.owner === this.state.me) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#fff4e0';
+      ctx.stroke();
+    }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(initials, x + s / 2, y + s / 2 + 1);
     ctx.font = `600 ${Math.max(12, Math.round(s * 0.18))}px "Barlow Condensed", sans-serif`;
     const tw = ctx.measureText(t.label).width + 8;
-    ctx.fillStyle = 'rgba(0,0,0,0.7)';
-    ctx.fillRect(x + s / 2 - tw / 2, y + s - 6, tw, s * 0.22);
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    ctx.fillRect(cx - tw / 2, y + s - 6, tw, s * 0.22);
     ctx.fillStyle = '#e8dcc4';
-    ctx.fillText(t.label, x + s / 2, y + s - 6 + s * 0.11);
+    ctx.fillText(t.label, cx, y + s - 6 + s * 0.11);
     ctx.restore();
   }
 }

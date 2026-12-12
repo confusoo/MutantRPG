@@ -14,7 +14,7 @@ test.before(async () => {
   srv = spawn('node', ['server.js'], {
     env: { ...process.env, PORT, DATA_DIR: mkdtempSync(path.join(tmpdir(), 'zt-')), APP_USER: 'mutant', APP_PASS_HASH: hashPassword('s3cret#'), SESSION_SECRET: 'x'.repeat(40) },
   });
-  await new Promise((r) => srv.stdout.once('data', r));
+  await new Promise((r) => srv.stdout.on('data', (d) => String(d).includes('running') && r()));
 });
 test.after(() => srv.kill());
 
