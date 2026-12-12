@@ -1,6 +1,7 @@
 // Items tab: inventory, the Gearhead's workbench, the GM's loot table and the
 // "you found something" reveal.
-import { GEAR, RECIPES, ARTIFACTS, SCRAP, RES, load } from '/shared/items.js';
+import { GEAR, RECIPES, ARTIFACTS, SCRAP, RES, SLOTS, slotFits, load } from '/shared/items.js';
+import { itemIconSvg } from './item-icons.js';
 import { SKILLS, ATTRS } from '/shared/sheet.js';
 import { t, getLang, addPT } from './i18n.js';
 
@@ -108,6 +109,8 @@ addPT({
   'This one cannot get any better.': 'Esse aí não melhora mais.', 'Nothing to repair.': 'Nada para consertar.', 'Nothing to figure out.': 'Nada para decifrar.',
   'Only the GM hands out artifacts.': 'Só o Mestre entrega artefatos.', 'Only the roller can do that.': 'Só quem rolou pode fazer isso.', 'Already done.': 'Já foi feito.',
   'Unknown recipe.': 'Receita desconhecida.', 'Only players with a sheet can do that.': 'Só jogadores com ficha podem fazer isso.', 'Unknown item.': 'Item desconhecido.',
+  'Main hand': 'Mão principal', 'Off hand': 'Outra mão', Body: 'Corpo', Head: 'Cabeça', 'Take off': 'Tirar', 'Equip…': 'Equipar…',
+  'That does not go there.': 'Isso não vai aí.',
   'Weapons and armor': 'Armas e armaduras', Gadgets: 'Engenhocas', 'Custom item': 'Item próprio',
 });
 
@@ -121,6 +124,7 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
   const teaser = (i) => (getLang() === 'pt' ? i.teaserPt || i.teaser : i.teaser);
   const note = (i) => (getLang() === 'pt' ? i.notePt || t(i.note) : i.note);
   const skillName = (k) => (k === 'jury' ? t('Jury-rig') : t(SKILLS.find(([s]) => s === k)?.[1] || ''));
+  const SLOT_NAME = { main: 'Main hand', off: 'Off hand', body: 'Body', head: 'Head', tool: 'Tool' };
   const RANGE = { arm: "Arm's length", near: 'Near', short: 'Short', long: 'Long' };
   const KIND_ICON = { weapon: '⚔', armor: '🛡', gear: '🎒', artifact: '☢', scrap: '⚙', consumable: '💊', vehicle: '🛞', gadget: '🔧' };
   const devText = (b) => Object.entries(b || {}).map(([k, v]) => `${t(k)} +${v}`).join(', ');
@@ -147,6 +151,44 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
   function pcs() { return S().players.filter((p) => !p.isGM && S().sheets[p.id]); }
   function canEdit() { return S().isGM || who === S().me; }
 
+  // the buttons an item offers; the same list feeds the inventory cards and the backpack popup
+  function actionsFor(i, owner) {
+    const sheet = S().sheets[owner];
+    if (!sheet || !(S().isGM || owner === S().me)) return [];
+    const a = [];
+    const gear = sheet.role === 'Gearhead';
+    const others = pcs().filter((p) => p.id !== owner);
+    if (i.understood && i.skill && (i.bonus > 0 || i.kind === 'weapon')) a.push(`<button class="btn" data-act="roll" title="${t('Roll')}">🎲 ${t('Roll')}</button>`);
+    if (i.kind === 'armor' && i.prot > 0) a.push(`<button class="btn" data-act="armor">🛡 ${t('Armor roll')}</button>`);
+    if (i.understood && (i.heal || (i.doses !== null && i.kind !== 'weapon'))) a.push(`<button class="btn" data-act="use">${t('Use')}</button>`);
+    if (!i.understood) a.push(`<button class="btn primary" data-act="comprehend">🧠 ${t('Figure it out')}</button>`);
+    if (i.src === 'artifact') a.push(`<button class="btn" data-act="donate">🏛 ${t('Give to the Ark')}</button>`);
+    if (gear && (i.bonus < i.bonusMax || i.prot < i.protMax)) a.push(`<button class="btn" data-act="repair">🔧 ${t('Repair')}</button>`);
+    if (gear && ['weapon', 'armor'].includes(i.kind) && i.src !== 'artifact' && i.upgrades < 2) a.push(`<button class="btn" data-act="upgrade">⬆ ${t('Upgrade')}</button>`);
+    const fits = SLOTS.filter((sl) => slotFits(i, sl));
+    if (i.slot) a.push(`<button class="btn" data-act="unequip">${t('Take off')}</button>`);
+    else if (fits.length) a.push(`<select data-act="equip"><option value="">${t('Equip…')}</option>${fits.map((sl) => `<option value="${sl}">${t(SLOT_NAME[sl])}</option>`).join('')}</select>`);
+    if (others.length) a.push(`<select data-act="give"><option value="">${t('Give…')}</option>${others.map((p) => `<option value="${p.id}">${esc(S().sheets[p.id].name || p.name)}</option>`).join('')}</select>`);
+    return a;
+  }
+  // run a button or select from actionsFor
+  function doAction(act, owner, id, value) {
+    const item = S().sheets[owner]?.items.find((i) => i.id === id);
+    if (!item) return;
+    if (act === 'roll') rollWith(item, null, nm(item), owner);
+    if (act === 'armor') send('armor:roll', { playerId: owner, itemId: id, secret: $('#r-secret').checked });
+    if (act === 'use') send('item:use', { playerId: owner, itemId: id });
+    if (act === 'comprehend') rollWith(item, { type: 'comprehend', itemId: id }, t('Figure out: {item}', { item: nm(item) }), owner);
+    if (act === 'donate' && confirm(t('Give {item} to the Ark? It is gone for good, and the Ark grows.', { item: L(item) }))) send('item:donate', { playerId: owner, itemId: id });
+    if (act === 'repair') rollWith(item, { type: 'repair', itemId: id }, t('Repair: {item}', { item: nm(item) }), owner);
+    if (act === 'upgrade') rollWith(item, { type: 'upgrade', itemId: id }, t('Upgrade: {item}', { item: nm(item) }), owner);
+    if (act === 'drop' && confirm(t('Drop {item}?', { item: nm(item) }))) send('item:drop', { playerId: owner, itemId: id });
+    if (act === 'unequip') send('item:equip', { playerId: owner, itemId: id, slot: '' });
+    if (act === 'equip' && value) send('item:equip', { playerId: owner, itemId: id, slot: value });
+    if (act === 'give' && value) send('item:give', { playerId: owner, itemId: id, to: value });
+    return item;
+  }
+
   function renderWho() {
     const list = pcs();
     if (!who || !S().sheets[who]) who = S().sheets[S().me] ? S().me : list[0]?.id || null;
@@ -164,17 +206,7 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     const gear = sheet.role === 'Gearhead';
     const others = pcs().filter((p) => p.id !== who);
     $('#it-list').innerHTML = sheet.items.length ? sheet.items.map((i) => {
-      const a = [];
-      if (ed) {
-        if (i.understood && i.skill && (i.bonus > 0 || i.kind === 'weapon')) a.push(`<button class="btn" data-act="roll" title="${t('Roll')}">🎲 ${t('Roll')}</button>`);
-        if (i.kind === 'armor' && i.prot > 0) a.push(`<button class="btn" data-act="armor">🛡 ${t('Armor roll')}</button>`);
-        if (i.understood && (i.heal || (i.doses !== null && i.kind !== 'weapon'))) a.push(`<button class="btn" data-act="use">${t('Use')}</button>`);
-        if (!i.understood) a.push(`<button class="btn primary" data-act="comprehend">🧠 ${t('Figure it out')}</button>`);
-        if (i.src === 'artifact') a.push(`<button class="btn" data-act="donate">🏛 ${t('Give to the Ark')}</button>`);
-        if (gear && (i.bonus < i.bonusMax || i.prot < i.protMax)) a.push(`<button class="btn" data-act="repair">🔧 ${t('Repair')}</button>`);
-        if (gear && ['weapon', 'armor'].includes(i.kind) && i.src !== 'artifact' && i.upgrades < 2) a.push(`<button class="btn" data-act="upgrade">⬆ ${t('Upgrade')}</button>`);
-        if (others.length) a.push(`<select data-act="give"><option value="">${t('Give…')}</option>${others.map((p) => `<option value="${p.id}">${esc(S().sheets[p.id].name || p.name)}</option>`).join('')}</select>`);
-      }
+      const a = ed ? actionsFor(i, who) : [];
       const gmEdit = S().isGM ? `<details class="it-edit"><summary>${t('Edit')}</summary><div class="grid3">
         <label>${t('Bonus')}<input type="number" data-e="bonus" value="${i.bonus}" min="0" max="9"></label>
         <label>${t('Max')}<input type="number" data-e="bonusMax" value="${i.bonusMax}" min="0" max="9"></label>
@@ -185,7 +217,7 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
         <label class="check"><input type="checkbox" data-e="understood" ${i.understood ? 'checked' : ''}> ${t('Understood')}</label>
         <button class="btn" data-act="save">${t('Save')}</button></details>` : '';
       return `<li class="it ${i.kind} ${i.understood ? '' : 'mystery'} ${i.bonusMax > 0 && i.bonus === 0 ? 'broken' : ''}" data-item="${i.id}">
-        <div class="it-head"><span class="it-ic">${KIND_ICON[i.kind] || '•'}</span><b class="grow">${esc(nm(i))}</b>${ed ? `<button class="btn ghost" data-act="drop" title="${t('Drop')}">✕</button>` : ''}</div>
+        <div class="it-head"><span class="it-ic">${itemIconSvg(i, 34)}</span><b class="grow">${esc(nm(i))}${i.slot ? ` <small class="eq-tag">${t(SLOT_NAME[i.slot])}</small>` : ''}</b>${ed ? `<button class="btn ghost" data-act="drop" title="${t('Drop')}">✕</button>` : ''}</div>
         ${!i.understood && teaser(i) ? `<p class="teaser">“${esc(teaser(i))}”</p>` : ''}
         ${i.understood ? `<div class="chips">${i.kind === 'scrap' ? `<span class="chip-s">${t('Scrap')}</span>` : ''}${chips(i)}</div>` : ''}
         ${i.understood && note(i) ? `<p class="muted">${esc(note(i))}</p>` : ''}
@@ -213,8 +245,8 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     $('#it-cat').value = ''; $('#it-custom').value = '';
   };
 
-  function rollWith(item, job, label) {
-    const sheet = S().sheets[who];
+  function rollWith(item, job, label, owner = who) {
+    const sheet = S().sheets[owner];
     const skill = job ? (job.type === 'comprehend' ? 'comprehend' : 'jury') : item.skill;
     const attr = skill === 'jury' ? 'wit' : SKILLS.find(([s]) => s === skill)?.[2] || 'str';
     const skillVal = skill === 'jury' ? (sheet.role === 'Gearhead' ? sheet.roleSkill.value : 0) : sheet.skills[skill] || 0;
@@ -231,28 +263,19 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     const btn = e.target.closest('[data-act]');
     if (!btn || btn.tagName === 'SELECT') return;
     const id = e.target.closest('[data-item]')?.dataset.item;
-    const item = S().sheets[who]?.items.find((i) => i.id === id);
-    if (!item) return;
     const act = btn.dataset.act;
-    if (act === 'roll') rollWith(item, null, nm(item));
-    if (act === 'armor') send('armor:roll', { playerId: who, itemId: id, secret: $('#r-secret').checked });
-    if (act === 'use') send('item:use', { playerId: who, itemId: id });
-    if (act === 'comprehend') rollWith(item, { type: 'comprehend', itemId: id }, t('Figure out: {item}', { item: nm(item) }));
-    if (act === 'donate' && confirm(t('Give {item} to the Ark? It is gone for good, and the Ark grows.', { item: L(item) }))) send('item:donate', { playerId: who, itemId: id });
-    if (act === 'repair') rollWith(item, { type: 'repair', itemId: id }, t('Repair: {item}', { item: nm(item) }));
-    if (act === 'upgrade') rollWith(item, { type: 'upgrade', itemId: id }, t('Upgrade: {item}', { item: nm(item) }));
-    if (act === 'drop' && confirm(t('Drop {item}?', { item: nm(item) }))) send('item:drop', { playerId: who, itemId: id });
     if (act === 'save') {
       const box = btn.closest('.it-edit');
       const patch = {};
       for (const el of $$('[data-e]', box)) patch[el.dataset.e] = el.type === 'checkbox' ? el.checked : el.value === '' ? null : Number(el.value);
-      send('item:update', { playerId: who, itemId: id, patch });
+      return send('item:update', { playerId: who, itemId: id, patch });
     }
+    doAction(act, who, id);
   });
   $('#it-list').addEventListener('change', (e) => {
-    if (e.target.dataset.act !== 'give' || !e.target.value) return;
-    const id = e.target.closest('[data-item]').dataset.item;
-    send('item:give', { playerId: who, itemId: id, to: e.target.value });
+    const act = e.target.dataset.act;
+    if (!['give', 'equip'].includes(act) || !e.target.value) return;
+    doAction(act, who, e.target.closest('[data-item]').dataset.item, e.target.value);
   });
 
   // ---------- workbench ----------
@@ -322,7 +345,7 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     const knows = preview.src !== 'artifact' || !x.dev[0] || (ark[x.dev[0]] || 0) >= x.dev[1];
     el.classList.remove('hidden');
     el.innerHTML = `<div class="lp-roll ${preview.fresh ? 'spin' : ''}">${preview.roll ?? '★'}</div>
-      <div class="lp-body"><b>${KIND_ICON[x.kind] || '⚙'} ${esc(L(x))}</b>
+      <div class="lp-body"><b><span class="lp-ic">${itemIconSvg({ ...x, src: preview.src }, 30)}</span> ${esc(L(x))}</b>
         ${x.teaser ? `<p class="teaser">“${esc(getLang() === 'pt' ? x.teaserPt : x.teaser)}”</p>` : ''}
         <div class="chips">${chips({ ...x, doses: x.doses ?? null }, true)}</div>
         ${x.note ? `<p class="muted">${esc(note(x))}</p>` : ''}
@@ -391,7 +414,7 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     $('#rv-crate').className = 'crate open';
     $('#rv-hint').textContent = '';
     setTimeout(() => {
-      $('#rv-item').innerHTML = `${roll ? `<div class="rv-roll">${roll}</div>` : ''}<h2>${KIND_ICON[item.kind] || '⚙'} ${esc(nm(item))}</h2>
+      $('#rv-item').innerHTML = `${roll ? `<div class="rv-roll">${roll}</div>` : ''}<div class="rv-icon">${itemIconSvg(item, 96)}</div><h2>${esc(nm(item))}</h2>
         ${!item.understood ? `<p class="teaser">“${esc(teaser(item))}”</p><p>${t('Nobody knows what this is. Roll Comprehend to figure it out, or bring it to someone who knows.')}</p>`
           : `<div class="chips">${chips(item)}</div>${note(item) ? `<p class="muted">${esc(note(item))}</p>` : ''}`}
         ${res ? `<p class="big-res">${Object.entries(res).map(([k, v]) => `+${v} ${t(k)}`).join(' · ')}</p>` : ''}`;
@@ -449,5 +472,5 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     renderBench();
     renderLoot();
   }
-  return { render: renderAll, rebuild: () => { $('#bench-recipe').innerHTML = ''; $('#it-cat').innerHTML = catalogOptions(S()?.isGM); $('#loot-pick').dataset.lang = ''; }, logEntry, jobFoot, setCatalog: (gm) => ($('#it-cat').innerHTML = catalogOptions(gm)) };
+  return { actionsFor, doAction, chips, nm, note, teaser, SLOT_NAME, setWho: (id) => { who = id; renderAll(); }, render: renderAll, rebuild: () => { $('#bench-recipe').innerHTML = ''; $('#it-cat').innerHTML = catalogOptions(S()?.isGM); $('#loot-pick').dataset.lang = ''; }, logEntry, jobFoot, setCatalog: (gm) => ($('#it-cat').innerHTML = catalogOptions(gm)) };
 }

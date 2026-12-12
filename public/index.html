@@ -88,6 +88,7 @@
         <!-- SHEET -->
         <div class="tab hidden" id="tab-sheet">
           <div class="sheet-pick"><select id="sheet-who"></select><span id="sheet-ro" class="muted"></span></div>
+          <div id="sheet-avatar" class="sheet-avatar"></div>
           <form id="sheet" class="sheet" autocomplete="off"></form>
         </div>
 
@@ -118,6 +119,7 @@
               <div id="loot-off-list" class="off-list"></div>
             </details>
           </section>
+          <button class="btn primary bag-open desk-only" id="bag-open">🎒 <span>Open backpack</span> <small class="muted">(I)</small></button>
           <section class="card">
             <div class="sheet-pick"><select id="it-who"></select><span id="it-load" class="load"></span></div>
             <div id="it-res" class="res-row"></div>
@@ -336,6 +338,13 @@
         <button id="look-close" class="btn" style="margin-left:auto">Close</button>
       </div>
     </div>
+  </div>
+  <div id="bag" class="overlay bag hidden">
+    <div class="bag-win">
+      <div class="bag-top"><h2>🎒 <span>The group's backpacks</span></h2><p class="muted">Click an item for details. Drag it onto a slot to equip it, or onto a friend to hand it over.</p><button id="bag-close" class="btn">✕</button></div>
+      <div id="bag-cols" class="bag-cols"></div>
+    </div>
+    <div id="bag-pop" class="bag-pop hidden"></div>
   </div>
   <div id="toast" class="toast hidden"></div>
 

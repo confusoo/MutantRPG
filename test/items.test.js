@@ -132,6 +132,43 @@ test('loot, reveal, crafting, gear wear, donating to the Ark', async () => {
   gm.close(); pl.close();
 });
 
+test('equip slots and the sheet picture', async () => {
+  const gm = io(url), pl = io(url), other = io(url);
+  const room = await emit(gm, 'room:create', { name: 'Gus' });
+  await emit(gm, 'room:join', { code: room.code, playerId: room.playerId, key: room.key });
+  const pid = (await emit(pl, 'room:join', { code: room.code, name: 'Vanja' })).playerId;
+  const oid = (await emit(other, 'room:join', { code: room.code, name: 'Krull' })).playerId;
+  let st = nextState(pl, (s) => s.sheets[pid].items.length === 3);
+  for (const k of ['scrapknife', 'scraparmor', 'scrapspear']) await emit(pl, 'item:add', { playerId: pid, src: 'gear', key: k });
+  let s = await st;
+  const [knife, armor, spear] = s.sheets[pid].items;
+  assert.ok((await emit(pl, 'item:equip', { playerId: pid, itemId: knife.id, slot: 'body' })).error, 'a knife is not body armor');
+  assert.ok((await emit(other, 'item:equip', { playerId: pid, itemId: knife.id, slot: 'main' })).error, 'not your sheet');
+  await emit(pl, 'item:equip', { playerId: pid, itemId: knife.id, slot: 'main' });
+  await emit(pl, 'item:equip', { playerId: pid, itemId: armor.id, slot: 'body' });
+  st = nextState(pl, (x) => x.sheets[pid].items.find((i) => i.id === spear.id).slot === 'main');
+  await emit(pl, 'item:equip', { playerId: pid, itemId: spear.id, slot: 'main' });
+  s = await st;
+  assert.equal(s.sheets[pid].items.find((i) => i.id === knife.id).slot, '', 'one item per slot');
+  assert.equal(s.sheets[pid].items.find((i) => i.id === armor.id).slot, 'body');
+  st = nextState(other, (x) => x.sheets[oid].items.length === 1);
+  await emit(pl, 'item:give', { playerId: pid, itemId: spear.id, to: oid });
+  s = await st;
+  assert.equal(s.sheets[oid].items[0].slot, '', 'a given item is not worn by the new owner');
+
+  const img = 'data:image/jpeg;base64,' + 'A'.repeat(200);
+  assert.ok((await emit(pl, 'avatar:set', { playerId: pid, img: 'javascript:alert(1)' })).error);
+  assert.ok((await emit(other, 'avatar:set', { playerId: pid, img })).error);
+  st = nextState(pl, (x) => x.sheets[pid].avatar === img);
+  await emit(pl, 'avatar:set', { playerId: pid, img });
+  s = await st;
+  st = nextState(pl, (x) => x.sheets[pid].name === 'V2');
+  await emit(pl, 'sheet:update', { playerId: pid, sheet: { ...s.sheets[pid], name: 'V2', avatar: null } });
+  s = await st;
+  assert.equal(s.sheets[pid].avatar, img, 'a sheet save keeps the picture');
+  gm.close(); pl.close(); other.close();
+});
+
 test('soundboard: GM uploads, players can fetch, only GM plays', async () => {
   const gm = io(url), pl = io(url);
   const room = await emit(gm, 'room:create', { name: 'Gus' });
