@@ -6,7 +6,7 @@
 // Tiles are one character per cell, row by row. The client draws each
 // character with its own original pixel-art tile (public/tiles.js).
 
-import { checkMove, sight, openUp, reachable } from './sector-rules.js';
+import { checkMove, sight, openUp, reachable, effective, BLOCK, BREAKABLE } from './sector-rules.js';
 
 // The sector environments of the Zone (names as in the Brazilian edition's
 // "Criando a Zona" table). ruin/artifacts say what the environment usually has.
@@ -912,10 +912,11 @@ const floorTiles = (s, i) => (i === s.floor ? s.tiles : s.floors[i].tiles);
 export function swapFloor(s, i, revealed) {
   ensureFloors(s);
   const cur = s.floors[s.floor];
-  Object.assign(cur, { tiles: s.tiles, items: s.items, labels: s.labels || [], revealed });
+  Object.assign(cur, { tiles: s.tiles, items: s.items, labels: s.labels || [], walls: s.walls || {}, revealed });
   const next = s.floors[i];
   s.floor = i;
   s.tiles = next.tiles;
+  s.walls = next.walls || {};
   s.items = next.items || [];
   s.labels = next.labels || [];
   return next.revealed || {};
@@ -1022,7 +1023,7 @@ export const moveLimit = (s) => s.moveLimit ?? 4;
 export function sectorMove(s, tok, x, y, isGM) {
   if (isGM) return { ok: true };
   const n = moveLimit(s);
-  const r = checkMove(s.tiles, s.cols, s.rows, tok, x, y, n);
+  const r = checkMove(effective(s.tiles, s.cols, s.walls), s.cols, s.rows, tok, x, y, n);
   return r.error ? { ...r, args: { n } } : r;
 }
 
@@ -1063,7 +1064,7 @@ export function sectorView(room, p) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
     ensureFloors(s);
     out.sector = {
-      id: s.id, name: s.name, env: s.env, tiles: s.tiles, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items,
+      id: s.id, name: s.name, env: s.env, tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items,
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
@@ -1123,7 +1124,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
   function explore(room, s, tok, p) {
     if (s.autoReveal && tok.owner) {
       // seen clearly (1) or barely (0.5); a glimpse never dims what was seen well
-      const v = sight(s.tiles, s.cols, s.rows, tok, ...radii(s));
+      const v = sight(effective(s.tiles, s.cols, s.walls), s.cols, s.rows, tok, ...radii(s));
       for (const k of v.clear) room.map.revealed[k] = 1;
       for (const k of v.dim) room.map.revealed[k] ||= 0.5;
     }
@@ -1163,7 +1164,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     const s = getSector(room, id);
     if (!s) return { error: 'No such sector.' };
     const n = generateSector({ env: s.env, cols: s.cols, rows: s.rows, seed: Number(seed) || undefined, name: s.name, rot: s.rot });
-    Object.assign(s, { tiles: n.tiles, items: n.items, seed: n.seed, start: n.start, labels: n.labels, floors: n.floors, floor: n.floor, revealed: {} });
+    Object.assign(s, { tiles: n.tiles, items: n.items, seed: n.seed, start: n.start, labels: n.labels, floors: n.floors, floor: n.floor, walls: {}, revealed: {} });
     for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === s.id && (t.level ?? 0) !== 0) delete room.tokens[tid];
     if (room.map.sectorId === s.id) { room.map.revealed = {}; switchTo(room, s.id); }
     broadcast(room);
@@ -1251,7 +1252,42 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
       t[y * s.cols + x] = tile;
     }
     s.tiles = t.join('');
+    for (const tok of Object.values(room.tokens)) if (tok.owner) explore(room, s, tok, null); // sight may open up
     broadcast(room);
+  });
+
+  // a player broke through a wall (the GM decides): the block turns to rubble,
+  // so tokens can walk over it and see past it
+  on('sector:break', { gm: true }, (room, _p, o) => {
+    const s = activeSector(room);
+    if (!s) return { error: 'Open a sector first.' };
+    const x = int(o.x, 0, s.cols - 1), y = int(o.y, 0, s.rows - 1), k = y * s.cols + x;
+    const was = s.tiles[k];
+    if (!BREAKABLE.has(was) && was !== 'X') return { error: 'Only walls, fences and rock can be broken.' };
+    s.tiles = s.tiles.slice(0, k) + 'r' + s.tiles.slice(k + 1);
+    if (s.walls) delete s.walls[`${x},${y}`];
+    for (const tok of Object.values(room.tokens)) if (tok.owner) explore(room, s, tok, null);
+    addLog(room, { type: 'system', text: '🔨 The wall gives way: there is a breach now.' });
+    io.to(room.code).emit('ping', { x: x + 0.5, y: y + 0.5, color: '#c8743a' });
+    broadcast(room);
+    return { ok: true };
+  });
+
+  // the GM decides what is a wall: mark cells as wall ('b'), not a wall ('p'),
+  // or back to what the tile itself says ('clear')
+  on('sector:walls', { gm: true }, (room, _p, { cells, mode }) => {
+    const s = activeSector(room);
+    if (!s || !Array.isArray(cells) || !['b', 'p', 'clear'].includes(mode)) return { error: 'Cannot mark that.' };
+    s.walls ||= {};
+    for (const c of cells.slice(0, 5000)) {
+      const x = int(c[0], 0, s.cols - 1), y = int(c[1], 0, s.rows - 1), k = `${x},${y}`;
+      const natural = BLOCK.has(s.tiles[y * s.cols + x]) ? 'b' : 'p';
+      if (mode === 'clear' || mode === natural) delete s.walls[k];
+      else s.walls[k] = mode;
+    }
+    for (const tok of Object.values(room.tokens)) if (tok.owner) explore(room, s, tok, null);
+    broadcast(room);
+    return { ok: true };
   });
 
   // hidden finds: add, change, remove (GM), or mark found/hidden

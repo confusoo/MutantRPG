@@ -7,6 +7,22 @@ export const BLOCK = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'w', 'Z'])
 // walls, fences and bedrock hide what is behind them
 export const OPAQUE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X']);
 
+// The GM's own say on walls: `walls` maps "x,y" to 'b' (block: a wall) or
+// 'p' (pass: not a wall). Rules run on these effective tiles; the map still
+// draws the real ones.
+export function effective(tiles, cols, walls) {
+  if (!walls) return tiles;
+  const ks = Object.keys(walls);
+  if (!ks.length) return tiles;
+  const t = tiles.split('');
+  for (const k of ks) {
+    const [x, y] = k.split(',').map(Number);
+    const i = y * cols + x;
+    if (i >= 0 && i < t.length) t[i] = walls[k] === 'b' ? '#' : '.';
+  }
+  return t.join('');
+}
+
 const at = (tiles, cols, rows, x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : tiles[y * cols + x]);
 
 // can a token of `size` stand with its top-left corner on (x, y)?
@@ -45,12 +61,15 @@ export function reachable(tiles, cols, rows, from, max) {
 }
 
 // Is a move from the token's cell to (x, y) allowed? Returns { ok } or { error }.
+// The errors say why: blocked square, too far, or a wall in the way of a short move.
 export function checkMove(tiles, cols, rows, tok, x, y, max) {
-  if (!fits(tiles, cols, rows, x, y, tok.size || 1)) return { error: 'Something is in the way.' };
+  if (!fits(tiles, cols, rows, x, y, tok.size || 1)) return { error: "You can't stand there: a wall or obstacle is in the way." };
   if (x === tok.x && y === tok.y) return { ok: true };
+  if (max > 0 && Math.max(Math.abs(x - tok.x), Math.abs(y - tok.y)) > max) return { error: 'Too far: up to {n} squares per move.' };
   const r = reachable(tiles, cols, rows, tok, max);
   if (r.has(`${x},${y}`)) return { ok: true };
-  return { error: max > 0 ? 'Too far: up to {n} squares per move, around walls.' : 'There is no way through.' };
+  if (max > 0 && reachable(tiles, cols, rows, tok, 0).has(`${x},${y}`)) return { error: 'A wall is in the way: going around it takes more than {n} squares.' };
+  return { error: 'There is no way through: walls block every path.' };
 }
 
 // What a token sees: cells in `clear` radius are seen well, cells out to `dim`
@@ -83,7 +102,7 @@ export function lineOfSight(tiles, cols, rows, x0, y0, x1, y1) {
 }
 
 // walls a generator may break open to make a way in (never bedrock or water)
-const BREAKABLE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f']);
+export const BREAKABLE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f']);
 
 // Map makers use this: every walkable pocket (a room, a tank, a fenced yard)
 // that can't be reached from `starts` gets a breach of rubble through the

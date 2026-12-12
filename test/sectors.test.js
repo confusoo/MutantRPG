@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { io } from 'socket.io-client';
 import { ENVIRONMENTS, TILES, generateSector, generateFloor } from '../sectors.js';
-import { reachable, checkMove, sight, fits } from '../sector-rules.js';
+import { reachable, checkMove, sight, fits, effective } from '../sector-rules.js';
 
 test('every environment makes a full, deterministic sector with finds off the entry edge', () => {
   for (const env of Object.keys(ENVIRONMENTS)) {
@@ -42,10 +42,15 @@ test('walls stop walking and sight; moves are counted around them', () => {
   assert.ok(checkMove(tiles, 7, 5, tok, 2, 3, 4).ok, 'diagonal steps count as one');
   assert.match(checkMove(tiles, 7, 5, tok, 3, 1, 4).error, /in the way/);
   // straight across is 3 squares but around the gap (no corner cutting) it is 8
-  assert.match(checkMove(tiles, 7, 5, tok, 4, 1, 4).error, /Too far/);
-  assert.match(checkMove(tiles, 7, 5, tok, 4, 1, 7).error, /Too far/);
+  assert.match(checkMove(tiles, 7, 5, tok, 4, 1, 4).error, /wall is in the way/);
+  assert.match(checkMove(tiles, 7, 5, tok, 6, 4, 4).error, /Too far/);
+  assert.match(checkMove(tiles, 7, 5, tok, 4, 1, 7).error, /wall is in the way/);
   assert.ok(checkMove(tiles, 7, 5, tok, 4, 1, 8).ok);
   assert.ok(checkMove(tiles, 7, 5, tok, 4, 1, 0).ok, '0 = no limit');
+  // the GM's marks: a gap in the wall, and a new wall
+  const opened = effective(tiles, 7, { '3,1': 'p', '1,2': 'b' });
+  assert.ok(checkMove(opened, 7, 5, tok, 4, 1, 4).ok, 'walk through the marked gap');
+  assert.match(checkMove(opened, 7, 5, tok, 1, 2, 4).error, /in the way/);
   assert.equal(reachable(tiles, 7, 5, tok, 1).size, 9);
   // no cutting the corner of a wall
   const corner = ['.#', '..'].join('');
@@ -122,7 +127,7 @@ test('GM switches sectors; players only see finds they walk up to', async () => 
   const reach = reachable(tiles, 48, 36, mine, 4);
   const far = [...reachable(tiles, 48, 36, mine, 0).entries()].find(([, d]) => d === 6)[0].split(',').map(Number);
   let r = await emit(pl, 'token:move', { id: mine.id, x: far[0], y: far[1] });
-  assert.match(r.error, /Too far/);
+  assert.match(r.error, /Too far|wall is in the way/);
   assert.deepEqual(r.args, { n: 4 });
   const wall = tiles.indexOf('#');
   r = await emit(pl, 'token:move', { id: mine.id, x: wall % 48, y: (wall / 48) | 0 });
@@ -134,6 +139,27 @@ test('GM switches sectors; players only see finds they walk up to', async () => 
   const [fx, fy] = far;
   r = await emit(gm, 'token:move', { id: mine.id, x: fx, y: fy });
   assert.ok(!r?.error);
+
+  // the GM breaks a wall block: it turns to rubble
+  const wk = g.sector.tiles.search(/[#Bvh]/);
+  assert.match((await emit(pl, 'sector:break', { x: wk % 48, y: (wk / 48) | 0 })).error, /Only the GM/);
+  assert.match((await emit(gm, 'sector:break', { x: 0, y: 0 })).error || '', /Only walls|^$/);
+  wait = nextState(gm, (s) => s.sector.tiles[wk] === 'r');
+  assert.ok((await emit(gm, 'sector:break', { x: wk % 48, y: (wk / 48) | 0 })).ok);
+  const broken = await wait;
+
+  // the GM decides what is a wall: a mark blocks a free square, another frees a wall
+  const free = step; // a square the player just stood on
+  wait = nextState(gm, (s) => s.sector.walls[`${free[0]},${free[1]}`] === 'b');
+  await emit(gm, 'sector:walls', { cells: [free], mode: 'b' });
+  await wait;
+  r = await emit(gm, 'token:move', { id: mine.id, x: free[0], y: free[1] });
+  assert.ok(!r?.error, 'the GM still moves anywhere');
+  await emit(gm, 'sector:walls', { cells: [free], mode: 'clear' });
+  const wk2 = broken.sector.tiles.search(/[#Bvh]/);
+  wait = nextState(gm, (s) => s.sector.walls[`${wk2 % 48},${(wk2 / 48) | 0}`] === 'p');
+  await emit(gm, 'sector:walls', { cells: [[wk2 % 48, (wk2 / 48) | 0]], mode: 'p' });
+  await wait;
 
   // walk next to a find (the GM lifts the limit for the test)
   await emit(gm, 'sector:update', { id: a.id, moveLimit: 0 });
