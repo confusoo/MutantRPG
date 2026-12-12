@@ -3,10 +3,11 @@
 // `page` is the PDF page in the GM's own copy of the Brazilian edition
 // (Mutante: Ano Zero), the same numbering the session guide uses.
 // `go` names places in the game (see LINKS) that the entry can jump to.
+// Topic icons are HTML (the dice topic uses the app's yellow base die).
 // Body lines that start with "• " are shown as a list.
 
 export const TOPICS = [
-  ['dice', '🎲', 'Dice & pushing', 'Dados e forçar'],
+  ['dice', '<span class="die base six rules-die">☢</span>', 'Dice & pushing', 'Dados e forçar'],
   ['skills', '🧠', 'Attributes & skills', 'Atributos e perícias'],
   ['damage', '🩸', 'Trauma & healing', 'Trauma e cura'],
   ['rot', '☣', 'The Rot', 'A Podridão'],

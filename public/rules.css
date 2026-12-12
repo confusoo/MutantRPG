@@ -80,3 +80,7 @@
   .rules-body { grid-template-columns: 1fr; padding: 10px 10px calc(24px + env(safe-area-inset-bottom)); }
   .rules-back { bottom: calc(66px + env(safe-area-inset-bottom)); }
 }
+
+/* the yellow base die as the dice topic's icon */
+.rules-die { width: 20px; height: 20px; font-size: 13px; line-height: 20px; border-radius: 4px; display: inline-grid; place-items: center; vertical-align: -3px; outline: 0; margin: 0; filter: none; box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); }
+.rules-h .rules-die { width: 24px; height: 24px; font-size: 16px; line-height: 24px; }
