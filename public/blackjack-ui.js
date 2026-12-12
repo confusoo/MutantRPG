@@ -1,11 +1,10 @@
-// The Dealer's desk: a full-screen scene that opens when your token walks up to
-// the Dealer. He rises behind his desk, shuffles and deals; you hit or stand.
+// El Tigre's table: a full-screen scene that opens when your token walks up to
+// El Tigre, the card-dealing NPC. He rises behind his desk, shuffles and deals; you hit or stand.
 // The server holds the cards; this file only animates what it is told.
 import { t, addPT, onLang } from './i18n.js';
-import { FRAMES, HAND, paint } from './dealer-art.js';
 
 addPT({
-  'The Dealer': 'O Crupiê', 'The Dealer (blackjack)': 'O Crupiê (vinte-e-um)', You: 'Você',
+  'El Tigre (blackjack)': 'El Tigre (vinte-e-um)', You: 'Você',
   Hit: 'Pedir carta', Stand: 'Parar', 'Stand up (lose the hand)': 'Levantar (perde a mão)', 'Stand up': 'Levantar da mesa',
   'Deal again': 'Nova mão', 'Pick your prize': 'Escolha seu prêmio',
   Weapons: 'Armas', Artifacts: 'Artefatos', 'Random item': 'Item aleatório',
@@ -21,10 +20,10 @@ addPT({
   'A tie. Nobody leaves on a tie. Again.': 'Empate. Ninguém sai daqui empatado. De novo.',
   'Pick your prize first.': 'Escolha seu prêmio primeiro.', 'No hand to play.': 'Nenhuma mão em jogo.', 'Not a dealer.': 'Isso não é um crupiê.',
   'Deal to everyone again': 'Dar cartas a todos de novo', 'Shuffle': 'Embaralhar',
-  "🃏 {name} sits at the Dealer's desk.": '🃏 {name} senta na mesa do Crupiê.',
-  '🃏 Blackjack! {name} beat the Dealer.': '🃏 Vinte-e-um! {name} venceu o Crupiê.',
-  '🃏 {name} beat the Dealer.': '🃏 {name} venceu o Crupiê.', '🃏 {name} tied with the Dealer.': '🃏 {name} empatou com o Crupiê.',
-  '🃏 The Dealer beat {name}.': '🃏 O Crupiê venceu {name}.', '🃏 {name} went bust.': '🃏 {name} estourou.',
+  "🃏 {name} sits at El Tigre's table.": '🃏 {name} senta na mesa do El Tigre.',
+  '🃏 Blackjack! {name} beat El Tigre.': '🃏 Vinte-e-um! {name} venceu o El Tigre.',
+  '🃏 {name} beat El Tigre.': '🃏 {name} venceu o El Tigre.', '🃏 {name} tied with El Tigre.': '🃏 {name} empatou com o El Tigre.',
+  '🃏 El Tigre beat {name}.': '🃏 El Tigre venceu {name}.', '🃏 {name} went bust.': '🃏 {name} estourou.',
 });
 
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
@@ -74,9 +73,8 @@ export function initBlackjack({ $, send, toast, getState }) {
       <div class="bj-top">
         <div class="bj-bubble"><span class="bj-name"></span><p></p></div>
       </div>
-      <div class="bj-dealer"><canvas class="bj-sprite"></canvas></div>
+      <div class="bj-dealer"><img class="bj-sprite" src="/dealer/el-tigre.webp" alt="" draggable="false"></div>
       <div class="bj-desk">
-        <canvas class="bj-hand l"></canvas><canvas class="bj-hand r"></canvas>
         <div class="bj-deck"><i></i><i></i><i></i><i></i></div>
         <div class="bj-score red" style="grid-area:ds"><small></small><b data-v="d">0</b></div>
         <div class="bj-row" data-row="d" style="grid-area:dr"></div>
@@ -89,10 +87,6 @@ export function initBlackjack({ $, send, toast, getState }) {
     <div class="bj-crt"></div>`;
   document.body.appendChild(el);
   const q = (s) => el.querySelector(s);
-  const sprite = q('.bj-sprite');
-  paint(sprite, FRAMES.idle);
-  paint(q('.bj-hand.l'), HAND);
-  paint(q('.bj-hand.r'), HAND);
 
   let shown = null; // what the screen shows now: { id, p, d, hole }
   let latest = null;
@@ -100,23 +94,11 @@ export function initBlackjack({ $, send, toast, getState }) {
   let open = false;
   let line = '';
 
-  // the dealer blinks and glances now and then
-  let idleTimer = null;
-  function idle() {
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      if (!open) return;
-      const f = Math.random() < 0.7 ? FRAMES.blink : FRAMES.glance;
-      paint(sprite, f);
-      setTimeout(() => { paint(sprite, FRAMES.idle); idle(); }, f === FRAMES.blink ? 140 : 900);
-    }, 1800 + Math.random() * 2600);
-  }
-
   function say(text) {
     line = text;
     const p = q('.bj-bubble p');
     p.textContent = '';
-    q('.bj-name').textContent = t('The Dealer');
+    q('.bj-name').textContent = t('El Tigre');
     const full = t(text);
     let i = 0;
     clearInterval(say.timer);
@@ -127,7 +109,7 @@ export function initBlackjack({ $, send, toast, getState }) {
   }
 
   function scores(bj) {
-    q('.bj-score.red small').textContent = t('The Dealer');
+    q('.bj-score.red small').textContent = t('El Tigre');
     q('.bj-score.blue small').textContent = t('You');
     q('[data-v=d]').textContent = shown?.d ? (bj.d.slice(0, shown.d).some((c) => c.hidden) ? `${bj.dv}+?` : bj.dv) : 0;
     q('[data-v=p]').textContent = shown?.p ? bj.pv : 0;
@@ -135,8 +117,8 @@ export function initBlackjack({ $, send, toast, getState }) {
 
   // fly one card from the deck into its row
   async function dealCard(row, card, { face = true } = {}) {
-    const hand = q('.bj-hand.r');
-    hand.classList.add('deal');
+    const lean = q('.bj-dealer');
+    lean.classList.add('deal');
     const wrap = document.createElement('div');
     wrap.className = 'bj-card' + (face ? '' : ' down');
     wrap.innerHTML = `<div class="bj-flip">${cardHtml(face ? card : null)}${face ? '' : cardHtml(card)}</div>`;
@@ -151,7 +133,7 @@ export function initBlackjack({ $, send, toast, getState }) {
     wrap.style.transform = '';
     flick();
     await wait(140);
-    hand.classList.remove('deal');
+    lean.classList.remove('deal');
     await wait(260);
     return wrap;
   }
@@ -236,12 +218,9 @@ export function initBlackjack({ $, send, toast, getState }) {
     shown = null;
     line = '';
     el.classList.remove('hidden', 'off');
-    paint(sprite, FRAMES.idle);
-    idle();
   }
   async function hide() {
     open = false;
-    clearTimeout(idleTimer);
     el.classList.add('off');
     await wait(380);
     if (!open) el.classList.add('hidden');

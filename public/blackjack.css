@@ -36,9 +36,10 @@
 .bj-name { position: absolute; top: -13px; left: 12px; background: #e63b3b; color: #fff; font-size: 13px; padding: 1px 8px; border-radius: 6px; box-shadow: 0 3px 0 #8c1c2c; text-transform: uppercase; letter-spacing: .06em; }
 
 /* the dealer himself, tucked behind the desk */
-.bj-dealer { position: relative; z-index: 1; margin-bottom: calc(-7 * var(--px)); animation: bj-bob 2.4s steps(2) infinite; filter: drop-shadow(0 0 18px rgba(108, 195, 90, .35)); }
+.bj-dealer { position: relative; z-index: 3; margin-bottom: calc(-3.2 * var(--px)); animation: bj-bob 2.4s steps(2) infinite; filter: drop-shadow(0 0 22px rgba(255, 190, 59, .35)); pointer-events: none; }
+.bj-dealer.deal .bj-sprite { transform: translate(calc(1 * var(--px)), calc(.6 * var(--px))) rotate(2.5deg); }
 .bj.intro .bj-dealer { animation: bj-rise .9s steps(8) both; }
-.bj-sprite { display: block; width: calc(32 * var(--px)); height: calc(32 * var(--px)); image-rendering: pixelated; }
+.bj-sprite { display: block; width: calc(36 * var(--px)); height: auto; transition: transform .12s steps(2); user-select: none; }
 @keyframes bj-bob { 50% { transform: translateY(calc(-1 * var(--px))); } }
 @keyframes bj-rise { from { transform: translateY(70%); opacity: 0; } 30% { opacity: 1; } to { transform: none; } }
 

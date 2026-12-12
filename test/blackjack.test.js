@@ -122,11 +122,11 @@ test('walking up to the Dealer deals a hand; a win pays out a prize', async () =
 
   // a dealer token added without the icon, only his name, still deals
   for (const t of st.tokens.filter((t) => t.icon === 'dealer')) await emit(gm, 'token:remove', { id: t.id });
-  await emit(gm, 'token:add', { label: 'O Crupiê (vinte-e-um)', x: 14, y: 5 });
+  await emit(gm, 'token:add', { label: 'El Tigre (vinte-e-um)', x: 14, y: 5 });
   await emit(pl, 'token:move', { id: mine.id, x: 11, y: 5 });
   wait = nextState(pl, (s) => s.bj);
   await emit(pl, 'token:move', { id: mine.id, x: 13, y: 5 });
   st = await wait;
-  assert.equal(st.tokens.find((t) => t.label.startsWith('O Crupi')).icon, 'dealer');
+  assert.equal(st.tokens.find((t) => t.label.startsWith('El Tigre')).icon, 'dealer');
   gm.close(); pl.close();
 });
