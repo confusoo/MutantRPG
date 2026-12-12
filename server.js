@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
 import { createAuth } from './auth.js';
-import { ensureSectors, activeSector, tokenOnMap, sectorView, registerSectorHandlers } from './sectors.js';
+import { ensureSectors, activeSector, tokenOnMap, currentLevel, sectorView, registerSectorHandlers } from './sectors.js';
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
 
@@ -410,7 +410,7 @@ io.on('connection', (socket) => {
       img: isImage(t.img) && t.img.length <= MAX_TOKEN_IMG ? t.img : null,
     };
     // GM tokens (NPCs, threats) live in the sector they were placed in
-    if (!tok.owner && room.map.sectorId) tok.sector = room.map.sectorId;
+    if (!tok.owner && room.map.sectorId) { tok.sector = room.map.sectorId; tok.level = currentLevel(room); }
     // don't stack on top of another token: walk outward to the nearest free cell
     const taken = (x, y) => Object.values(room.tokens).some((o) => tokenOnMap(room, o) && x < o.x + o.size && x + size > o.x && y < o.y + o.size && y + size > o.y);
     search: for (let r = 0; r < 12; r++)

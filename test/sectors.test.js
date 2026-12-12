@@ -19,8 +19,10 @@ test('every environment makes a full, deterministic sector with finds off the en
       assert.ok(it.x >= 5 && it.x < a.cols && it.y >= 0 && it.y < a.rows, `${env} item in bounds`);
       assert.equal(it.found, false);
     }
-    assert.equal(a.items.some((i) => i.kind === 'artifact'), ENVIRONMENTS[env].artifacts, `${env} artifacts`);
-    if (ENVIRONMENTS[env].special) assert.ok(a.labels.length >= 5 && a.cols === 64 && a.items.some((i) => i.kind === 'threat'), `${env} special layout`);
+    const all = [...a.items, ...a.floors.flatMap((f) => f.items || [])];
+    assert.equal(all.some((i) => i.kind === 'artifact'), ENVIRONMENTS[env].artifacts, `${env} artifacts`);
+    for (const f of a.floors) if (f.tiles) assert.equal(f.tiles.length, a.cols * a.rows, `${env} floor size`);
+    if (ENVIRONMENTS[env].special) assert.ok(a.labels.length >= 4 && a.cols === 64 && a.floors.length >= 2 && all.some((i) => i.kind === 'threat'), `${env} special layout`);
   }
   assert.notEqual(generateSector({ env: 'campo', seed: 1 }).tiles, generateSector({ env: 'campo', seed: 2 }).tiles);
   assert.equal(sightCells(5, 5, 1, 0, 20, 20).length, 1);
@@ -89,6 +91,25 @@ test('GM switches sectors; players only see finds they walk up to', async () => 
   assert.ok(g.sector.items.some((i) => i.name === 'Strange box' && !i.found));
   assert.ok(g.sector.items.find((i) => i.id === target.id).found, 'finds persist per sector');
   assert.equal(g.sectors.length, 2);
+
+  // floors: a basement under the buildings, with its own fog and NPCs
+  const before = g.tokens.length;
+  const fl = await emit(gm, 'sector:floor', { op: 'add', dir: 'down', seed: 9 });
+  assert.ok(fl.ok);
+  wait = nextState(gm, (s) => s.sector.floors[s.sector.floor].level === -1);
+  await emit(gm, 'sector:floor', { op: 'switch', index: fl.index });
+  g = await wait;
+  assert.equal(g.sector.floors.length, 2);
+  assert.ok(g.sector.tiles.includes('L'), 'stairs down');
+  assert.ok(g.tokens.some((t) => t.owner === me.playerId), 'players go along');
+  await emit(gm, 'token:add', { label: 'Cellar rat', x: 20, y: 20 });
+  const ground = g.sector.floors.findIndex((f) => f.level === 0);
+  wait = nextState(gm, (s) => s.sector.floor === ground);
+  await emit(gm, 'sector:floor', { op: 'switch', index: ground });
+  g = await wait;
+  assert.ok(!g.tokens.some((t) => t.label === 'Cellar rat'), 'basement NPC stays downstairs');
+  assert.equal(g.tokens.length, before);
+  assert.equal(g.sector.tiles[10 * 48 + 10], 'w', 'ground tiles come back');
 
   // back to the free map brings the old NPC back
   wait = nextState(gm, (s) => !s.sector);

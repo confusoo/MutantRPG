@@ -10,7 +10,7 @@ export const TILE_INFO = [
   ['~', 'Shallow water'], ['w', 'Deep water'], ['%', 'Mud'], ['j', 'Reeds'], ['a', 'Ash'], ['s', 'Scorched ground'], ['o', 'Rocks'],
   ['r', 'Rubble'], ['#', 'Concrete wall'], ['B', 'Brick wall'], ['v', 'Wall with vines'], ['h', 'Scrap wall'], ['=', 'Floor'], ['x', 'Metal floor'],
   ['e', 'Furniture'], ['_', 'Asphalt'], ['-', 'Road marking'], ['c', 'Car wreck'], ['m', 'Machinery'], ['p', 'Pipes'], ['f', 'Fence'],
-  ['R', 'Rot pool'], ['F', 'Campfire'], ['D', 'Tent'], ['L', 'Stairs / ladder'], ['H', 'Hatch / well'], ['U', 'Rusty hull'], ['C', 'Chimney / tower'],
+  ['R', 'Rot pool'], ['F', 'Campfire'], ['D', 'Tent'], ['L', 'Stairs / ladder'], ['H', 'Hatch / well'], ['U', 'Rusty hull'], ['C', 'Chimney / tower'], ['Z', 'Open air / void'],
 ];
 const WALLS = '#BvhUC';
 
@@ -281,7 +281,15 @@ function chimney(P) {
   P.speck(['#2a221c', '#3a2e24', '#1e1a16'], 18);
 }
 
+// nothing here: open air beside an upper floor
+function voidTile(P) {
+  P.fill('#0e0c0a');
+  for (let i = 0; i < 16; i += 4) P.line(i, 0, 0, i, '#16130f');
+  for (let i = 4; i < 16; i += 4) P.line(15, i, i, 15, '#16130f');
+}
+
 const DRAW = {
+  Z: voidTile,
   L: stairs, H: hatch, U: hull, C: chimney,
   '.': dirt, ',': dry, ';': green, '"': brush, T: tree, t: deadTree, k: log, '~': water(false), w: water(true), '%': mud, j: reeds,
   a: ash, s: scorched, o: rocks, r: rubble, '#': concrete, B: brick, v: vines, h: scrapWall, '=': floor, x: metal, e: furniture,
@@ -328,7 +336,7 @@ function fence(P, n) {
 }
 
 // Draw a whole sector at 16 px per cell. Returns a canvas.
-export function renderSector({ tiles, cols, rows }) {
+export function renderSector({ tiles, cols, rows, below }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
   cv.width = cols * T;
@@ -342,6 +350,13 @@ export function renderSector({ tiles, cols, rows }) {
       const row = index[ch] ?? index['.'];
       const v = hash(x, y) % VARIANTS;
       ctx.drawImage(a, v * T, row * T, T, T, x * T, y * T, T, T);
+      // open air on an upper floor: the ground far below, dim
+      if (ch === 'Z' && below && below.length === tiles.length) {
+        const bi = index[below[y * cols + x]] ?? index['.'];
+        ctx.drawImage(a, v * T, bi * T, T, T, x * T, y * T, T, T);
+        ctx.fillStyle = 'rgba(8,7,6,0.74)';
+        ctx.fillRect(x * T, y * T, T, T);
+      }
       if (ch === 'p' || ch === 'f') {
         const n = { N: at(x, y - 1) === ch, S: at(x, y + 1) === ch, W: at(x - 1, y) === ch, E: at(x + 1, y) === ch };
         (ch === 'p' ? pipe : fence)(painter(ctx, x * T, y * T, hash(x, y)), n);

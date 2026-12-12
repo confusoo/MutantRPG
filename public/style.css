@@ -429,3 +429,5 @@ img.px { image-rendering: pixelated; width: 22px; height: 22px; vertical-align: 
 .palette .sw { padding: 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); cursor: pointer; min-height: 40px; }
 .palette .sw img { width: 30px; height: 30px; }
 #sg-pack { white-space: normal; text-align: left; }
+.floor-bar { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.floor-bar .tool { font-size: 15px; font-weight: 700; color: var(--text); }

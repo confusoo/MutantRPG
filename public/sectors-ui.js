@@ -35,6 +35,12 @@ const PT = {
   'Zone environments': 'Ambientes da Zona', 'Special Zone Sectors': 'Setores Especiais da Zona',
   'Add the 5 Special Zone Sectors': 'Adicionar os 5 Setores Especiais da Zona', 'Special sectors ready.': 'Setores especiais prontos.',
   'Special sectors are always 64×48. Their key places are labeled on the map for the GM only.': 'Os setores especiais têm sempre 64×48. Os locais importantes aparecem escritos no mapa, só para o Mestre.',
+  'Floors': 'Andares', 'Go': 'Ir', '+ Floor above': '+ Andar de cima', '+ Basement': '+ Subsolo', 'Floor made.': 'Andar criado.',
+  'Delete this floor, its fog and its finds?': 'Excluir este andar, a névoa e os achados dele?',
+  'New floors are drawn over the buildings of the ground floor, with stairs (▤) in the same spot on both. Each floor keeps its own fog, finds and NPC tokens; player tokens go along.': 'Os andares novos são desenhados sobre os prédios do térreo, com a escada no mesmo lugar nos dois. Cada andar tem a própria névoa, achados e PNJs; os tokens dos jogadores vão junto.',
+  'Open air / void': 'Vazio (ar livre)', 'This sector has no buildings to stack a floor on.': 'Este setor não tem prédios para ganhar um andar.',
+  'Eight floors is the limit.': 'O limite é de oito andares.', 'The ground floor stays.': 'O térreo não pode ser excluído.',
+  '🪜 {from} → {to}.': '🪜 {from} → {to}.',
   'Stairs / ladder': 'Escada', 'Hatch / well': 'Escotilha / poço', 'Rusty hull': 'Casco enferrujado', 'Chimney / tower': 'Chaminé / torre',
   'Machinery': 'Maquinário', 'Pipes': 'Canos', 'Fence': 'Cerca', 'Rot pool': 'Poça de Podridão', 'Campfire': 'Fogueira', 'Tent': 'Barraca',
 };
@@ -82,6 +88,15 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   badge.id = 'sector-badge';
   badge.className = 'sector-badge hidden';
   $('#mapwrap').appendChild(badge);
+  // floor switcher on the map (GM): one button per floor, top floor first
+  const floorBar = document.createElement('div');
+  floorBar.id = 'floor-bar';
+  floorBar.className = 'floor-bar gm-only hidden';
+  $('#mapwrap').appendChild(floorBar);
+  floorBar.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-floor]');
+    if (b) send('sector:floor', { op: 'switch', index: Number(b.dataset.floor) });
+  });
 
   // the GM card, at the top of the Zone tab
   const card = document.createElement('section');
@@ -164,6 +179,13 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
       send('sector:update', { id: S().sector.id, start: { x, y } }).then(() => toast(t('Entry set.')));
     } else if (act === 'kind') { itemKind = b.dataset.kind; setTool('item'); render(); }
     else if (act === 'tile') { mapView.brush = b.dataset.tile; setTool('paint'); render(); }
+    else if (act === 'fl-go') send('sector:floor', { op: 'switch', index: Number(b.dataset.i) });
+    else if (act === 'fl-up' || act === 'fl-down') send('sector:floor', { op: 'add', dir: act === 'fl-up' ? 'up' : 'down' }).then((r) => r?.ok && toast(t('Floor made.')));
+    else if (act === 'fl-ren') {
+      const f = S().sector.floors[Number(b.dataset.i)];
+      const name = f && prompt(t('Rename'), f.name);
+      if (name) send('sector:floor', { op: 'rename', index: Number(b.dataset.i), name });
+    } else if (act === 'fl-del' && confirm(t('Delete this floor, its fog and its finds?'))) send('sector:floor', { op: 'remove', index: Number(b.dataset.i) });
     else if (act === 'found') send('sector:item', { op: 'set', id, found: b.dataset.v === '1' });
     else if (act === 'rm') send('sector:item', { op: 'remove', id });
     else if (act === 'goto') {
@@ -216,7 +238,11 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     const sec = st.sector;
     document.body.classList.toggle('has-sector', !!sec);
     badge.classList.toggle('hidden', !sec);
-    if (sec) badge.textContent = `${sec.name} · ${t('Rot level')} ${sec.rot}`;
+    const floors = sec?.floors || [];
+    const floorName = floors.length > 1 ? ` · ${floors[sec.floor]?.name || ''}` : '';
+    if (sec) badge.textContent = `${sec.name}${floorName} · ${t('Rot level')} ${sec.rot}`;
+    floorBar.classList.toggle('hidden', !sec || floors.length < 2);
+    floorBar.innerHTML = floors.map((f, i) => `<button class="tool ${i === sec.floor ? 'on' : ''}" data-floor="${i}" title="${esc(f.name)}">${f.level > 0 ? '+' : ''}${f.level}</button>`).join('');
     if (!st.isGM) return;
 
     const list = st.sectors || [];
@@ -245,6 +271,14 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
         <label>${t('Sight (cells)')}<input data-sf="sight" type="number" min="1" max="12" value="${sec.sight || 4}" style="width:60px" /></label>
       </div>
       <div class="row"><button class="btn" data-sg="entry">${t('Entry here (map center)')}</button></div>
+      <h4>${t('Floors')}</h4>
+      <ul class="sector-list">${(sec.floors || []).map((f, i) => `<li class="${i === sec.floor ? 'on' : ''}">
+          <span class="grow"><b>${f.level > 0 ? '+' : ''}${f.level}</b> ${esc(f.name)}</span>
+          ${i === sec.floor ? `<span class="pill">${t('On the table')}</span>` : `<button class="btn primary" data-sg="fl-go" data-i="${i}">${t('Go')}</button>`}
+          <button class="btn" data-sg="fl-ren" data-i="${i}" title="${t('Rename')}">✎</button>
+          ${f.level !== 0 ? `<button class="btn" data-sg="fl-del" data-i="${i}" title="${t('Delete')}">✕</button>` : ''}</li>`).join('')}</ul>
+      <div class="row"><button class="btn" data-sg="fl-up">${t('+ Floor above')}</button><button class="btn" data-sg="fl-down">${t('+ Basement')}</button></div>
+      <p class="muted">${t('New floors are drawn over the buildings of the ground floor, with stairs (▤) in the same spot on both. Each floor keeps its own fog, finds and NPC tokens; player tokens go along.')}</p>
       <h4>${t('Hidden finds')} <span class="muted">${found}/${sec.items.length} ${t('found')}</span></h4>
       <p class="muted">${t('Pick a kind, then use the ◆ tool and click the map to hide it. Players find it by moving a token next to it.')}</p>
       <div class="row kinds">${KINDS.map(([k, n]) => `<button class="btn ${k === itemKind ? 'on' : ''}" data-sg="kind" data-kind="${k}"><img src="${icon(k)}" alt="" class="px" /> ${t(n)}</button>`).join('')}</div>

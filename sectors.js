@@ -41,7 +41,7 @@ export const ITEM_KINDS = {
 };
 
 // Every tile character the generator or the GM's brush may use.
-export const TILES = '.,;"Ttk~w%jasor#Bv=_-cmpfhxReFDLHUC';
+export const TILES = '.,;"Ttk~w%jasor#Bv=_-cmpfhxReFDLHUCZ';
 export const SIZES = { p: [32, 24], m: [48, 36], g: [64, 48], gg: [96, 72] };
 
 // ---------- seeded randomness ----------
@@ -437,26 +437,64 @@ const SPECIAL = {
     vline(g, 40, 29, 34, 'p');
     hline(g, 40, 44, 34, 'p');
     // wells down to the tunnels
-    g.set(32, 21, 'H'); g.set(38, 21, 'H'); g.set(30, 27, 'H');
+    const wells = [[32, 21], [38, 21], [30, 27]];
+    for (const [x, y] of wells) g.set(x, y, 'H');
+    g.set(32, 22, 'L'); g.set(38, 22, 'L'); g.set(30, 28, 'L');
     building(g, r, 16, 12, 5, 4, { wall: 'h', decay: 0.2, rooms: false });
+
+    // the top of the chimney: a platform and the nest, 35 m up
+    const top = new Grid(g.cols, g.rows, 'Z');
+    ring(top, 24, 17, 3, 'C', 'k');
+    top.set(24, 20, 'L');
+    for (const [x, y] of [[22, 16], [25, 15], [26, 18], [23, 18]]) top.set(x, y, 'r');
+    // tunnels and reservoirs under the island
+    const under = new Grid(g.cols, g.rows, 'o');
+    under.each((x, y) => { if (r.chance(0.2)) under.set(x, y, 's'); });
+    const tunnel = (x0, y0, x1, y1) => { for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let k = -1; k <= 1; k++) under.set(x, y0 + k, k ? '#' : '='); for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) for (let k = -1; k <= 1; k++) under.set(x1 + k, y, k ? '#' : '='); };
+    box(under, 28, 18, 13, 7, '#', '=');
+    tunnel(30, 24, 30, 28);
+    tunnel(40, 21, 47, 26);
+    tunnel(30, 28, 22, 34);
+    box(under, 43, 25, 13, 16, '#', '~');
+    for (let y = 26; y < 40; y += 3) hline(under, 44, 54, y, '=');
+    box(under, 18, 31, 9, 7, '#', 'x');
+    under.set(21, 34, 'm'); under.set(23, 34, 'm');
+    for (const [x, y] of [[32, 22], [38, 22], [30, 28]]) under.set(x, y, 'L');
+    under.each((x, y, t) => { if (t === '=' && r.chance(0.05)) under.set(x, y, 'r'); });
     return {
       start: { x: 1, y: 24 },
       labels: [
-        { x: 20, y: 13, text: 'A Chaminé (35 m, ninho no topo)' }, { x: 37, y: 8, text: 'Sala de Controle' },
-        { x: 20, y: 39, text: 'Tanques' }, { x: 43, y: 22, text: 'Reservatórios' }, { x: 29, y: 20, text: 'Poços / túneis' },
+        { x: 20, y: 13, text: 'A Chaminé (35 m)' }, { x: 37, y: 8, text: 'Sala de Controle' },
+        { x: 20, y: 39, text: 'Tanques' }, { x: 43, y: 22, text: 'Reservatórios' }, { x: 29, y: 19, text: 'Poços (descem aos túneis)' },
         { x: 4, y: 22, text: 'Píer' },
       ],
       items: [
-        find('artifact', 23, 17, 'Artefato', 'No ninho no topo da chaminé. Subir: Mover.'),
-        find('scrap', 25, 17, 'Restos da primeira expedição', 'Equipamento útil no ninho.'),
-        find('note', 24, 16, 'Corpo com diário', 'Restos no ninho: o diário fala de Éden.'),
-        find('threat', 24, 18, 'Gavião do Lixo', 'Ninho no topo da chaminé.'),
-        find('threat', 32, 21, 'Enxame de Vermes', 'No saguão dos poços.'),
         find('threat', 28, 31, 'Carniçais da Zona', 'Território deles: emboscam quem chega.'),
         find('grub', 45, 14, 'Rações', 'Dúzias de rações na sala de controle.'),
         find('water', 47, 27, 'Água limpa', 'Suprimento quase infinito nos reservatórios.'),
         find('water', 48, 36, 'Água limpa'),
         find('artifact', 41, 12, 'Artefato'),
+      ],
+      floors: [
+        {
+          level: 1, name: 'Topo da chaminé', grid: top,
+          labels: [{ x: 18, y: 11, text: 'Ninho do Gavião do Lixo' }],
+          items: [
+            find('artifact', 23, 16, 'Artefato', 'No ninho. Subir a chaminé: Mover.'),
+            find('scrap', 25, 17, 'Restos da primeira expedição', 'Equipamento útil no ninho.'),
+            find('note', 24, 18, 'Corpo com diário', 'O diário fala de Éden.'),
+            find('threat', 24, 15, 'Gavião do Lixo', 'Volta ao ninho quando menos se espera.'),
+          ],
+        },
+        {
+          level: -1, name: 'Túneis e reservatórios', grid: under,
+          labels: [{ x: 28, y: 16, text: 'Saguão dos poços' }, { x: 43, y: 23, text: 'Reservatórios subterrâneos' }, { x: 17, y: 29, text: 'Bombas de purificação' }],
+          items: [
+            find('threat', 34, 21, 'Enxame de Vermes', 'Acorda com barulho no saguão dos poços.'),
+            find('water', 49, 30, 'Água limpa'),
+            find('scrap', 22, 35, 'Peças das bombas'),
+          ],
+        },
       ],
     };
   },
@@ -484,23 +522,55 @@ const SPECIAL = {
     for (const [x, y] of [[46, 33], [50, 33], [46, 38], [50, 38]]) box(g, x, y, 4, 4, 'f', '.');
     g.set(23, 18, 'm'); g.set(24, 18, 'm'); g.set(23, 19, 'p');
     for (let y = 10; y < 16; y++) for (let x = 14; x < 22; x++) g.set(x, y, r.chance(0.8) ? ';' : '.');
+
+    // the penthouse: the President's suite at the top of the tower
+    const top = new Grid(g.cols, g.rows, 'Z');
+    box(top, 30, 9, 20, 19, '#', '=');
+    box(top, 30, 9, 11, 10, '#', '=');
+    box(top, 40, 9, 10, 10, '#', '=');
+    top.set(35, 18, '='); top.set(44, 18, '='); top.set(40, 13, '=');
+    for (const [x, y] of [[33, 11], [36, 12], [43, 11], [46, 15], [34, 22], [45, 23]]) top.set(x, y, 'e');
+    top.set(31, 10, 'L');
+    for (const [x, y] of [[30, 20], [30, 21], [49, 12], [38, 27]]) top.set(x, y, 'r');
+    // the basement under the tower
+    const cellar = new Grid(g.cols, g.rows, 'o');
+    cellar.each((x, y) => { if (r.chance(0.2)) cellar.set(x, y, 's'); });
+    box(cellar, 30, 9, 20, 19, '#', '=');
+    vline(cellar, 40, 9, 27, '#'); cellar.set(40, 15, '='); cellar.set(40, 22, '=');
+    hline(cellar, 30, 40, 18, '#'); cellar.set(35, 18, '=');
+    for (const [x, y] of [[42, 21], [44, 20], [46, 23], [43, 24], [32, 12], [34, 13]]) cellar.set(x, y, 'e');
+    hline(cellar, 31, 39, 23, 'p');
+    cellar.set(48, 26, 'L');
     return {
       start: { x: 1, y: 24 },
       labels: [
-        { x: 4, y: 20, text: 'Portão e holofote' }, { x: 30, y: 8, text: 'Arranha-céu (Suíte do Presidente no topo)' },
-        { x: 32, y: 11, text: 'Elevador manual' }, { x: 40, y: 27, text: 'Sala dos artefatos (porão)' },
+        { x: 4, y: 20, text: 'Portão e holofote' }, { x: 30, y: 8, text: 'Arranha-céu' },
+        { x: 32, y: 11, text: 'Elevador manual (sobe)' }, { x: 43, y: 27, text: 'Escada (porão)' },
         { x: 15, y: 30, text: 'Garagem (ônibus blindados)' }, { x: 33, y: 33, text: 'Abatedouro' },
         { x: 46, y: 32, text: 'Jaulas dos "Doadores"' }, { x: 20, y: 17, text: 'Roda do gerador' }, { x: 14, y: 9, text: 'Hortas' },
       ],
       items: [
-        find('artifact', 44, 25, 'Artefato', 'Coleção do porão: um que leva a Éden?'),
-        find('artifact', 46, 24, 'Artefato'),
-        find('scrap', 42, 25, 'Sucata da Velha Era'), find('scrap', 43, 23, 'Sucata da Velha Era'),
-        find('grub', 36, 26, 'Carne seca', 'Estoque no porão (de onde vem?).'),
-        find('water', 34, 21, 'Água limpa', 'Tubulação velha ainda traz água sem Podridão.'),
         find('threat', 12, 24, 'Guardas do portão', 'Atiram por cima das cabeças primeiro.'),
         find('note', 37, 36, 'O segredo da Arca', 'O que acontece no abatedouro.'),
-        find('note', 40, 11, 'Suíte do Presidente', 'Cobertura: ninguém sobe sem convite.'),
+        find('scrap', 20, 35, 'Peças dos ônibus'),
+      ],
+      floors: [
+        {
+          level: 1, name: 'Cobertura', grid: top,
+          labels: [{ x: 30, y: 7, text: 'Suíte do Presidente' }],
+          items: [find('threat', 45, 13, 'O Presidente', 'Ninguém sobe sem ser convidado.'), find('artifact', 47, 11, 'Artefato')],
+        },
+        {
+          level: -1, name: 'Porão', grid: cellar,
+          labels: [{ x: 41, y: 7, text: 'Sala dos artefatos' }, { x: 30, y: 7, text: 'Despensa' }, { x: 30, y: 28, text: 'Tubulação de água limpa' }],
+          items: [
+            find('artifact', 44, 22, 'Artefato', 'Um deles pode levar a Éden.'),
+            find('artifact', 46, 20, 'Artefato'),
+            find('scrap', 42, 23, 'Sucata da Velha Era'), find('scrap', 45, 25, 'Sucata da Velha Era'),
+            find('grub', 33, 12, 'Carne seca', 'Estoque da Arca (de onde vem?).'),
+            find('water', 34, 23, 'Água limpa', 'Tubulação velha ainda traz água sem Podridão.'),
+          ],
+        },
       ],
     };
   },
@@ -508,48 +578,66 @@ const SPECIAL = {
   // a cult in an old missile silo under a field of brush
   esp_culto_nova(g, r) {
     const n = noise(r.int(1, 1e9), 4);
-    g.each((x, y) => g.set(x, y, x < 30 ? (n(x, y) > 0.5 ? '"' : n(x, y) > 0.32 ? ',' : '.') : 'o'));
-    scatter(g, r, 'T', 0.02, (t, x) => x < 28);
-    for (let y = 0; y < g.rows; y++) { g.set(30, y, 's'); g.set(31, y, 's'); }
+    g.each((x, y) => g.set(x, y, n(x, y) > 0.5 ? '"' : n(x, y) > 0.32 ? ',' : '.'));
+    scatter(g, r, 'T', 0.02);
     // shacks and pigsties
     building(g, r, 5, 7, 7, 5, { wall: 'h', decay: 0.1, rooms: false, furniture: 0.1 });
     building(g, r, 5, 35, 7, 5, { wall: 'h', decay: 0.1, rooms: false, furniture: 0.1 });
     box(g, 15, 8, 9, 7, 'f', '%');
     box(g, 15, 33, 8, 6, 'f', '%');
-    // the big metal hatch
+    // the big metal hatch, and the silo's lid out in the brush
     g.rect(22, 22, 3, 3, 'H');
-    // underground: stairs, halls, the cult's base and the silo
-    g.each((x, y, t) => { if (x > 31 && t === 'o' && r.chance(0.25)) g.set(x, y, 's'); });
-    g.set(33, 23, 'L');
-    box(g, 32, 21, 12, 5, '#', '=');
-    ring(g, 46, 14, 8, '#', '=');
-    ring(g, 46, 14, 3, '#', '=');
-    g.set(46, 11, '='); g.set(43, 14, '=');
-    scatter(g, r, 'e', 0.08, (t, x, y) => t === '=' && Math.hypot(x - 46, y - 14) > 4 && Math.hypot(x - 46, y - 14) < 7.5);
-    vline(g, 40, 18, 21, '='); vline(g, 39, 18, 21, '#'); vline(g, 41, 18, 21, '#');
-    ring(g, 52, 35, 7, 'U', 'x');
-    g.rect(51, 34, 3, 3, 'm');
-    hline(g, 43, 46, 23, '='); vline(g, 46, 23, 28, '=');
-    for (let y = 23; y <= 28; y++) { if (g.get(45, y) !== '=') g.set(45, y, '#'); if (g.get(47, y) !== '=') g.set(47, y, '#'); }
-    building(g, r, 34, 33, 8, 6, { wall: '#', floor: '=', decay: 0, rooms: false, furniture: 0.25 });
-    hline(g, 38, 38, 26, '='); vline(g, 38, 26, 33, '=');
+    g.set(23, 23, 'L');
+    ring(g, 52, 35, 4, 'U', 'H');
+
+    // underground: the shaft, the cult's base and the missile silo
+    const u = new Grid(g.cols, g.rows, 'o');
+    u.each((x, y) => { if (r.chance(0.25)) u.set(x, y, 's'); });
+    box(u, 21, 21, 5, 5, '#', '=');
+    u.set(23, 23, 'L');
+    for (let x = 25; x <= 33; x++) { u.set(x, 22, '#'); u.set(x, 23, '='); u.set(x, 24, '#'); }
+    box(u, 32, 21, 12, 5, '#', '=');
+    u.set(32, 23, '=');
+    ring(u, 46, 14, 8, '#', '=');
+    ring(u, 46, 14, 3, '#', '=');
+    u.set(46, 11, '='); u.set(43, 14, '=');
+    scatter(u, r, 'e', 0.08, (t, x, y) => t === '=' && Math.hypot(x - 46, y - 14) > 4 && Math.hypot(x - 46, y - 14) < 7.5);
+    vline(u, 40, 18, 21, '='); vline(u, 39, 18, 21, '#'); vline(u, 41, 18, 21, '#');
+    ring(u, 52, 35, 7, 'U', 'x');
+    u.rect(51, 34, 3, 3, 'm');
+    hline(u, 43, 46, 23, '='); vline(u, 46, 23, 28, '=');
+    for (let y = 23; y <= 28; y++) { if (u.get(45, y) !== '=') u.set(45, y, '#'); if (u.get(47, y) !== '=') u.set(47, y, '#'); }
+    building(u, r, 34, 33, 8, 6, { wall: '#', floor: '=', decay: 0, rooms: false, furniture: 0.25 });
+    hline(u, 38, 38, 26, '='); vline(u, 38, 26, 33, '=');
     return {
       start: { x: 1, y: 24 },
+      groundName: 'Superfície',
       labels: [
-        { x: 15, y: 7, text: 'Chiqueiro (porcos)' }, { x: 19, y: 21, text: 'Escotilha de metal (10 m)' },
-        { x: 40, y: 1, text: 'SUBSOLO' }, { x: 40, y: 4, text: 'Base do culto (templo)' },
-        { x: 47, y: 26, text: 'Silo de mísseis' }, { x: 34, y: 32, text: 'Armários trancados' }, { x: 32, y: 20, text: 'Escada' },
+        { x: 15, y: 7, text: 'Chiqueiro (porcos)' }, { x: 19, y: 20, text: 'Escotilha de metal (desce 10 m)' },
+        { x: 47, y: 29, text: 'Tampa do silo' }, { x: 4, y: 6, text: 'Barracos' },
       ],
       items: [
-        find('artifact', 46, 13, 'Artefato', 'Coleção dos cultistas.'),
-        find('artifact', 50, 10, 'Artefato'),
-        find('scrap', 42, 9, 'Sucata da Velha Era'), find('scrap', 51, 17, 'Sucata da Velha Era'),
-        find('grub', 36, 35, 'Grude enlatado', 'Para uma semana. A líder tem a chave.'),
-        find('water', 39, 36, 'Água limpa', 'Bombonas e garrafas.'),
-        find('note', 46, 15, 'Chave de lançamento', 'Com a líder do culto.'),
-        find('threat', 52, 35, 'O míssil', 'Se lançado, atinge um setor a até 10 de distância.'),
-        find('threat', 44, 12, 'Cultistas Nova', 'Mutantes psiônicos.'),
         find('threat', 18, 11, 'Porcos e o criador', 'Guarda a entrada na superfície.'),
+        find('grub', 8, 9, 'Ração dos porcos'),
+      ],
+      floors: [
+        {
+          level: -1, name: 'Subsolo (base e silo)', grid: u,
+          labels: [
+            { x: 40, y: 4, text: 'Base do culto (templo)' }, { x: 47, y: 26, text: 'Silo de mísseis' },
+            { x: 34, y: 32, text: 'Armários trancados' }, { x: 19, y: 19, text: 'Poço da escotilha' },
+          ],
+          items: [
+            find('artifact', 46, 13, 'Artefato', 'Coleção dos cultistas.'),
+            find('artifact', 50, 10, 'Artefato'),
+            find('scrap', 42, 9, 'Sucata da Velha Era'), find('scrap', 51, 17, 'Sucata da Velha Era'),
+            find('grub', 36, 35, 'Grude enlatado', 'Para uma semana. A líder tem a chave.'),
+            find('water', 39, 36, 'Água limpa', 'Bombonas e garrafas.'),
+            find('note', 46, 15, 'Chave de lançamento', 'Com a líder do culto.'),
+            find('threat', 52, 35, 'O míssil', 'Se lançado, atinge um setor a até 10 de distância.'),
+            find('threat', 44, 12, 'Cultistas Nova', 'Mutantes psiônicos.'),
+          ],
+        },
       ],
     };
   },
@@ -565,12 +653,15 @@ const SPECIAL = {
     for (let x = 30; x <= 33; x++) { g.set(x, 38, '_'); for (let y = 39; y < 41; y++) g.set(x, y, '_'); }
     scatter(g, r, 'r', 0.04, (t, x, y) => x > 6 && x < 58 && y > 4 && y < 38 && t !== 'f');
     // the garage: an open concrete block of many floors
-    g.rect(24, 9, 21, 17, '_');
-    box(g, 24, 9, 21, 17, '#');
-    for (let y = 11; y < 25; y += 4) for (let x = 26; x < 44; x += 4) g.set(x, y, '#');
+    const garage = (G, cars) => {
+      G.rect(24, 9, 21, 17, '_');
+      box(G, 24, 9, 21, 17, '#');
+      for (let y = 11; y < 25; y += 4) for (let x = 26; x < 44; x += 4) G.set(x, y, '#');
+      for (let y = 12; y < 24; y += 4) for (let x = 27; x < 43; x += 2) if (r.chance(cars) && G.get(x, y) === '_') G.set(x, y, 'c');
+      G.set(25, 10, 'L'); G.set(43, 24, 'L');
+    };
+    garage(g, 0.55);
     for (let x = 30; x <= 34; x++) g.set(x, 25, '_');
-    g.set(25, 10, 'L'); g.set(43, 24, 'L');
-    for (let y = 12; y < 24; y += 4) for (let x = 27; x < 43; x += 2) if (r.chance(0.55) && g.get(x, y) === '_') g.set(x, y, 'c');
     // workshop, the leader's armored trailer, trailers and tents
     building(g, r, 47, 8, 9, 7, { wall: 'h', floor: 'x', decay: 0.05, rooms: false, furniture: 0.15 });
     box(g, 10, 8, 7, 4, 'U', 'x');
@@ -582,10 +673,22 @@ const SPECIAL = {
     g.set(20, 22, 'F');
     g.set(34, 29, 'H');
     for (let x = 12; x < 20; x++) for (let y = 29; y < 31; y++) if (r.chance(0.7)) g.set(x, y, 'c');
+
+    // a middle floor full of loot and slaves, and the roof
+    const mid = new Grid(g.cols, g.rows, 'Z');
+    garage(mid, 0.3);
+    for (const [x, y] of [[29, 14], [35, 18], [39, 21]]) box(mid, x - 1, y - 1, 3, 3, 'f', '=');
+    const roof = new Grid(g.cols, g.rows, 'Z');
+    roof.rect(24, 9, 21, 17, '_');
+    box(roof, 24, 9, 21, 17, '#');
+    roof.set(25, 10, 'L'); roof.set(43, 24, 'L');
+    box(roof, 34, 10, 4, 3, 'h', '=');
+    for (const [x, y] of [[40, 11], [41, 11], [40, 12], [41, 12]]) roof.set(x, y, 'e');
+    roof.set(30, 20, 'c'); roof.set(31, 20, 'c');
     return {
       start: { x: 1, y: 42 },
       labels: [
-        { x: 24, y: 7, text: 'Estacionamento (8 andares abertos)' }, { x: 36, y: 10, text: 'Guarda no telhado' },
+        { x: 24, y: 7, text: 'Estacionamento (8 andares abertos)' },
         { x: 47, y: 7, text: 'Oficina' }, { x: 8, y: 7, text: 'Trailer blindado da líder' }, { x: 46, y: 35, text: 'Arena de lutas' },
         { x: 12, y: 28, text: 'Carros dos Helldrivers' }, { x: 33, y: 30, text: 'Poço (água limpa)' }, { x: 8, y: 3, text: 'Arame farpado e placas de PARE' },
       ],
@@ -593,11 +696,24 @@ const SPECIAL = {
         find('artifact', 13, 9, 'Artefato', 'No trailer da líder.'),
         find('artifact', 51, 11, 'Artefato', 'Na oficina.'),
         find('scrap', 49, 12, 'Peças de carro'), find('scrap', 28, 20, 'Sucata'), find('scrap', 12, 31, 'Sucata'),
-        find('grub', 41, 11, 'Estoque de grude', 'No último andar do estacionamento.'),
         find('water', 34, 29, 'Água limpa', 'Poço atrás da garagem.'),
         find('bullets', 54, 10, 'Balas'),
-        find('threat', 36, 11, 'Guarda no telhado', 'Vê quem se aproxima de longe.'),
         find('threat', 20, 23, 'Helldrivers', 'Cerca de 50 guerreiros e escravos acorrentados.'),
+      ],
+      floors: [
+        {
+          level: 4, name: 'Andares do meio (escravos)', grid: mid,
+          labels: [{ x: 24, y: 7, text: 'Espólio e escravos acorrentados' }],
+          items: [find('scrap', 33, 16, 'Espólio de saques'), find('note', 35, 18, 'Escravos', 'Alguns podem ser gente da Arca dos PJs.')],
+        },
+        {
+          level: 8, name: 'Telhado (8º andar)', grid: roof,
+          labels: [{ x: 32, y: 7, text: 'Guarita no telhado' }, { x: 38, y: 13, text: 'Estoque de grude' }],
+          items: [
+            find('threat', 35, 11, 'Guarda no telhado', 'Vê quem se aproxima de longe.'),
+            find('grub', 40, 12, 'Estoque de grude', 'O suficiente para alguns dias.'),
+          ],
+        },
       ],
     };
   },
@@ -611,24 +727,22 @@ const SPECIAL = {
       for (let x = 0; x < edge; x++) g.set(x, y, x >= edge - 1 ? 'j' : x >= edge - 2 ? '%' : r.chance(0.3) ? ',' : '.');
     }
     for (let x = 0; x < g.cols; x++) for (let y = 44 + Math.round(n(x, 2) * 2); y < g.rows; y++) g.set(x, y, y === 44 ? 'j' : '.');
-    // the hull, bow to the east
-    for (let x = 18; x <= 60; x++) {
-      const taper = x > 52 ? x - 52 : 0;
-      const y0 = 13 + taper, y1 = 33 - taper;
-      if (y0 > y1) break;
-      for (let y = y0; y <= y1; y++) g.set(x, y, y === y0 || y === y1 || x === 18 ? 'U' : 'x');
-      if (taper) { g.set(x, y0, 'U'); g.set(x, y1, 'U'); }
-    }
-    // inner bulkheads: market hold, quarters, bridge
+    const hull = (G, fill) => {
+      for (let x = 18; x <= 60; x++) {
+        const taper = x > 52 ? x - 52 : 0;
+        const y0 = 13 + taper, y1 = 33 - taper;
+        if (y0 > y1) break;
+        for (let y = y0; y <= y1; y++) G.set(x, y, y === y0 || y === y1 || x === 18 ? 'U' : fill);
+      }
+    };
+    // vehicle deck: the market
+    hull(g, 'x');
     vline(g, 30, 14, 32, 'U'); g.set(30, 23, 'x'); g.set(30, 28, 'x');
-    hline(g, 31, 52, 22, 'U'); g.set(36, 22, 'x'); g.set(46, 22, 'x');
-    box(g, 38, 15, 9, 6, '#', '=');
-    g.set(42, 20, '=');
-    ring(g, 44, 26, 1, 'C', 'C');
-    scatter(g, r, 'e', 0.12, (t, x, y) => t === 'x' && x > 18 && x < 30);
-    scatter(g, r, 'e', 0.08, (t, x, y) => t === 'x' && x > 30 && y < 22);
-    scatter(g, r, 'm', 0.04, (t, x, y) => t === 'x' && x > 46);
+    scatter(g, r, 'e', 0.12, (t, x) => t === 'x' && x > 18 && x < 30);
+    scatter(g, r, 'c', 0.04, (t, x) => t === 'x' && x > 30);
+    scatter(g, r, 'm', 0.03, (t, x) => t === 'x' && x > 46);
     scatter(g, r, 'j', 0.3, (t, x, y) => (t === 'w' || t === '~') && (g.get(x, y - 1) === 'U' || g.get(x, y + 1) === 'U'));
+    g.set(28, 20, 'L'); g.set(50, 24, 'L');
     // ramp from the shore into the vehicle deck
     for (let x = 9; x < 18; x++) for (let y = 23; y <= 25; y++) g.set(x, y, 'k');
     for (let y = 23; y <= 25; y++) g.set(18, y, 'x');
@@ -636,23 +750,48 @@ const SPECIAL = {
     box(g, 30, 37, 9, 4, 'U', 'k');
     g.set(36, 38, 'C');
     for (const [x, y] of [[12, 10], [12, 36], [14, 30]]) { g.set(x, y, 'k'); g.set(x + 1, y, 'k'); }
+
+    // upper deck: quarters, library, bridge, spear traps
+    const up = new Grid(g.cols, g.rows, 'Z');
+    hull(up, '=');
+    vline(up, 30, 14, 32, 'U'); up.set(30, 18, '='); up.set(30, 27, '=');
+    hline(up, 19, 29, 23, 'U'); up.set(24, 23, '=');
+    hline(up, 31, 52, 22, 'U'); up.set(36, 22, '='); up.set(46, 22, '=');
+    for (let x = 20; x < 30; x += 3) { up.set(x, 15, 'e'); up.set(x, 31, 'e'); }
+    box(up, 38, 15, 9, 6, '#', '=');
+    up.set(42, 20, '=');
+    for (const [x, y] of [[40, 16], [44, 16], [40, 18], [44, 18]]) up.set(x, y, 'e');
+    ring(up, 44, 27, 1, 'C', 'C');
+    for (const [x, y] of [[52, 16], [54, 18], [52, 29]]) up.set(x, y, 'm');
+    up.set(28, 20, 'L'); up.set(50, 24, 'L');
     return {
       start: { x: 1, y: 24 },
+      groundName: 'Convés de veículos',
       labels: [
-        { x: 9, y: 21, text: 'Rampa (deixe as armas)' }, { x: 19, y: 11, text: 'Mercado (convés de veículos)' },
-        { x: 31, y: 11, text: 'Quartos dos Mecânicos' }, { x: 38, y: 14, text: 'Biblioteca / sala de aula' },
-        { x: 47, y: 23, text: 'Armadilhas de lanças' }, { x: 29, y: 42, text: 'Barco a vapor' }, { x: 22, y: 35, text: 'Vigas submarinas' },
+        { x: 9, y: 21, text: 'Rampa (deixe as armas)' }, { x: 19, y: 11, text: 'Mercado' },
+        { x: 31, y: 11, text: 'Garagem e oficina' }, { x: 29, y: 42, text: 'Barco a vapor' }, { x: 22, y: 35, text: 'Vigas submarinas' },
       ],
       items: [
-        find('artifact', 41, 17, 'Artefato', 'Livros da Velha Era na biblioteca.'),
         find('scrap', 22, 16, 'Sucata do mercado'), find('scrap', 25, 30, 'Sucata do mercado'), find('scrap', 50, 27, 'Canos e chapas'),
-        find('grub', 34, 16, 'Peixe seco', 'Os Mecânicos pescam.'),
-        find('water', 52, 18, 'Água da chuva purificada'),
-        find('bullets', 33, 19, 'Balas escondidas'),
-        find('threat', 47, 25, 'Armadilha de lanças', 'Observar para achar. Mover para escapar.'),
-        find('threat', 40, 29, 'Armadilha de lanças'),
         find('threat', 17, 24, 'Os Grandões', 'Guardas da rampa: pedem as armas.'),
         find('note', 23, 34, 'O casco está cedendo', 'A ferrugem vence; o navio pode afundar.'),
+      ],
+      floors: [
+        {
+          level: 1, name: 'Convés superior', grid: up,
+          labels: [
+            { x: 19, y: 11, text: 'Quartos dos Mecânicos' }, { x: 38, y: 13, text: 'Biblioteca / sala de aula' },
+            { x: 47, y: 23, text: 'Armadilhas de lanças' }, { x: 51, y: 14, text: 'Coletores de chuva' },
+          ],
+          items: [
+            find('artifact', 41, 17, 'Artefato', 'Livros da Velha Era na biblioteca.'),
+            find('grub', 22, 16, 'Peixe seco', 'Os Mecânicos pescam.'),
+            find('water', 53, 18, 'Água da chuva purificada'),
+            find('bullets', 25, 30, 'Balas escondidas'),
+            find('threat', 47, 25, 'Armadilha de lanças', 'Observar para achar. Mover para escapar.'),
+            find('threat', 40, 29, 'Armadilha de lanças'),
+          ],
+        },
       ],
     };
   },
@@ -715,6 +854,13 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
       if (at) items.push({ id: `${seed.toString(36)}${items.length}`, kind, name: ITEM_KINDS[kind], ...at, found: false, auto: true });
     }
 
+  // extra floors a special sector brings (upper floors, basements, decks)
+  const mkItems = (list, tag) => (list || []).map((it, i) => ({ id: `${seed.toString(36)}${tag}${i}`, name: ITEM_KINDS[it.kind], found: false, auto: it.kind !== 'threat' && it.kind !== 'note', ...it }));
+  const floors = [{ level: 0, name: spec.groundName || 'Térreo' }];
+  for (const [i, f] of (spec.floors || []).entries())
+    floors.push({ level: f.level, name: f.name, tiles: f.grid.toString(), items: mkItems(f.items, `f${i}_`), labels: f.labels || [], revealed: {} });
+  floors.sort((a, b) => b.level - a.level);
+
   return {
     id: '',
     name: name || info.name,
@@ -730,7 +876,116 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
     labels: spec.labels || [],
     autoReveal: true,
     sight: 4,
+    floors, // floors[floor] mirrors the live tiles/items/labels above; the others are stored here
+    floor: floors.findIndex((f) => f.level === 0),
   };
+}
+
+// ---------- floors ----------
+const BUILDING = new Set(['#', 'B', 'v', 'h', 'U', '=', 'x', 'e', 'L', 'C']);
+const WALL = new Set(['#', 'B', 'v', 'h', 'U', 'C']);
+
+export function ensureFloors(s) {
+  if (!Array.isArray(s.floors) || !s.floors.length) s.floors = [{ level: 0, name: 'Térreo' }];
+  if (!Number.isInteger(s.floor) || !s.floors[s.floor]) s.floor = 0;
+  return s;
+}
+
+// the tiles of a floor, wherever they live right now
+const floorTiles = (s, i) => (i === s.floor ? s.tiles : s.floors[i].tiles);
+
+// put the live floor away and bring floor i out; `revealed` is the table's live fog
+export function swapFloor(s, i, revealed) {
+  ensureFloors(s);
+  const cur = s.floors[s.floor];
+  Object.assign(cur, { tiles: s.tiles, items: s.items, labels: s.labels || [], revealed });
+  const next = s.floors[i];
+  s.floor = i;
+  s.tiles = next.tiles;
+  s.items = next.items || [];
+  s.labels = next.labels || [];
+  return next.revealed || {};
+}
+
+// buildings on the ground floor, as connected groups of cells
+function buildingGroups(tiles, cols, rows) {
+  const seen = new Uint8Array(cols * rows);
+  const groups = [];
+  for (let i = 0; i < tiles.length; i++) {
+    if (seen[i] || !BUILDING.has(tiles[i])) continue;
+    const cells = [];
+    const stack = [i];
+    seen[i] = 1;
+    while (stack.length) {
+      const k = stack.pop();
+      cells.push(k);
+      const x = k % cols, y = (k / cols) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy, n = ny * cols + nx;
+        if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && !seen[n] && BUILDING.has(tiles[n])) { seen[n] = 1; stack.push(n); }
+      }
+    }
+    if (cells.length >= 16) groups.push(cells);
+  }
+  return groups;
+}
+
+// A new floor drawn over the ground floor's buildings: an upper storey
+// (open air 'Z' around it, holes in the floor) or a basement (bedrock around).
+export function generateFloor(s, dir, seed) {
+  ensureFloors(s);
+  const r = rng(seed || Math.floor(Math.random() * 2 ** 31) + 1);
+  const g0i = s.floors.findIndex((f) => f.level === 0);
+  const ground = floorTiles(s, g0i).split('');
+  const { cols, rows } = s;
+  const up = dir !== 'down';
+  const levels = s.floors.map((f) => f.level);
+  const level = up ? Math.max(0, ...levels) + 1 : Math.min(0, ...levels) - 1;
+  const out = new Array(cols * rows).fill(up ? 'Z' : 'o');
+  if (!up) for (let i = 0; i < out.length; i++) if (r.chance(0.2)) out[i] = 's';
+  const groups = buildingGroups(ground.join(''), cols, rows);
+  const items = [];
+  const art = ENVIRONMENTS[s.env]?.artifacts;
+  const kept = [];
+  for (const cells of groups) {
+    // upper floors get smaller as buildings rise: small ones stop
+    if (up && level > 1 && cells.length < 60 + level * 25 && r.chance(0.6)) continue;
+    kept.push(cells);
+    const inner = [];
+    for (const k of cells) {
+      const t = ground[k];
+      if (WALL.has(t)) out[k] = up && r.chance(0.08) ? 'r' : up ? t : '#';
+      else {
+        out[k] = r.chance(0.04) ? 'e' : r.chance(up ? 0.05 : 0.03) ? 'r' : up && r.chance(0.04) ? 'Z' : up ? '=' : r.chance(0.04) ? '~' : '=';
+        inner.push(k);
+      }
+    }
+    if (!inner.length) continue;
+    // stairs at the same spot on this floor and on the ground
+    const stair = inner.find((k) => ground[k] === 'L') ?? inner[Math.floor(r() * inner.length)];
+    out[stair] = 'L';
+    ground[stair] = 'L';
+    const spots = inner.filter((k) => k !== stair && out[k] !== 'Z');
+    const put = (kind) => {
+      if (!spots.length) return;
+      const k = spots.splice(Math.floor(r() * spots.length), 1)[0];
+      items.push({ id: `${(seed >>> 0).toString(36)}L${level}_${items.length}`, kind, name: ITEM_KINDS[kind], x: k % cols, y: (k / cols) | 0, found: false, auto: true });
+    };
+    if (r.chance(0.55)) put('scrap');
+    if (r.chance(0.15)) put('grub');
+    if (r.chance(0.1)) put('water');
+    if (art && r.chance(0.12)) put('artifact');
+  }
+  if (!kept.length) return { error: 'This sector has no buildings to stack a floor on.' };
+  const groundStr = ground.join('');
+  if (g0i === s.floor) s.tiles = groundStr; else s.floors[g0i].tiles = groundStr;
+  const name = up ? `${level}º andar` : level === -1 ? 'Subsolo' : `Subsolo ${-level}`;
+  s.floors.push({ level, name, tiles: out.join(''), items, labels: [], revealed: {} });
+  // keep floors ordered from the top down to the basements
+  const live = s.floors[s.floor];
+  s.floors.sort((a, b) => b.level - a.level);
+  s.floor = s.floors.indexOf(live);
+  return { ok: true, index: s.floors.findIndex((f) => f.level === level) };
 }
 
 // cells within `radius` of a token, as fog keys
@@ -762,7 +1017,15 @@ export const activeSector = (room) => (room.map.sectorId && room.sectors?.[room.
 
 // a token belongs to the map on the table: player tokens follow the group,
 // GM tokens (NPCs, threats) stay in the sector where they were placed
-export const tokenOnMap = (room, tok) => !!tok.owner || (tok.sector ?? null) === (room.map.sectorId ?? null);
+export const tokenOnMap = (room, tok) => {
+  if (tok.owner) return true;
+  if ((tok.sector ?? null) !== (room.map.sectorId ?? null)) return false;
+  return (tok.level ?? 0) === currentLevel(room);
+};
+export function currentLevel(room) {
+  const s = activeSector(room);
+  return s?.floors?.[s.floor]?.level ?? 0;
+}
 
 // What one player gets to see of the sector system.
 export function sectorView(room, p) {
@@ -770,12 +1033,20 @@ export function sectorView(room, p) {
   const out = {};
   if (s) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
-    out.sector = { id: s.id, name: s.name, env: s.env, tiles: s.tiles, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, items, start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [] };
+    ensureFloors(s);
+    out.sector = {
+      id: s.id, name: s.name, env: s.env, tiles: s.tiles, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, items,
+      start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
+      floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
+    };
+    // on an upper floor, the ground shows dimly through the open air
+    const lvl = s.floors[s.floor].level;
+    if (lvl > 0) out.sector.below = s.floors.find((f) => f.level === 0)?.tiles || '';
   }
   if (p.isGM)
     out.sectors = Object.values(room.sectors || {})
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-      .map(({ id, name, env, cols, rows, seed, rot, items }) => ({ id, name, env, cols, rows, seed, rot, found: items.filter((i) => i.found).length, total: items.length }));
+      .map(({ id, name, env, cols, rows, seed, rot, items, floors }) => ({ id, name, env, cols, rows, seed, rot, found: items.filter((i) => i.found).length, total: items.length, floors: floors?.length || 1 }));
   return out;
 }
 
@@ -859,7 +1130,8 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     const s = getSector(room, id);
     if (!s) return { error: 'No such sector.' };
     const n = generateSector({ env: s.env, cols: s.cols, rows: s.rows, seed: Number(seed) || undefined, name: s.name, rot: s.rot });
-    Object.assign(s, { tiles: n.tiles, items: n.items, seed: n.seed, start: n.start, labels: n.labels, revealed: {} });
+    Object.assign(s, { tiles: n.tiles, items: n.items, seed: n.seed, start: n.start, labels: n.labels, floors: n.floors, floor: n.floor, revealed: {} });
+    for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === s.id && (t.level ?? 0) !== 0) delete room.tokens[tid];
     if (room.map.sectorId === s.id) { room.map.revealed = {}; switchTo(room, s.id); }
     broadcast(room);
   });
@@ -899,6 +1171,38 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     if (i < 0 || j < 0 || j >= list.length) return;
     [list[i].order, list[j].order] = [list[j].order, list[i].order];
     if (list[i].order === list[j].order) list.forEach((s, k) => (s.order = k));
+    broadcast(room);
+  });
+
+  // floors (layers): switch, add an upper floor or a basement, rename, remove
+  on('sector:floor', { gm: true }, (room, _p, o) => {
+    const s = activeSector(room);
+    if (!s) return { error: 'Open a sector first.' };
+    ensureFloors(s);
+    const idx = int(o.index, 0, s.floors.length - 1);
+    if (o.op === 'switch') {
+      if (idx === s.floor) return;
+      const from = s.floors[s.floor].name;
+      room.map.revealed = swapFloor(s, idx, room.map.revealed);
+      for (const t of Object.values(room.tokens)) if (t.owner) explore(room, s, t, null);
+      addLog(room, { type: 'system', text: '🪜 {from} → {to}.', args: { from, to: s.floors[idx].name } });
+    } else if (o.op === 'add') {
+      if (s.floors.length >= 8) return { error: 'Eight floors is the limit.' };
+      const res = generateFloor(s, o.dir === 'down' ? 'down' : 'up', Number(o.seed) || undefined);
+      if (res.error) return res;
+      broadcast(room);
+      return res;
+    } else if (o.op === 'rename') {
+      s.floors[idx].name = str(o.name, 30) || s.floors[idx].name;
+    } else if (o.op === 'remove') {
+      const f = s.floors[idx];
+      if (f.level === 0) return { error: 'The ground floor stays.' };
+      if (idx === s.floor) room.map.revealed = swapFloor(s, s.floors.findIndex((x) => x.level === 0), room.map.revealed);
+      const live = s.floors[s.floor];
+      s.floors.splice(idx, 1);
+      s.floor = s.floors.indexOf(live);
+      for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === s.id && (t.level ?? 0) === f.level) delete room.tokens[tid];
+    }
     broadcast(room);
   });
 
