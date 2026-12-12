@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zone Table · Entrar</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Barlow+Condensed:wght@400;500;700&display=swap" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <section id="join" class="screen">
+    <form class="join-card" id="login">
+      <h1 class="stencil">ZONE&nbsp;TABLE</h1>
+      <p class="tag">Só mutantes autorizados passam deste portão.</p>
+      <label>Login<input name="user" autocomplete="username" autocapitalize="none" required /></label>
+      <label>Senha<input name="pass" type="password" autocomplete="current-password" required /></label>
+      <button class="btn primary">Entrar</button>
+      <p id="err" class="error"></p>
+    </form>
+  </section>
+  <script>
+    document.getElementById('login').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const res = await fetch('/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user: f.get('user'), pass: f.get('pass') }),
+      }).then((r) => r.json()).catch(() => ({ error: 'Sem conexão com o servidor.' }));
+      if (res.error) return (document.getElementById('err').textContent = res.error);
+      location.href = '/' + location.search;
+    };
+  </script>
+</body>
+</html>

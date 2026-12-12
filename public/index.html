@@ -28,7 +28,8 @@
   <section id="game" class="screen hidden">
     <header class="topbar">
       <span class="stencil brand">ZONE TABLE</span>
-      <button id="copy-link" class="chip" title="Copy invite link">Code <b id="room-code"></b></button>
+      <button id="copy-link" class="chip" title="Copy invite link"><span class="lbl">Code </span><b id="room-code"></b></button>
+      <span id="phase-banner" class="phase"></span>
       <div id="who" class="who"></div>
     </header>
 
@@ -48,6 +49,8 @@
         <nav class="tabs">
           <button data-tab="log" class="on">Rolls</button>
           <button data-tab="sheet">Sheet</button>
+          <button data-tab="zone">Zone</button>
+          <button data-tab="rules" class="gm-only">GM</button>
           <button data-tab="table">Table</button>
         </nav>
 
@@ -78,6 +81,79 @@
         <div class="tab hidden" id="tab-sheet">
           <div class="sheet-pick"><select id="sheet-who"></select><span id="sheet-ro" class="muted"></span></div>
           <form id="sheet" class="sheet" autocomplete="off"></form>
+        </div>
+
+        <!-- ZONE: phase, sector, Ark, initiative (shared, GM edits) -->
+        <div class="tab hidden" id="tab-zone">
+          <section class="card">
+            <h3>Where are we?</h3>
+            <div id="phases" class="phases"></div>
+          </section>
+          <section class="card">
+            <h3>Sector</h3>
+            <div class="grid2">
+              <label>Name<input id="sec-name" maxlength="60" placeholder="e.g. The drowned mall" /></label>
+              <label>Rot level<select id="sec-rot"><option value="0">0 · Rot oasis</option><option value="1">1 · Weak</option><option value="2">2 · Strong</option><option value="3">3 · Rot hotspot</option></select></label>
+            </div>
+            <label class="gm-only">GM notes (players can't see)<textarea id="sec-notes" rows="3"></textarea></label>
+            <p class="muted" id="rot-hint"></p>
+            <div class="row"><select id="rot-who" class="gm-only"></select><button id="rot-gain" class="btn">Take a Rot point</button></div>
+            <div class="gm-only threat">
+              <h4>Threat roll</h4>
+              <div class="row">
+                <label>Threat level<input id="thr-level" type="number" min="0" max="12" value="3" style="width:70px" /></label>
+                <label class="check"><input type="checkbox" id="thr-night" /> Night (+3)</label>
+                <label class="check"><input type="checkbox" id="thr-art" checked /> Artifacts possible</label>
+              </div>
+              <div class="row"><button id="thr-roll" class="btn primary">Roll threat (secret)</button><button id="thr-type" class="btn" title="1-2 humanoid, 3-5 monster, 6 phenomenon">Threat type</button></div>
+            </div>
+          </section>
+          <section class="card">
+            <h3>Initiative <span id="init-round" class="muted"></span></h3>
+            <ol id="init-list" class="init-list"></ol>
+            <div class="row gm-only">
+              <button id="init-fill" class="btn" title="Add every token on the map">Add tokens</button>
+              <button id="init-draw" class="btn primary">Roll initiative</button>
+              <button id="init-prev" class="btn">◀</button>
+              <button id="init-next" class="btn">Next ▶</button>
+              <button id="init-clear" class="btn">End fight</button>
+            </div>
+          </section>
+          <section class="card">
+            <h3>The Ark</h3>
+            <div class="nums">
+              <label>Food<input type="number" min="0" data-ark="food" /></label>
+              <label>Culture<input type="number" min="0" data-ark="culture" /></label>
+              <label>Tech<input type="number" min="0" data-ark="tech" /></label>
+              <label>Warfare<input type="number" min="0" data-ark="war" /></label>
+            </div>
+            <ul id="projects" class="projects"></ul>
+            <form id="proj-form" class="row gm-only"><input name="name" placeholder="New project" maxlength="60" class="grow" /><input name="needed" type="number" min="1" value="5" style="width:64px" title="Work needed" /><button class="btn">Add</button></form>
+          </section>
+        </div>
+
+        <!-- GM: rules book + session guide -->
+        <div class="tab hidden gm-only" id="tab-rules">
+          <section class="card">
+            <h3>Your rulebook</h3>
+            <p class="muted" id="book-status">Upload the PDF you own. It stays on this server, only you can open it, and it is never shared with players.</p>
+            <div class="row">
+              <label class="btn file">Upload PDF<input type="file" id="book-file" accept="application/pdf" hidden /></label>
+              <button id="book-open" class="btn">Open book</button>
+              <button id="book-remove" class="btn">Remove</button>
+            </div>
+            <form id="book-search" class="row"><input id="book-q" placeholder="Search the rules (e.g. pushing)" class="grow" /><button class="btn">Find</button></form>
+            <ul id="book-results" class="results"></ul>
+          </section>
+          <section class="card">
+            <h3>Bookmarks</h3>
+            <ul id="bookmarks" class="results"></ul>
+            <form id="bm-form" class="row"><input name="label" placeholder="Label" maxlength="60" class="grow" /><input name="page" type="number" min="1" placeholder="p." style="width:70px" /><button class="btn">Save</button></form>
+          </section>
+          <section class="card">
+            <h3>Session guide <button id="guide-reset" class="btn" style="float:right;padding:2px 8px">Reset</button></h3>
+            <div id="guide"></div>
+          </section>
         </div>
 
         <!-- TABLE -->
@@ -123,7 +199,7 @@
             <button id="log-clear" class="btn">Clear roll log</button>
           </section>
           <section class="card">
-            <button id="leave" class="btn">Leave this game</button>
+            <div class="row"><button id="leave" class="btn">Leave this game</button><button id="logout" class="btn">Log out</button></div>
           </section>
         </div>
       </aside>
@@ -133,6 +209,8 @@
       <button data-mtab="map" class="on">Map</button>
       <button data-mtab="log">Rolls</button>
       <button data-mtab="sheet">Sheet</button>
+      <button data-mtab="zone">Zone</button>
+      <button data-mtab="rules" class="gm-only">GM</button>
       <button data-mtab="table">Table</button>
     </nav>
   </section>
@@ -142,6 +220,21 @@
       <h2 id="handout-title"></h2>
       <img id="handout-img" alt="" />
       <button id="handout-close" class="btn">Close</button>
+    </div>
+  </div>
+  <div id="book" class="overlay hidden">
+    <div class="book-card">
+      <div class="book-bar">
+        <button id="bk-prev" class="btn">◀</button>
+        <input id="bk-page" type="number" min="1" style="width:76px" />
+        <span id="bk-total" class="muted"></span>
+        <button id="bk-next" class="btn">▶</button>
+        <button id="bk-zoom-out" class="btn">−</button>
+        <button id="bk-zoom-in" class="btn">+</button>
+        <button id="bk-mark" class="btn" title="Bookmark this page">★</button>
+        <button id="bk-close" class="btn" style="margin-left:auto">Close</button>
+      </div>
+      <div class="book-scroll"><canvas id="bk-canvas"></canvas></div>
     </div>
   </div>
   <div id="toast" class="toast hidden"></div>

@@ -1,4 +1,5 @@
 import { MapView } from './map.js';
+import { initCampaign } from './campaign.js';
 import { ATTRS, SKILLS, ROLES, CONDITIONS } from '/shared/sheet.js';
 
 const socket = io();
@@ -110,6 +111,7 @@ socket.on('state', (state) => {
   renderSheetPicker(first);
   fillSheet();
   renderTable();
+  campaign.render();
 });
 
 const playerById = (id) => S.players.find((p) => p.id === id);
@@ -135,7 +137,15 @@ function entryHtml(e) {
   if (e.type === 'system') return `<div class="entry system">${esc(e.text)}</div>`;
   if (e.type === 'chat') return `<div class="entry" ${style}><span class="by">${esc(e.name)}:</span> ${esc(e.text)}</div>`;
   if (e.type === 'quick')
-    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">${esc(e.name)}</span><span class="roll-label">${e.kind.toUpperCase()}${e.secret ? ' · secret' : ''}</span></div><div class="big-quick">${esc(e.value)}</div></div>`;
+    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">${esc(e.name)}</span><span class="roll-label">${esc(e.label || e.kind.toUpperCase())}${e.secret ? ' · secret' : ''}</span></div><div class="big-quick">${esc(e.value)}${e.label === 'Threat type' ? `<small>${['', 'Humanoid', 'Humanoid', 'Monster', 'Monster', 'Monster', 'Phenomenon'][Number(e.value)]}</small>` : ''}</div></div>`;
+  if (e.type === 'ones') {
+    const res = e.rot ? (e.ones ? `${e.ones} Strength damage` : 'No damage') : `${e.ones} × 1`;
+    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">${esc(e.name)}</span><span class="roll-label">${esc(e.label)}</span></div><div class="dice">${diceHtml(e.vals, 'base', fresh)}</div><div class="roll-foot"><span>${res}</span></div></div>`;
+  }
+  if (e.type === 'threat') {
+    const res = [e.ones ? `Threat! (${e.ones} × 1, the more the worse)` : 'No threat', e.artifacts ? (e.sixes ? `${e.sixes} artifact${e.sixes > 1 ? 's' : ''}` : 'no artifacts') : null].filter(Boolean).join(' · ');
+    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">Threat roll</span><span class="roll-label">${e.vals.length} dice${e.night ? ' · night' : ''}${e.secret ? ' · secret' : ''}</span></div><div class="dice">${diceHtml(e.vals, 'base', fresh)}</div><div class="roll-foot"><span>${res}</span></div></div>`;
+  }
   const mine = e.by === S.me || S.isGM;
   const attrName = ATTRS.find(([k]) => k === e.attr)?.[1];
   let foot = '';
@@ -386,6 +396,7 @@ $('#leave').onclick = () => {
   seats.drop(code);
   location.href = '/';
 };
+$('#logout').onclick = async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login.html'; };
 $('#copy-link').onclick = async () => {
   const url = `${location.origin}/?room=${code}`;
   try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { prompt('Invite link:', url); }
@@ -417,6 +428,8 @@ $$('.mobile-tabs button').forEach((b) => (b.onclick = () => {
   } else showTab(b.dataset.mtab);
 }));
 renderPool();
+
+const campaign = initCampaign({ $, $$, esc, send, toast, showTab, getState: () => S, getSeat: () => seats.get(code), getCode: () => code });
 
 // auto-join from link if we already hold a seat for it
 if (params.get('room') && seats.get(params.get('room').toUpperCase())) enter(params.get('room').toUpperCase());

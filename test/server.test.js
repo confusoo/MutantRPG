@@ -70,5 +70,40 @@ test('GM and player share a table with permissions, fog and pushes', async () =>
 
   // player cannot edit someone else's sheet
   assert.ok((await emit(pl, 'sheet:update', { playerId: room.playerId, sheet: {} })).error);
+
+  // Rot point: adds Rot, rolls one die per Rot point, 1s become Strength damage
+  wait = nextState(pl, (s) => s.log.some((e) => e.type === 'ones' && e.rot));
+  await emit(pl, 'rot:gain', {});
+  st = await wait;
+  const rotRoll = st.log.find((e) => e.type === 'ones' && e.rot);
+  assert.equal(st.sheets[joined.playerId].rot, 1);
+  assert.equal(rotRoll.vals.length, 1);
+
+  // threat roll is GM-only and secret by default
+  assert.ok((await emit(pl, 'threat', { level: 3 })).error);
+  wait = nextState(pl);
+  const tw = nextState(gm, (s) => s.log.some((e) => e.type === 'threat'));
+  await emit(gm, 'threat', { level: 3, night: true, artifacts: true });
+  assert.equal((await tw).log.find((e) => e.type === 'threat').vals.length, 6);
+  assert.ok(!(await wait).log.some((e) => e.type === 'threat'));
+
+  // initiative: D6 each, highest first; GM-only guide data hidden from players
+  await emit(gm, 'init:set', { list: [{ name: 'A' }, { name: 'B' }, { name: 'C' }] });
+  wait = nextState(pl, (s) => s.campaign.init.round === 1);
+  await emit(gm, 'init:draw', {});
+  st = await wait;
+  const vals = st.campaign.init.list.map((x) => x.value);
+  assert.deepEqual(vals, [...vals].sort((a, b) => b - a));
+  assert.ok(vals.every((v) => v >= 1 && v <= 6));
+  assert.equal(st.campaign.bookmarks, undefined);
+
+  // rulebook: GM can upload, player gets 403
+  const pdf = Buffer.from('%PDF-1.4 fake');
+  const up = await fetch(`${url}/api/rooms/${room.code}/book`, { method: 'POST', headers: { 'content-type': 'application/pdf', 'x-player-id': joined.playerId, 'x-key': joined.key }, body: pdf });
+  assert.equal(up.status, 403);
+  const ok = await fetch(`${url}/api/rooms/${room.code}/book`, { method: 'POST', headers: { 'content-type': 'application/pdf', 'x-player-id': room.playerId, 'x-key': room.key }, body: pdf });
+  assert.equal(ok.status, 200);
+  assert.equal((await fetch(`${url}/api/rooms/${room.code}/book?pid=${joined.playerId}&key=${joined.key}`)).status, 403);
+  assert.equal((await fetch(`${url}/api/rooms/${room.code}/book?pid=${room.playerId}&key=${room.key}`)).status, 200);
   gm.close(); pl.close();
 });

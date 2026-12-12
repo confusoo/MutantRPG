@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
+import { createAuth } from './auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -17,6 +18,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'rooms.json');
 const MAX_IMAGE = 6_000_000; // bytes of data URL
 const LOG_CAP = 300;
+const PHASE_NAMES = { ark: 'In the Ark', journey: 'Into the Zone', sector: 'Exploring a sector', encounter: 'Encounter', combat: 'Combat', home: 'Back at the Ark' };
 const COLORS = ['#d9b72b', '#5c9a3a', '#3f8fb0', '#c4572a', '#9a5cc4', '#c43a6a', '#2ab0a0', '#e08a2c'];
 
 // ---------- persistence ----------
@@ -63,7 +65,27 @@ function makeRoom(code) {
     log: [],
     map: { bg: null, bgVersion: 0, grid: 70, cols: 24, rows: 16, fog: true, revealed: {} },
     handout: null,
+    campaign: blankCampaign(),
   };
+}
+
+function blankCampaign() {
+  return {
+    phase: 'ark',
+    sector: { name: '', rot: 1, notes: '' },
+    ark: { food: 0, culture: 0, tech: 0, war: 0, projects: [] },
+    init: { round: 0, turn: 0, list: [], highFirst: true },
+    guideDone: {},
+    guidePages: {},
+    bookmarks: [],
+    hasBook: false,
+  };
+}
+// rooms saved before the campaign tools existed get them on load
+function ensureCampaign(room) {
+  room.campaign ||= {};
+  for (const [k, v] of Object.entries(blankCampaign())) if (room.campaign[k] === undefined) room.campaign[k] = v;
+  return room;
 }
 
 function addLog(room, entry) {
@@ -101,7 +123,13 @@ function view(room, p) {
     log: room.log.filter((e) => !e.secret || p.isGM || e.by === p.id),
     map: { ...map, hasBg: !!bg },
     handoutTs: room.handout?.ts || null,
+    campaign: campaignView(ensureCampaign(room).campaign, p),
   };
+}
+
+function campaignView(c, p) {
+  const { guideDone, guidePages, bookmarks, ...shared } = c;
+  return p.isGM ? c : shared;
 }
 
 function broadcast(room) {
@@ -113,12 +141,51 @@ function broadcast(room) {
 }
 
 // ---------- server ----------
+const auth = createAuth();
 const app = express();
+app.set('trust proxy', 1);
+auth.routes(app, express);
+app.use(auth.guard);
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/shared/sheet.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'sheet.js')));
+// ----- rules book: the GM's own PDF, stored on this server only, GM-only access -----
+const BOOK_DIR = path.join(DATA_DIR, 'books');
+const bookPath = (code) => path.join(BOOK_DIR, `${code.replace(/[^A-Z0-9]/g, '')}.pdf`);
+function gmFromReq(req) {
+  const room = rooms[String(req.params.code || '').toUpperCase()];
+  const p = room?.players[req.get('x-player-id') || req.query.pid];
+  const key = req.get('x-key') || req.query.key;
+  return room && p && p.isGM && p.key === key ? room : null;
+}
+app.post('/api/rooms/:code/book', express.raw({ type: 'application/pdf', limit: '250mb' }), (req, res) => {
+  const room = gmFromReq(req);
+  if (!room) return res.status(403).json({ error: 'Only the GM can upload the book.' });
+  if (!req.body?.length || req.body.subarray(0, 5).toString() !== '%PDF-') return res.status(400).json({ error: 'That is not a PDF.' });
+  fs.mkdirSync(BOOK_DIR, { recursive: true });
+  fs.writeFileSync(bookPath(room.code), req.body);
+  ensureCampaign(room).campaign.hasBook = true;
+  broadcast(room);
+  res.json({ ok: true });
+});
+app.get('/api/rooms/:code/book', (req, res) => {
+  const room = gmFromReq(req);
+  if (!room) return res.status(403).send('GM only');
+  if (!fs.existsSync(bookPath(room.code))) return res.status(404).send('No book uploaded');
+  res.set('Cache-Control', 'private, no-store');
+  res.sendFile(bookPath(room.code));
+});
+app.delete('/api/rooms/:code/book', (req, res) => {
+  const room = gmFromReq(req);
+  if (!room) return res.status(403).json({ error: 'GM only' });
+  fs.rmSync(bookPath(room.code), { force: true });
+  ensureCampaign(room).campaign.hasBook = false;
+  broadcast(room);
+  res.json({ ok: true });
+});
+app.use('/vendor/pdfjs', express.static(path.join(__dirname, 'node_modules/pdfjs-dist/build')));
 app.get('/health', (_req, res) => res.send('ok'));
 const http = createServer(app);
-const io = new Server(http, { maxHttpBufferSize: 8e6 });
+const io = new Server(http, { maxHttpBufferSize: 8e6, allowRequest: auth.allowSocket });
 
 io.on('connection', (socket) => {
   const ctx = () => {
@@ -219,10 +286,10 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
-  on('quick', {}, (room, p, { kind, secret }) => {
+  on('quick', {}, (room, p, { kind, secret, label }) => {
     const r = () => randomInt(1, 7);
     const value = kind === 'd66' ? `${r()}${r()}` : kind === 'd666' ? `${r()}${r()}${r()}` : String(r());
-    addLog(room, { type: 'quick', by: p.id, name: p.name, color: p.color, kind: ['d6', 'd66', 'd666'].includes(kind) ? kind : 'd6', value, secret: !!secret });
+    addLog(room, { type: 'quick', by: p.id, name: p.name, color: p.color, kind: ['d6', 'd66', 'd666'].includes(kind) ? kind : 'd6', label: str(label, 40), value, secret: !!secret });
     broadcast(room);
   });
 
@@ -354,6 +421,125 @@ io.on('connection', (socket) => {
     for (const t of Object.values(room.tokens)) if (t.owner === playerId) t.owner = null;
     for (const s of live.get(room.code) || []) if (s.data.pid === playerId) s.disconnect(true);
     addLog(room, { type: 'system', text: `${target.name} left the table.` });
+    broadcast(room);
+  });
+
+  // ----- campaign: phase, sector, Ark, initiative, GM guide -----
+  const PHASES = ['ark', 'journey', 'sector', 'encounter', 'combat', 'home'];
+  on('camp:phase', { gm: true }, (room, _p, { phase }) => {
+    if (!PHASES.includes(phase)) return { error: 'Unknown phase.' };
+    const c = ensureCampaign(room).campaign;
+    c.phase = phase;
+    addLog(room, { type: 'system', text: `Phase: ${PHASE_NAMES[phase]}.` });
+    broadcast(room);
+  });
+
+  on('camp:sector', { gm: true }, (room, _p, s) => {
+    const c = ensureCampaign(room).campaign;
+    c.sector = { name: str(s.name, 60), rot: int(s.rot, 0, 3), notes: str(s.notes, 2000) };
+    broadcast(room);
+  });
+
+  on('camp:ark', { gm: true }, (room, _p, a) => {
+    const c = ensureCampaign(room).campaign;
+    c.ark = {
+      food: int(a.food, 0, 99), culture: int(a.culture, 0, 99), tech: int(a.tech, 0, 99), war: int(a.war, 0, 99),
+      projects: (Array.isArray(a.projects) ? a.projects : []).slice(0, 40).map((x) => ({
+        id: str(x.id, 12) || uid(), name: str(x.name, 60), progress: int(x.progress, 0, 99), needed: int(x.needed, 1, 99), done: !!x.done,
+      })),
+    };
+    broadcast(room);
+  });
+
+  // count-the-ones roll (e.g. Rot), logged like other quick rolls
+  on('ones', {}, (room, p, { dice, label, secret }) => {
+    const vals = Array.from({ length: int(dice, 1, 12) }, () => randomInt(1, 7));
+    addLog(room, { type: 'ones', by: p.id, name: p.name, color: p.color, label: str(label, 40) || 'Count the 1s', vals, ones: vals.filter((v) => v === 1).length, secret: !!secret });
+    broadcast(room);
+  });
+
+  const sortInit = (i) => i.list.sort((a, b) => (i.highFirst ? b.value - a.value : a.value - b.value));
+  on('init:set', { gm: true }, (room, _p, { list, round, turn, highFirst }) => {
+    const c = ensureCampaign(room).campaign;
+    c.init.list = (Array.isArray(list) ? list : []).slice(0, 30).map((x) => ({ id: str(x.id, 12) || uid(), name: str(x.name, 30), value: int(x.value, 0, 99), color: /^#[0-9a-f]{6}$/i.test(x.color) ? x.color : '#888888' }));
+    if (highFirst !== undefined) c.init.highFirst = !!highFirst;
+    sortInit(c.init);
+    if (round !== undefined) c.init.round = int(round, 0, 999);
+    c.init.turn = int(turn ?? c.init.turn, 0, Math.max(0, c.init.list.length - 1));
+    broadcast(room);
+  });
+
+  on('init:draw', { gm: true }, (room) => {
+    // everyone rolls a D6; ties are broken by rolling again (kept as a hidden tiebreak)
+    const c = ensureCampaign(room).campaign;
+    for (const x of c.init.list) { x.value = randomInt(1, 7); x.tie = Math.random(); }
+    c.init.list.sort((a, b) => (c.init.highFirst ? b.value - a.value || b.tie - a.tie : a.value - b.value || a.tie - b.tie));
+    c.init.list.forEach((x) => delete x.tie);
+    c.init.round = 1;
+    c.init.turn = 0;
+    addLog(room, { type: 'system', text: `Initiative: ${c.init.list.map((x) => `${x.name} ${x.value}`).join(', ')}.` });
+    broadcast(room);
+  });
+
+  // GM threat roll on entering a sector: base dice = threat level (+3 at night).
+  // 1s mean a threat (more 1s, nastier); 6s mean artifacts if the sector can hold them.
+  on('threat', { gm: true }, (room, p, { level, night, artifacts, secret }) => {
+    const n = Math.min(15, int(level, 0, 12) + (night ? 3 : 0));
+    const vals = Array.from({ length: n }, () => randomInt(1, 7));
+    addLog(room, {
+      type: 'threat', by: p.id, name: p.name, color: p.color, vals, night: !!night, artifacts: !!artifacts,
+      ones: vals.filter((v) => v === 1).length, sixes: artifacts ? vals.filter((v) => v === 6).length : 0, secret: secret !== false,
+    });
+    broadcast(room);
+  });
+
+  // A mutant takes a Rot point: add it, then roll base dice equal to all Rot points; each 1 is Strength damage.
+  on('rot:gain', {}, (room, p, { playerId }) => {
+    const pid = p.isGM && playerId ? playerId : p.id;
+    const sheet = room.sheets[pid];
+    if (!sheet) return { error: 'No sheet.' };
+    sheet.rot = Math.min(99, sheet.rot + 1);
+    const total = Math.min(15, sheet.rot + sheet.rotPerm);
+    const vals = Array.from({ length: total }, () => randomInt(1, 7));
+    const ones = vals.filter((v) => v === 1).length;
+    sheet.dmg.str = Math.min(sheet.attrs.str, sheet.dmg.str + ones);
+    const who = room.players[pid];
+    addLog(room, { type: 'ones', by: pid, name: who?.name || sheet.name, color: who?.color, label: 'Rot point taken', vals, ones, rot: true });
+    broadcast(room);
+  });
+
+  on('init:next', { gm: true }, (room, _p, { dir }) => {
+    const i = ensureCampaign(room).campaign.init;
+    if (!i.list.length) return;
+    i.turn += dir === -1 ? -1 : 1;
+    if (i.turn >= i.list.length) { i.turn = 0; i.round++; }
+    if (i.turn < 0) { i.turn = i.list.length - 1; i.round = Math.max(1, i.round - 1); }
+    broadcast(room);
+  });
+
+  on('guide:set', { gm: true }, (room, _p, { step, done, page }) => {
+    const c = ensureCampaign(room).campaign;
+    const k = str(step, 30);
+    if (done !== undefined) done ? (c.guideDone[k] = 1) : delete c.guideDone[k];
+    if (page !== undefined) page ? (c.guidePages[k] = int(page, 1, 2000)) : delete c.guidePages[k];
+    broadcast(room);
+  });
+
+  on('guide:reset', { gm: true }, (room) => {
+    ensureCampaign(room).campaign.guideDone = {};
+    broadcast(room);
+  });
+
+  on('bookmark:add', { gm: true }, (room, _p, { label, page }) => {
+    const c = ensureCampaign(room).campaign;
+    c.bookmarks.push({ id: uid(), label: str(label, 60) || `Page ${page}`, page: int(page, 1, 2000) });
+    c.bookmarks.sort((a, b) => a.page - b.page);
+    broadcast(room);
+  });
+
+  on('bookmark:remove', { gm: true }, (room, _p, { id }) => {
+    const c = ensureCampaign(room).campaign;
+    c.bookmarks = c.bookmarks.filter((b) => b.id !== id);
     broadcast(room);
   });
 
