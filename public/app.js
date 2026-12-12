@@ -152,7 +152,10 @@ const playerById = (id) => S.players.find((p) => p.id === id);
 
 function renderWho() {
   $('#who').innerHTML = S.players
-    .map((p) => `<span class="${p.online ? '' : 'off'}" style="background:${p.color}" title="${esc(p.name)}${p.isGM ? ' (GM)' : ''}">${esc(p.name.slice(0, 2).toUpperCase())}</span>`)
+    .map((p) => {
+      const inv = S.isGM && !p.isGM && S.sheets?.[p.id];
+      return `<span class="${p.online ? '' : 'off'}${inv ? ' inv' : ''}" style="background:${p.color}" ${inv ? `data-inv="${p.id}" ` : ''}title="${esc(p.name)}${p.isGM ? ' (GM)' : ''}${inv ? ' · ' + esc(t('Click to see the inventory')) : ''}">${esc(p.name.slice(0, 2).toUpperCase())}</span>`;
+    })
     .join('');
 }
 
@@ -395,7 +398,7 @@ $('#sheet').addEventListener('click', (e) => {
 // ---------- table tab ----------
 function renderTable() {
   $('#players').innerHTML = S.players
-    .map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p.isGM ? t(' · GM') : ''}${p.id === S.me ? t(' · you') : ''}${S.isGM && !p.isGM ? ` <button class="btn" data-kick="${p.id}" style="margin-left:auto;padding:2px 8px">${t('Remove')}</button>` : ''}</li>`)
+    .map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p.isGM ? t(' · GM') : ''}${p.id === S.me ? t(' · you') : ''}${S.isGM && !p.isGM && S.sheets?.[p.id] ? ` <button class="btn" data-inv="${p.id}" style="margin-left:auto;padding:2px 8px" title="${esc(t('See inventory'))}">🎒</button>` : ''}${S.isGM && !p.isGM ? ` <button class="btn" data-kick="${p.id}" style="${S.sheets?.[p.id] ? '' : 'margin-left:auto;'}padding:2px 8px">${t('Remove')}</button>` : ''}</li>`)
     .join('');
   const ownerSel = $('#tok-form [name=owner]');
   const cur = ownerSel.value;
@@ -499,6 +502,7 @@ $('#tok-list').addEventListener('click', (e) => {
   if (e.target.dataset.tokShuffle) blackjack.reset(e.target.dataset.tokShuffle).then((r) => !r?.error && toast('Shuffle'));
 });
 $('#players').addEventListener('click', (e) => {
+  if (e.target.dataset.inv) return bag.showFor(e.target.dataset.inv);
   const id = e.target.dataset.kick;
   if (id && confirm(t('Remove {name} and their sheet?', { name: playerById(id)?.name }))) send('player:remove', { playerId: id });
 });
@@ -578,6 +582,7 @@ setLang(getLang());
 const itemsUI = initItems({ $, $$, esc, send, toast, showTab, getState: () => S, socket, loadPool });
 const bag = initBag({ $, esc, send, toast, getState: () => S, items: itemsUI });
 $('#bag-open').onclick = () => bag.open();
+$('#who').addEventListener('click', (e) => { const c = e.target.closest('[data-inv]'); if (c) bag.showFor(c.dataset.inv); });
 const sounds = initSounds({ $, esc, send, toast, getState: () => S, getSeat: () => seats.get(code), getCode: () => code, socket });
 const campaign = initCampaign({ $, $$, esc, send, toast, showTab, getState: () => S, getSeat: () => seats.get(code), getCode: () => code });
 
