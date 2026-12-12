@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
 import { createAuth } from './auth.js';
-import { ensureSectors, activeSector, tokenOnMap, currentLevel, sectorView, registerSectorHandlers } from './sectors.js';
+import { ensureSectors, activeSector, tokenOnMap, currentLevel, sectorView, sectorMove, registerSectorHandlers } from './sectors.js';
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
 import { createAdmin } from './admin.js';
@@ -119,7 +119,11 @@ function tokenVisible(room, tok, p) {
   if (tok.hidden) return false;
   if (!room.map.fog) return true;
   for (let dx = 0; dx < tok.size; dx++)
-    for (let dy = 0; dy < tok.size; dy++) if (room.map.revealed[`${tok.x + dx},${tok.y + dy}`]) return true;
+    for (let dy = 0; dy < tok.size; dy++) {
+      // a cell barely seen (0.5) shows the group's own tokens but hides NPCs and threats
+      const v = room.map.revealed[`${tok.x + dx},${tok.y + dy}`];
+      if (tok.owner ? v : v === 1) return true;
+    }
   return false;
 }
 
@@ -192,7 +196,7 @@ createAdmin({
   },
 }).routes(app, express);
 app.use(express.static(path.join(__dirname, 'public')));
-for (const f of ['sheet.js', 'items.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
+for (const f of ['sheet.js', 'items.js', 'sector-rules.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
 // ----- rules book: the GM's own PDF, stored on this server only, GM-only access -----
 const BOOK_DIR = path.join(DATA_DIR, 'books');
 const bookPath = (code) => path.join(BOOK_DIR, `${code.replace(/[^A-Z0-9]/g, '')}.pdf`);
@@ -468,9 +472,16 @@ io.on('connection', (socket) => {
   on('token:move', {}, (room, p, { id, x, y }) => {
     const tok = room.tokens[id];
     if (!canTouch(p, tok)) return { error: 'Not your token.' };
-    tok.x = int(x, 0, room.map.cols - tok.size);
-    tok.y = int(y, 0, room.map.rows - tok.size);
+    const nx = int(x, 0, room.map.cols - tok.size), ny = int(y, 0, room.map.rows - tok.size);
     const sector = activeSector(room);
+    // on a sector map players walk a few squares at a time and never through walls
+    const rule = sector && tokenOnMap(room, tok) ? sectorMove(sector, tok, nx, ny, p.isGM) : { ok: true };
+    if (rule.error) {
+      broadcast(room); // put the token back where it was on every screen
+      return rule;
+    }
+    tok.x = nx;
+    tok.y = ny;
     if (sector) sectors.explore(room, sector, tok, p);
     blackjack.onMove(room, tok);
     broadcast(room);

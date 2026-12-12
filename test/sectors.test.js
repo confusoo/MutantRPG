@@ -5,7 +5,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { io } from 'socket.io-client';
-import { ENVIRONMENTS, TILES, generateSector, sightCells } from '../sectors.js';
+import { ENVIRONMENTS, TILES, generateSector, generateFloor } from '../sectors.js';
+import { reachable, checkMove, sight, fits } from '../sector-rules.js';
 
 test('every environment makes a full, deterministic sector with finds off the entry edge', () => {
   for (const env of Object.keys(ENVIRONMENTS)) {
@@ -25,7 +26,51 @@ test('every environment makes a full, deterministic sector with finds off the en
     if (ENVIRONMENTS[env].special) assert.ok(a.labels.length >= 4 && a.cols === 64 && a.floors.length >= 2 && all.some((i) => i.kind === 'threat'), `${env} special layout`);
   }
   assert.notEqual(generateSector({ env: 'campo', seed: 1 }).tiles, generateSector({ env: 'campo', seed: 2 }).tiles);
-  assert.equal(sightCells(5, 5, 1, 0, 20, 20).length, 1);
+});
+
+test('walls stop walking and sight; moves are counted around them', () => {
+  // a 7x5 room: wall down the middle (x=3) with a gap at the bottom
+  const tiles = [
+    '...#...',
+    '...#...',
+    '...#...',
+    '...#...',
+    '.......',
+  ].join('');
+  const tok = { x: 1, y: 1, size: 1 };
+  assert.ok(!fits(tiles, 7, 5, 3, 0));
+  assert.ok(checkMove(tiles, 7, 5, tok, 2, 3, 4).ok, 'diagonal steps count as one');
+  assert.match(checkMove(tiles, 7, 5, tok, 3, 1, 4).error, /in the way/);
+  // straight across is 3 squares but around the gap (no corner cutting) it is 8
+  assert.match(checkMove(tiles, 7, 5, tok, 4, 1, 4).error, /Too far/);
+  assert.match(checkMove(tiles, 7, 5, tok, 4, 1, 7).error, /Too far/);
+  assert.ok(checkMove(tiles, 7, 5, tok, 4, 1, 8).ok);
+  assert.ok(checkMove(tiles, 7, 5, tok, 4, 1, 0).ok, '0 = no limit');
+  assert.equal(reachable(tiles, 7, 5, tok, 1).size, 9);
+  // no cutting the corner of a wall
+  const corner = ['.#', '..'].join('');
+  assert.ok(!reachable(corner, 2, 2, { x: 0, y: 0 }, 1).has('1,1'));
+  // sight: the wall itself is seen, what is behind it is not
+  const v = sight(tiles, 7, 5, { x: 1, y: 1 }, 2, 6);
+  const seen = new Set([...v.clear, ...v.dim]);
+  assert.ok(seen.has('3,1') && !seen.has('5,1'), 'nothing seen through the wall');
+  assert.ok(v.clear.includes('1,2') && v.dim.includes('1,4'), 'near is clear, far is faint');
+});
+
+test('every room has a way in: finds can be reached from the entry or the stairs', () => {
+  const near = (set, x, y) => [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => set.has(`${x + dx},${y + dy}`)));
+  for (const env of Object.keys(ENVIRONMENTS)) {
+    const s = generateSector({ env, seed: 11 });
+    if (!ENVIRONMENTS[env].special && ENVIRONMENTS[env].ruin) generateFloor(s, 'down', 5);
+    const floors = s.floors.map((f, i) => (i === s.floor ? { level: 0, tiles: s.tiles, items: s.items } : f));
+    for (const f of floors) {
+      const seen = new Set();
+      const starts = f.level === 0 ? [s.start] : [];
+      if (f.level !== 0) for (let k = 0; k < f.tiles.length; k++) if ('LH'.includes(f.tiles[k])) starts.push({ x: k % s.cols, y: (k / s.cols) | 0 });
+      for (const st of starts) for (const k of reachable(f.tiles, s.cols, s.rows, st, 0).keys()) seen.add(k);
+      for (const it of f.items) if (it.auto !== false) assert.ok(near(seen, it.x, it.y), `${env} L${f.level} ${it.kind} at ${it.x},${it.y}`);
+    }
+  }
 });
 
 const PORT = 3996;
@@ -68,10 +113,36 @@ test('GM switches sectors; players only see finds they walk up to', async () => 
   assert.ok(p0.sector && p0.sector.items.length === 0);
   assert.equal(p0.sectors, undefined);
 
-  // walk next to a find
-  const target = g.sector.items[0];
+  // sight: seen well near the token, barely seen further out
+  assert.ok(Object.values(g.map.revealed).includes(0.5), 'a faint ring of sight');
+  assert.equal(g.sector.moveLimit, 4);
+
+  // players move 4 squares at a time, never through a wall
+  const tiles = g.sector.tiles;
+  const reach = reachable(tiles, 48, 36, mine, 4);
+  const far = [...reachable(tiles, 48, 36, mine, 0).entries()].find(([, d]) => d === 6)[0].split(',').map(Number);
+  let r = await emit(pl, 'token:move', { id: mine.id, x: far[0], y: far[1] });
+  assert.match(r.error, /Too far/);
+  assert.deepEqual(r.args, { n: 4 });
+  const wall = tiles.indexOf('#');
+  r = await emit(pl, 'token:move', { id: mine.id, x: wall % 48, y: (wall / 48) | 0 });
+  assert.match(r.error, /in the way/);
+  const step = [...reach.entries()].find(([, d]) => d === 4)[0].split(',').map(Number);
+  r = await emit(pl, 'token:move', { id: mine.id, x: step[0], y: step[1] });
+  assert.ok(!r?.error);
+  // the GM moves anyone anywhere it fits
+  const [fx, fy] = far;
+  r = await emit(gm, 'token:move', { id: mine.id, x: fx, y: fy });
+  assert.ok(!r?.error);
+
+  // walk next to a find (the GM lifts the limit for the test)
+  await emit(gm, 'sector:update', { id: a.id, moveLimit: 0 });
+  const target = g.sector.items.find((it) => it.auto !== false && it.kind !== 'threat');
+  const all = reachable(tiles, 48, 36, { x: fx, y: fy }, 0);
+  const spot = [...all.keys()].map((k) => k.split(',').map(Number)).find(([x, y]) => Math.abs(x - target.x) <= 1 && Math.abs(y - target.y) <= 1);
   wait = nextState(pl, (s) => s.sector.items.length === 1 && s.log.some((e) => e.text?.includes('found')));
-  await emit(pl, 'token:move', { id: mine.id, x: Math.min(47, target.x + 1), y: target.y });
+  r = await emit(pl, 'token:move', { id: mine.id, x: spot[0], y: spot[1] });
+  assert.ok(!r?.error);
   const p1 = await wait;
   assert.equal(p1.sector.items[0].id, target.id);
   // the find lands on the finder's sheet

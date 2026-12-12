@@ -3,12 +3,13 @@
 // A Zone sector replaces the background image with a pixel-art tile map.
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
+import { reachable } from '/shared/sector-rules.js';
 
 export class MapView {
   constructor(canvas, api) {
     this.c = canvas;
     this.ctx = canvas.getContext('2d');
-    this.api = api; // { moveToken, ping, paintFog, paintTiles, itemClick }
+    this.api = api; // { moveToken, ping, paintFog, paintTiles, itemClick, notice }
     this.cam = { x: 40, y: 40, z: 1 };
     this.tool = 'move';
     this.state = null;
@@ -172,7 +173,7 @@ export class MapView {
     }
     const t = this.tokenAt(w);
     if (t && this.canMove(t)) {
-      this.drag = { type: 'token', t, ox: w.x - t.x * this.g, oy: w.y - t.y * this.g, wx: t.x * this.g, wy: t.y * this.g };
+      this.drag = { type: 'token', t, ox: w.x - t.x * this.g, oy: w.y - t.y * this.g, wx: t.x * this.g, wy: t.y * this.g, reach: this.reachOf(t) };
       this.c.style.cursor = 'grabbing';
     } else {
       const p = this.local(e);
@@ -216,15 +217,31 @@ export class MapView {
     if (this.drag?.type === 'token') {
       const t = this.drag.t;
       const x = Math.round(this.drag.wx / this.g), y = Math.round(this.drag.wy / this.g);
-      if (x !== t.x || y !== t.y) {
-        t.x = Math.max(0, Math.min(this.state.map.cols - t.size, x));
-        t.y = Math.max(0, Math.min(this.state.map.rows - t.size, y));
+      const nx = Math.max(0, Math.min(this.state.map.cols - t.size, x));
+      const ny = Math.max(0, Math.min(this.state.map.rows - t.size, y));
+      const reach = this.drag.reach;
+      if (nx === t.x && ny === t.y) { /* dropped where it was */ }
+      else if (reach && !reach.has(`${nx},${ny}`)) {
+        // the server would refuse it too: snap back and say why
+        const n = this.state.sector.moveLimit;
+        this.api.notice?.(n ? 'Too far: up to {n} squares per move, around walls.' : 'There is no way through.', { n });
+      } else {
+        t.x = nx;
+        t.y = ny;
         this.api.moveToken(t.id, t.x, t.y);
       }
     }
     this.drag = null;
     this.c.style.cursor = this.tool === 'move' ? 'grab' : 'crosshair';
     this.dirty = true;
+  }
+
+  // where a player's token may go this move on a sector map (null = anywhere)
+  reachOf(t) {
+    const sec = this.state.sector;
+    if (!sec || this.state.isGM) return null;
+    const { cols, rows } = this.state.map;
+    return reachable(sec.tiles, cols, rows, t, sec.moveLimit ?? 4);
   }
 
   paintCell(w) {
@@ -282,14 +299,24 @@ export class MapView {
 
     // fog
     if (map.fog) {
-      ctx.fillStyle = isGM ? 'rgba(10,8,6,0.55)' : '#0d0b08';
-      for (let y = 0; y < map.rows; y++) {
-        let run = -1;
-        for (let x = 0; x <= map.cols; x++) {
-          const fogged = x < map.cols && !map.revealed[`${x},${y}`];
-          if (fogged && run < 0) run = x;
-          if (!fogged && run >= 0) { ctx.fillRect(run * g, y * g, (x - run) * g + 0.5, g + 0.5); run = -1; }
-        }
+      // one pixel per cell, scaled up smoothly so the edge of what is seen fades out
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.fogImage(map, isGM), 0, 0, W, H);
+    }
+
+    // where a dragged token can go this move
+    if (this.drag?.type === 'token' && this.drag.reach) {
+      ctx.fillStyle = 'rgba(242,193,78,0.16)';
+      for (const k of this.drag.reach.keys()) {
+        const [x, y] = k.split(',');
+        ctx.fillRect(x * g + 2, y * g + 2, g - 4, g - 4);
+      }
+      const t = this.drag.t;
+      const x = Math.round(this.drag.wx / g), y = Math.round(this.drag.wy / g);
+      if (!this.drag.reach.has(`${x},${y}`)) {
+        ctx.strokeStyle = '#d9534f';
+        ctx.lineWidth = 3 / this.cam.z;
+        ctx.strokeRect(x * g + 2, y * g + 2, g * t.size - 4, g * t.size - 4);
       }
     }
 
@@ -319,6 +346,28 @@ export class MapView {
       }
       ctx.globalAlpha = 1;
     }
+  }
+
+  // fog as a tiny canvas: unseen cells dark, barely seen (0.5) cells half dark
+  fogImage(map, isGM) {
+    const { cols, rows, revealed } = map;
+    let f = this.fogCanvas;
+    if (!f || f.width !== cols || f.height !== rows) {
+      f = this.fogCanvas = document.createElement('canvas');
+      f.width = cols;
+      f.height = rows;
+    }
+    const fc = f.getContext('2d');
+    const img = fc.createImageData(cols, rows);
+    const [none, dim] = isGM ? [175, 80] : [255, 170];
+    for (let y = 0; y < rows; y++)
+      for (let x = 0; x < cols; x++) {
+        const v = revealed[`${x},${y}`], i = (y * cols + x) * 4;
+        img.data[i] = 13; img.data[i + 1] = 11; img.data[i + 2] = 8;
+        img.data[i + 3] = !v ? none : v < 1 ? dim : 0;
+      }
+    fc.putImageData(img, 0, 0);
+    return f;
   }
 
   drawItems(items, g, isGM) {
