@@ -10,6 +10,7 @@ const PT = {
   'Back to {code} as {name}': 'Voltar para {code} como {name}', ' (GM)': ' (Mestre)',
   'Pick a name first.': 'Escolha um nome primeiro.', 'Type the game code your GM gave you.': 'Digite o código que o Mestre passou.',
   'No game with that code.': 'Nenhum jogo com esse código.',
+  'This game was closed by the admin.': 'Este jogo foi fechado pelo administrador.', 'New games are closed for now. Ask the admin.': 'A criação de novos jogos está bloqueada. Fale com o administrador.',
   // ---- top / tools / tabs ----
   'Copy invite link': 'Copiar link de convite', 'Code ': 'Código ', 'Move and pan': 'Mover e arrastar', 'Ping a spot': 'Marcar um ponto',
   'Reveal fog': 'Revelar névoa', 'Cover with fog': 'Cobrir com névoa', 'Fit map to screen': 'Ajustar mapa à tela',

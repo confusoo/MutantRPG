@@ -92,6 +92,13 @@ async function enter(c, name) {
 }
 
 socket.on('connect', () => { if (code) enter(code); });
+// the admin deleted this game
+socket.on('room:closed', () => {
+  seats.drop(code);
+  code = null;
+  alert(t('This game was closed by the admin.'));
+  location.href = '/';
+});
 
 // ---------- map ----------
 const mapView = new MapView($('#map'), {

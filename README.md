@@ -47,3 +47,13 @@ SESSION_SECRET=$(openssl rand -hex 32)
 ```
 
 Only the hash is stored, never the password itself.
+
+### Admin area
+
+`/admin.html` lists every game on the server (code, who opened it, players, last use, space taken by data, sounds and the uploaded book). From there you can delete a game, which sends its players back to the start screen, and block new games from being opened. It has its own password, separate from the shared site login:
+
+```bash
+ADMIN_PASS_HASH=$(npm run -s hash-password -- 'the admin password')
+```
+
+Without `ADMIN_PASS_HASH` the admin area stays closed (locally, with the site login off, it is open).

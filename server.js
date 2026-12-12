@@ -14,6 +14,7 @@ import { createAuth } from './auth.js';
 import { ensureSectors, activeSector, tokenOnMap, currentLevel, sectorView, registerSectorHandlers } from './sectors.js';
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
+import { createAdmin } from './admin.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -28,9 +29,11 @@ const COLORS = ['#d9b72b', '#5c9a3a', '#3f8fb0', '#c4572a', '#9a5cc4', '#c43a6a'
 // No top-level await here: some hosts (LiteSpeed's lsnode) load this file with require().
 let store = null;
 let rooms = {};
+const settings = { locked: false }; // admin switches, kept in storage
 const ready = createStore({ dataDir: DATA_DIR }).then(async (s) => {
   store = s;
   rooms = await s.loadRooms();
+  Object.assign(settings, await s.loadSettings());
   console.log(`Storage: ${store.kind}, ${Object.keys(rooms).length} room(s) loaded.`);
 });
 let saveTimer = null;
@@ -164,6 +167,28 @@ const app = express();
 app.set('trust proxy', 1);
 auth.routes(app, express);
 app.use(auth.guard);
+createAdmin({
+  rooms: () => rooms,
+  onlineCount: (code) => onlineIds(code).size,
+  settings,
+  saveSettings: () => store.saveSettings(settings),
+  storeInfo: async () => {
+    const books = {};
+    try { for (const f of fs.readdirSync(BOOK_DIR)) if (f.endsWith('.pdf')) books[f.slice(0, -4)] = fs.statSync(path.join(BOOK_DIR, f)).size; } catch { /* no books yet */ }
+    return { kind: store.kind, blobs: await store.blobSizes(), books };
+  },
+  deleteRoom: async (code) => {
+    for (const s of live.get(code) || []) { s.emit('room:closed'); s.data.code = null; s.leave(code); }
+    live.delete(code);
+    delete rooms[code];
+    clearTimeout(saveTimer);
+    await saving; // a save already running must not write the room back
+    await store.deleteRoom(code);
+    fs.rmSync(bookPath(code), { force: true });
+    console.log(`Admin deleted game ${code}.`);
+    save();
+  },
+}).routes(app, express);
 app.use(express.static(path.join(__dirname, 'public')));
 for (const f of ['sheet.js', 'items.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
 // ----- rules book: the GM's own PDF, stored on this server only, GM-only access -----
@@ -272,9 +297,11 @@ io.on('connection', (socket) => {
     });
 
   socket.on('room:create', (payload = {}, cb) => {
+    if (settings.locked) return cb?.({ error: 'New games are closed for now. Ask the admin.' });
     const name = str(payload.name, 24) || 'GM';
     const code = newCode();
     const room = (rooms[code] = makeRoom(code));
+    room.openedBy = name;
     const gm = { id: uid(), key: uid(24), name, color: '#c4572a', isGM: true };
     room.players[gm.id] = gm;
     addLog(room, { type: 'system', text: '{name} opened the table.', args: { name } });

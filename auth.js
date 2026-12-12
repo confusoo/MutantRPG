@@ -13,7 +13,7 @@ export function hashPassword(pass) {
   return `scrypt:${salt}:${scryptSync(pass, salt, 32).toString('hex')}`;
 }
 
-function checkPassword(pass, stored) {
+export function checkPassword(pass, stored) {
   const [kind, salt, hex] = String(stored || '').split(':');
   if (kind !== 'scrypt' || !salt || !hex) return false;
   const want = Buffer.from(hex, 'hex');

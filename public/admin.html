@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Zone Table · Admin</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Barlow+Condensed:wght@400;500;700&display=swap" />
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    body { overflow: auto; }
+    .adm { max-width: 1100px; margin: 0 auto; padding: 18px 16px 60px; display: flex; flex-direction: column; gap: 14px; }
+    .adm-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .adm-top h1 { margin: 0; font-family: 'Special Elite', monospace; color: var(--base); font-size: 26px; flex: 1; }
+    .adm-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    .adm-cards .card { margin: 0; }
+    .adm-cards b { display: block; font-size: 28px; color: var(--text); }
+    .lock { display: flex; flex-direction: row; gap: 14px; align-items: center; justify-content: flex-start; text-align: left; }
+    .adm a { color: inherit; text-decoration: none; }
+    td.code a:hover { text-decoration: underline; }
+    .lock.on { border-color: var(--neg); background: #2a1512; }
+    .switch { position: relative; width: 58px; height: 32px; border-radius: 16px; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; flex: none; }
+    .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--muted); transition: left .15s; }
+    .lock.on .switch { background: var(--neg); }
+    .lock.on .switch::after { left: 29px; background: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 16px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; cursor: pointer; white-space: nowrap; }
+    td.code { font-family: 'Special Elite', monospace; color: var(--base); font-size: 18px; }
+    td.num { white-space: nowrap; }
+    .sizebar { height: 5px; background: #120f0b; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+    .sizebar i { display: block; height: 100%; background: var(--rust); }
+    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 4px; }
+    .gate { max-width: 360px; margin: 12vh auto; }
+    @media (max-width: 700px) {
+      thead { display: none; }
+      tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); padding: 8px 0; }
+      td { border: 0; padding: 2px 6px; }
+      td[data-l]::before { content: attr(data-l) ': '; color: var(--muted); }
+    }
+  </style>
+</head>
+<body>
+  <form id="gate" class="join-card gate hidden">
+    <h1 class="stencil">ADMIN</h1>
+    <p class="tag">Admin password</p>
+    <label>Password<input name="pass" type="password" autocomplete="current-password" required /></label>
+    <button class="btn primary">Enter</button>
+    <p id="gate-err" class="error"></p>
+  </form>
+  <p id="off" class="gate muted hidden">The admin area is off. Set ADMIN_PASS_HASH on the server to turn it on.</p>
+
+  <main id="adm" class="adm hidden">
+    <div class="adm-top">
+      <h1>Admin · Games</h1>
+      <span id="lang"></span>
+      <button class="btn" id="refresh">↻ Refresh</button>
+      <a class="btn" href="/">← Back to the table</a>
+      <button class="btn ghost" id="out">Log out</button>
+    </div>
+    <section class="card lock" id="lock">
+      <span class="switch" id="lock-sw" role="switch" tabindex="0"></span>
+      <div><b id="lock-title"></b><div class="muted" id="lock-text"></div></div>
+    </section>
+    <div class="adm-cards">
+      <section class="card"><span class="muted">Games</span><b id="n-rooms">–</b></section>
+      <section class="card"><span class="muted">Space used</span><b id="n-bytes">–</b></section>
+      <section class="card"><span class="muted">Online now</span><b id="n-online">–</b></section>
+      <section class="card"><span class="muted">Storage</span><b id="n-kind">–</b></section>
+    </div>
+    <section class="card">
+      <table>
+        <thead><tr><th data-s="code">Code</th><th data-s="openedBy">Opened by</th><th>Players</th><th data-s="createdAt">Created</th><th data-s="lastActive">Last used</th><th data-s="size">Space</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script type="module">
+    import { t, setLang, getLang, addPT, onLang, translateDom, langSwitchHtml } from '/i18n.js';
+    addPT({
+      'Admin password': 'Senha de administrador', 'Wrong password.': 'Senha errada.', 'Too many tries. Wait a few minutes.': 'Tentativas demais. Espere alguns minutos.',
+      'The admin area is off. Set ADMIN_PASS_HASH on the server to turn it on.': 'A área de administração está desligada. Defina ADMIN_PASS_HASH no servidor para ligar.',
+      'Admin · Games': 'Admin · Jogos', '↻ Refresh': '↻ Atualizar', '← Back to the table': '← Voltar para a mesa', 'Log out': 'Sair',
+      Games: 'Jogos', 'Space used': 'Espaço usado', 'Online now': 'Online agora', Storage: 'Armazenamento',
+      Code: 'Código', 'Opened by': 'Aberto por', Players: 'Jogadores', Created: 'Criado', 'Last used': 'Último uso', Space: 'Espaço',
+      Delete: 'Apagar', 'No games yet.': 'Nenhum jogo ainda.',
+      'New games are blocked': 'Novos jogos bloqueados', 'New games are open': 'Novos jogos liberados',
+      'Nobody can open a new game. Games that exist keep working.': 'Ninguém consegue abrir um jogo novo. Os jogos que já existem continuam funcionando.',
+      'Anyone with the site login can open a new game.': 'Qualquer pessoa com o login do site pode abrir um jogo novo.',
+      'Delete game {code}, opened by {name}? Sheets, map, log, sounds and the uploaded book go with it. This cannot be undone.':
+        'Apagar o jogo {code}, aberto por {name}? Fichas, mapa, registro, sons e o livro enviado vão junto. Não dá para desfazer.',
+      'data {a} · sounds {b} · book {c}': 'dados {a} · sons {b} · livro {c}', '{n} online': '{n} online', 'Game {code} deleted.': 'Jogo {code} apagado.',
+      mysql: 'MySQL', file: 'Arquivos', 'Admin login needed.': 'Precisa entrar como administrador.',
+    });
+    const $ = (s) => document.querySelector(s);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const size = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+    const when = (ts) => (ts ? new Date(ts).toLocaleString(getLang() === 'pt' ? 'pt-BR' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '–');
+    $('#lang').innerHTML = langSwitchHtml();
+    setLang(getLang());
+    let data = null, sort = 'lastActive';
+
+    async function api(path, opts = {}) {
+      const r = await fetch(path, { headers: { 'content-type': 'application/json' }, ...opts });
+      if (r.status === 401 && path !== '/api/admin/login') { show('gate'); throw new Error('login'); }
+      return r.json();
+    }
+    function show(id) { for (const x of ['gate', 'off', 'adm']) $('#' + x).classList.toggle('hidden', x !== id); translateDom(); }
+
+    async function load() {
+      data = await api('/api/admin/rooms');
+      render();
+    }
+    function render() {
+      if (!data) return;
+      $('#n-rooms').textContent = data.rooms.length;
+      $('#n-bytes').textContent = size(data.total);
+      $('#n-online').textContent = data.rooms.reduce((n, r) => n + r.online, 0);
+      $('#n-kind').textContent = t(data.storage);
+      $('#lock').classList.toggle('on', data.locked);
+      $('#lock-sw').setAttribute('aria-checked', data.locked);
+      $('#lock-title').textContent = t(data.locked ? 'New games are blocked' : 'New games are open');
+      $('#lock-text').textContent = t(data.locked ? 'Nobody can open a new game. Games that exist keep working.' : 'Anyone with the site login can open a new game.');
+      const max = Math.max(1, ...data.rooms.map((r) => r.bytes.total));
+      const key = { size: (r) => -r.bytes.total, code: (r) => r.code, openedBy: (r) => r.openedBy.toLowerCase(), createdAt: (r) => -(r.createdAt || 0), lastActive: (r) => -(r.lastActive || 0) }[sort];
+      const list = [...data.rooms].sort((a, b) => (key(a) > key(b) ? 1 : key(a) < key(b) ? -1 : 0));
+      $('#rows').innerHTML = list.length ? list.map((r) => `<tr>
+        <td class="code"><a href="/?room=${r.code}">${r.code}</a></td>
+        <td data-l="${esc(t('Opened by'))}">${esc(r.openedBy)}</td>
+        <td data-l="${esc(t('Players'))}">${r.online ? `<span class="dot"></span>${esc(t('{n} online', { n: r.online }))} · ` : ''}${esc(r.players.join(', ') || '–')}</td>
+        <td data-l="${esc(t('Created'))}" class="num">${when(r.createdAt)}</td>
+        <td data-l="${esc(t('Last used'))}" class="num">${when(r.lastActive)}</td>
+        <td data-l="${esc(t('Space'))}" class="num" title="${esc(t('data {a} · sounds {b} · book {c}', { a: size(r.bytes.data), b: size(r.bytes.sounds), c: size(r.bytes.book) }))}">${size(r.bytes.total)}<div class="sizebar"><i style="width:${(r.bytes.total / max) * 100}%"></i></div></td>
+        <td><button class="btn" data-del="${r.code}">🗑 ${t('Delete')}</button></td></tr>`).join('')
+        : `<tr><td colspan="7" class="muted">${t('No games yet.')}</td></tr>`;
+    }
+
+    $('#rows').addEventListener('click', async (e) => {
+      const code = e.target.closest('[data-del]')?.dataset.del;
+      if (!code) return;
+      const r = data.rooms.find((x) => x.code === code);
+      if (!confirm(t('Delete game {code}, opened by {name}? Sheets, map, log, sounds and the uploaded book go with it. This cannot be undone.', { code, name: r.openedBy }))) return;
+      e.target.disabled = true;
+      await api('/api/admin/rooms/' + code, { method: 'DELETE' });
+      await load();
+    });
+    async function toggleLock() {
+      const res = await api('/api/admin/settings', { method: 'POST', body: JSON.stringify({ locked: !data.locked }) });
+      data.locked = res.locked;
+      render();
+    }
+    $('#lock-sw').onclick = toggleLock;
+    $('#lock-sw').onkeydown = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggleLock(); } };
+    $('#refresh').onclick = load;
+    $('#out').onclick = async () => { await api('/api/admin/logout', { method: 'POST' }); show('gate'); };
+    document.querySelector('thead').onclick = (e) => { const s = e.target.dataset.s; if (s) { sort = s; render(); } };
+    $('#gate').onsubmit = async (e) => {
+      e.preventDefault();
+      const res = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ pass: new FormData(e.target).get('pass') }) });
+      if (res.error) { $('#gate-err').textContent = t(res.error); return; }
+      e.target.reset(); $('#gate-err').textContent = '';
+      show('adm'); load();
+    };
+    onLang(() => { translateDom(); render(); });
+
+    const st = await (await fetch('/api/admin/status')).json();
+    if (!st.enabled) show('off');
+    else if (!st.admin) show('gate');
+    else { show('adm'); load(); }
+  </script>
+</body>
+</html>

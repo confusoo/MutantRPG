@@ -40,6 +40,31 @@ function fileStore(dataDir) {
       fs.rmSync(path.join(blobDir, safe(id)), { force: true });
       fs.rmSync(path.join(blobDir, safe(id) + '.json'), { force: true });
     },
+    // the rooms file is rewritten whole on every save, so a deleted room just drops out
+    async deleteRoom(code) {
+      for (const f of fs.existsSync(blobDir) ? fs.readdirSync(blobDir) : []) {
+        if (!f.endsWith('.json')) continue;
+        try { if (JSON.parse(fs.readFileSync(path.join(blobDir, f), 'utf8')).room === code) await this.deleteBlob(f.slice(0, -5)); } catch { /* skip */ }
+      }
+    },
+    async blobSizes() {
+      const out = {};
+      for (const f of fs.existsSync(blobDir) ? fs.readdirSync(blobDir) : []) {
+        if (!f.endsWith('.json')) continue;
+        try {
+          const { room } = JSON.parse(fs.readFileSync(path.join(blobDir, f), 'utf8'));
+          out[room] = (out[room] || 0) + fs.statSync(path.join(blobDir, f.slice(0, -5))).size;
+        } catch { /* skip */ }
+      }
+      return out;
+    },
+    async loadSettings() {
+      try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')); } catch { return {}; }
+    },
+    async saveSettings(s) {
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify(s));
+    },
   };
 }
 
@@ -55,6 +80,7 @@ async function mysqlStore(env, dataDir) {
   await pool.query(`CREATE TABLE IF NOT EXISTS zt_blobs (
     id VARCHAR(24) PRIMARY KEY, room VARCHAR(8), mime VARCHAR(80), data LONGBLOB NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) CHARACTER SET utf8mb4`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS zt_meta (k VARCHAR(40) PRIMARY KEY, v TEXT NOT NULL) CHARACTER SET utf8mb4`);
   const last = new Map(); // code -> last saved JSON, so unchanged rooms are skipped
   return {
     kind: 'mysql',
@@ -91,6 +117,22 @@ async function mysqlStore(env, dataDir) {
     },
     async deleteBlob(id) {
       await pool.query('DELETE FROM zt_blobs WHERE id = ?', [id]);
+    },
+    async deleteRoom(code) {
+      await pool.query('DELETE FROM zt_blobs WHERE room = ?', [code]);
+      await pool.query('DELETE FROM zt_rooms WHERE code = ?', [code]);
+      last.delete(code);
+    },
+    async blobSizes() {
+      const [rows] = await pool.query('SELECT room, SUM(LENGTH(data)) AS n FROM zt_blobs GROUP BY room');
+      return Object.fromEntries(rows.map((r) => [r.room, Number(r.n)]));
+    },
+    async loadSettings() {
+      const [rows] = await pool.query("SELECT v FROM zt_meta WHERE k = 'settings'");
+      try { return rows[0] ? JSON.parse(rows[0].v) : {}; } catch { return {}; }
+    },
+    async saveSettings(s) {
+      await pool.query("REPLACE INTO zt_meta (k, v) VALUES ('settings', ?)", [JSON.stringify(s)]);
     },
   };
 }
