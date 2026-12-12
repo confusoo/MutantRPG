@@ -14,7 +14,7 @@ const nextState = (s, pred = () => true) => new Promise((r) => { const h = (st) 
 
 test.before(async () => {
   srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, DATA_DIR: mkdtempSync(path.join(tmpdir(), 'zt-')) } });
-  await new Promise((r) => srv.stdout.once('data', r));
+  await new Promise((r) => srv.stdout.on('data', (d) => String(d).includes('running') && r()));
 });
 test.after(() => srv.kill());
 

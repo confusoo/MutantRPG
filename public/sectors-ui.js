@@ -1,9 +1,9 @@
 // GM panel for Zone sectors: generate pixel-art sector maps, switch the table
 // between them as the group advances, paint tiles and hide finds.
 import { TILE_INFO, tileSwatch, itemIcon } from './tiles.js';
+import { t, addPT, onLang } from './i18n.js';
 
-// Interface text goes through t() with English keys. The app's i18n module
-// (when present) translates; this file brings its own pt-BR strings.
+// Interface text goes through t() with English keys; these are its pt-BR strings.
 const PT = {
   'Zone sectors': 'Setores da Zona',
   'Generate the Zone pack (one sector of each environment)': 'Gerar o pacote da Zona (um setor de cada ambiente)',
@@ -24,7 +24,9 @@ const PT = {
   'Brush': 'Pincel', 'Pick a tile, then use the 🖌 tool and drag on the map.': 'Escolha um tile, use a ferramenta 🖌 e arraste no mapa.',
   'Artifact': 'Artefato', 'Scrap': 'Sucata', 'Grub': 'Grude', 'Water': 'Água', 'Bullets': 'Balas', 'Threat': 'Ameaça', 'Marker': 'Marcador',
   'Paint tiles': 'Pintar tiles', 'Hide a find': 'Esconder um achado', 'Sector made.': 'Setor criado.',
-  'Players found': 'Os jogadores acharam', 'Creating the Zone pack…': 'Criando o pacote da Zona…', 'Zone pack ready.': 'Pacote da Zona pronto.',
+  'Players found': 'Os jogadores acharam',
+  '🔎 {name} found: {item}.': '🔎 {name} achou: {item}.', '🔎 Found: {item}.': '🔎 Achado: {item}.',
+  '🗺 The group enters: {sector}.': '🗺 O grupo entra em: {sector}.', '🗺 Back to the free map.': '🗺 De volta ao mapa livre.', 'Creating the Zone pack…': 'Criando o pacote da Zona…', 'Zone pack ready.': 'Pacote da Zona pronto.',
   'Rot 0 · oasis': 'Podridão 0 · oásis', 'Rot 1 · weak': 'Podridão 1 · fraca', 'Rot 2 · strong': 'Podridão 2 · forte', 'Rot 3 · hotspot': 'Podridão 3 · foco',
   'Dirt': 'Terra', 'Dry grass': 'Capim seco', 'Green grass': 'Grama', 'Brush ': 'Mato', 'Tree': 'Árvore', 'Dead tree': 'Árvore morta', 'Log / planks': 'Tronco / tábuas',
   'Shallow water': 'Água rasa', 'Deep water': 'Água funda', 'Mud': 'Lama', 'Reeds': 'Junco', 'Ash': 'Cinzas', 'Scorched ground': 'Chão queimado', 'Rocks': 'Pedras',
@@ -32,13 +34,7 @@ const PT = {
   'Floor': 'Piso', 'Metal floor': 'Piso de metal', 'Furniture': 'Móveis', 'Asphalt': 'Asfalto', 'Road marking': 'Faixa de estrada', 'Car wreck': 'Carcaça de carro',
   'Machinery': 'Maquinário', 'Pipes': 'Canos', 'Fence': 'Cerca', 'Rot pool': 'Poça de Podridão', 'Campfire': 'Fogueira', 'Tent': 'Barraca',
 };
-let t = (s) => PT[s] || s;
-import('./i18n.js')
-  .then((m) => {
-    if (m.addPT) m.addPT(PT);
-    if (m.t) t = m.t;
-  })
-  .catch(() => {});
+addPT(PT);
 
 // environments, in the order of the Zone table (keys match sectors.js)
 export const ENVS = [
@@ -85,6 +81,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   const zone = $('#tab-zone');
   zone.insertBefore(card, zone.children[1] || null);
 
+  const buildCard = () => {
   card.innerHTML = `
     <h3>${t('Zone sectors')}</h3>
     <div class="grid2">
@@ -128,6 +125,13 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   $('#sg-next').onclick = () => step(1);
   $('#sg-prev').onclick = () => step(-1);
   $('#sg-free').onclick = () => send('sector:switch', { id: null });
+  };
+  buildCard();
+  onLang(() => {
+    buildCard();
+    for (const b of tools.querySelectorAll('.sector-only')) b.title = t(b.dataset.tool === 'paint' ? 'Paint tiles' : 'Hide a find');
+    render();
+  });
 
   card.addEventListener('click', (e) => {
     const b = e.target.closest('[data-sg]');

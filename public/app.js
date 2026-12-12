@@ -1,7 +1,11 @@
 import { MapView } from './map.js';
 import { initSectors } from './sectors-ui.js';
 import { initCampaign } from './campaign.js';
+import { initItems } from './items-ui.js';
+import { initSounds } from './sounds.js';
+import { ICONS, ROLE_ICON, iconSvg, iconById } from './tokens.js';
 import { ATTRS, SKILLS, ROLES, CONDITIONS } from '/shared/sheet.js';
+import { t, setLang, getLang, onLang, translateDom, langSwitchHtml } from './i18n.js';
 
 const socket = io();
 const $ = (s, el = document) => el.querySelector(s);
@@ -10,7 +14,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 let S = null; // latest state from server
 let code = null;
-const pool = { base: 0, skill: 0, gear: 0, attr: null };
+const pool = { base: 0, skill: 0, gear: 0, attr: null, itemId: null, job: null, tag: '' };
 
 // ---------- saved seats (one per game code) ----------
 const seats = {
@@ -20,12 +24,12 @@ const seats = {
   drop: (c) => { const a = seats.all(); delete a[c]; localStorage.setItem('zt:seats', JSON.stringify(a)); },
 };
 
-function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.classList.remove('hidden');
-  clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.add('hidden'), 2500);
+function toast(msg, vars) {
+  const el = $('#toast');
+  el.textContent = t(msg, vars);
+  el.classList.remove('hidden');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.add('hidden'), 2500);
 }
 const send = (event, payload) =>
   new Promise((resolve) => socket.emit(event, payload, (res) => { if (res?.error) toast(res.error); resolve(res); }));
@@ -39,7 +43,7 @@ function renderRecent() {
   const all = seats.all();
   $('#j-recent').innerHTML = Object.entries(all)
     .slice(-4)
-    .map(([c, s]) => `<button class="btn" data-rejoin="${esc(c)}">Back to ${esc(c)} as ${esc(s.name)}${s.gm ? ' (GM)' : ''}</button>`)
+    .map(([c, s]) => `<button class="btn" data-rejoin="${esc(c)}">${esc(t('Back to {code} as {name}', { code: c, name: s.name }))}${s.gm ? t(' (GM)') : ''}</button>`)
     .join('');
 }
 renderRecent();
@@ -50,7 +54,7 @@ $('#j-recent').addEventListener('click', (e) => {
 
 $('#j-create').onclick = async () => {
   const name = $('#j-name').value.trim();
-  if (!name) return ($('#j-error').textContent = 'Pick a name first.');
+  if (!name) return ($('#j-error').textContent = t('Pick a name first.'));
   localStorage.setItem('zt:name', name);
   const res = await send('room:create', { name });
   if (res?.code) {
@@ -61,8 +65,8 @@ $('#j-create').onclick = async () => {
 $('#j-join').onclick = () => {
   const name = $('#j-name').value.trim();
   const c = $('#j-code').value.trim().toUpperCase();
-  if (!c) return ($('#j-error').textContent = 'Type the game code your GM gave you.');
-  if (!name && !seats.get(c)) return ($('#j-error').textContent = 'Pick a name first.');
+  if (!c) return ($('#j-error').textContent = t('Type the game code your GM gave you.'));
+  if (!name && !seats.get(c)) return ($('#j-error').textContent = t('Pick a name first.'));
   localStorage.setItem('zt:name', name);
   enter(c, name);
 };
@@ -71,7 +75,7 @@ async function enter(c, name) {
   const seat = seats.get(c) || {};
   const res = await new Promise((r) => socket.emit('room:join', { code: c, name: name || seat.name, playerId: seat.playerId, key: seat.key }, r));
   if (res?.error) {
-    $('#j-error').textContent = res.error;
+    $('#j-error').textContent = t(res.error);
     if (res.error.startsWith('No game')) seats.drop(c);
     renderRecent();
     return;
@@ -116,6 +120,18 @@ socket.on('state', (state) => {
   renderTable();
   campaign.render();
   sectors.render();
+  if (first) itemsUI.setCatalog(S.isGM);
+  itemsUI.render();
+  sounds.render();
+  translateDom();
+});
+
+onLang(() => {
+  $('#sheet').innerHTML = sheetTemplate();
+  if (S) { renderLog(); fillSheet(true); renderSheetPicker(); renderTable(); campaign.rebuild(); campaign.render(); itemsUI.rebuild(); itemsUI.render(); }
+  renderPool();
+  renderRecent();
+  translateDom();
 });
 
 const playerById = (id) => S.players.find((p) => p.id === id);
@@ -138,31 +154,37 @@ function entryHtml(e) {
   seen.add(e.id + (e.pushed ? 'p' : ''));
   const style = `style="--c:${e.color || 'var(--line)'}"`;
   const secret = e.secret ? ' secret' : '';
-  if (e.type === 'system') return `<div class="entry system">${esc(e.text)}</div>`;
+  if (e.type === 'system') {
+    const args = { ...(e.args || {}) };
+    for (const k of e.tr || []) args[k] = t(args[k]);
+    return `<div class="entry system">${esc(t(e.text, args))}</div>`;
+  }
+  const special = itemsUI.logEntry(e, diceHtml, fresh);
+  if (special) return special;
   if (e.type === 'chat') return `<div class="entry" ${style}><span class="by">${esc(e.name)}:</span> ${esc(e.text)}</div>`;
   if (e.type === 'quick')
-    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">${esc(e.name)}</span><span class="roll-label">${esc(e.label || e.kind.toUpperCase())}${e.secret ? ' · secret' : ''}</span></div><div class="big-quick">${esc(e.value)}${e.label === 'Threat type' ? `<small>${['', 'Humanoid', 'Humanoid', 'Monster', 'Monster', 'Monster', 'Phenomenon'][Number(e.value)]}</small>` : ''}</div></div>`;
+    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">${esc(e.name)}</span><span class="roll-label">${esc(t(e.label) || e.kind.toUpperCase())}${e.secret ? t(' · secret') : ''}</span></div><div class="big-quick">${esc(e.value)}${e.label === 'Threat type' ? `<small>${t(['', 'Humanoid', 'Humanoid', 'Monster', 'Monster', 'Monster', 'Phenomenon'][Number(e.value)])}</small>` : ''}</div></div>`;
   if (e.type === 'ones') {
-    const res = e.rot ? (e.ones ? `${e.ones} Strength damage` : 'No damage') : `${e.ones} × 1`;
-    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">${esc(e.name)}</span><span class="roll-label">${esc(e.label)}</span></div><div class="dice">${diceHtml(e.vals, 'base', fresh)}</div><div class="roll-foot"><span>${res}</span></div></div>`;
+    const res = e.rot ? (e.ones ? t('{n} Strength damage', { n: e.ones }) : t('No damage')) : `${e.ones} × 1`;
+    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">${esc(e.name)}</span><span class="roll-label">${esc(t(e.label))}</span></div><div class="dice">${diceHtml(e.vals, 'base', fresh)}</div><div class="roll-foot"><span>${res}</span></div></div>`;
   }
   if (e.type === 'threat') {
-    const res = [e.ones ? `Threat! (${e.ones} × 1, the more the worse)` : 'No threat', e.artifacts ? (e.sixes ? `${e.sixes} artifact${e.sixes > 1 ? 's' : ''}` : 'no artifacts') : null].filter(Boolean).join(' · ');
-    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">Threat roll</span><span class="roll-label">${e.vals.length} dice${e.night ? ' · night' : ''}${e.secret ? ' · secret' : ''}</span></div><div class="dice">${diceHtml(e.vals, 'base', fresh)}</div><div class="roll-foot"><span>${res}</span></div></div>`;
+    const res = [e.ones ? t('Threat! ({n} × 1, the more the worse)', { n: e.ones }) : t('No threat'), e.artifacts ? (e.sixes ? t('{n} artifact(s)', { n: e.sixes }) : t('no artifacts')) : null].filter(Boolean).join(' · ');
+    return `<div class="entry${secret}" ${style}><div class="roll-head"><span class="by">${t('Threat roll')}</span><span class="roll-label">${t('{n} dice', { n: e.vals.length })}${e.night ? t(' · night') : ''}${e.secret ? t(' · secret') : ''}</span></div><div class="dice">${diceHtml(e.vals, 'base', fresh)}</div><div class="roll-foot"><span>${res}</span></div></div>`;
   }
   const mine = e.by === S.me || S.isGM;
-  const attrName = ATTRS.find(([k]) => k === e.attr)?.[1];
+  const attrName = t(ATTRS.find(([k]) => k === e.attr)?.[1] || '');
   let foot = '';
   if (e.pushed) {
-    const bits = ['Pushed'];
-    if (e.trauma) bits.push(`${e.trauma} damage${attrName ? ' to ' + attrName : ''}, +${e.trauma} MP`);
-    if (e.gearDamage) bits.push(`gear bonus −${e.gearDamage}`);
+    const bits = [t('Pushed')];
+    if (e.trauma) bits.push(attrName ? t('{n} damage to {attr}, +{n} MP', { n: e.trauma, attr: attrName }) : t('{n} damage, +{n} MP', { n: e.trauma }));
+    if (e.gearDamage) bits.push(e.itemName ? t('{item} bonus −{n}', { item: e.itemName, n: e.gearDamage }) : t('gear bonus −{n}', { n: e.gearDamage }));
     foot = `<span>${bits.join(' · ')}</span>`;
-  } else if (mine) foot = `<span></span><button class="btn push" data-push="${e.id}">Push</button>`;
+  } else if (mine && !e.job?.done) foot = `<span></span><button class="btn push" data-push="${e.id}">${t('Push')}</button>`;
   return `<div class="entry${secret}" ${style}>
-    <div class="roll-head"><span class="by">${esc(e.name)}</span><span class="roll-label">${esc(e.label || 'Roll')}${e.secret ? ' · secret' : ''}</span><span class="succ ${e.successes ? '' : 'zero'}">${e.successes}</span></div>
+    <div class="roll-head"><span class="by">${esc(e.name)}</span><span class="roll-label">${esc(e.label || t('Roll'))}${e.secret ? t(' · secret') : ''}</span><span class="succ ${e.successes ? '' : 'zero'}">${e.successes}</span></div>
     <div class="dice">${diceHtml(e.base, 'base', fresh)}${diceHtml(e.skill, e.negative ? 'neg' : 'skill', fresh)}${diceHtml(e.gear, 'gear', fresh)}</div>
-    ${foot ? `<div class="roll-foot">${foot}</div>` : ''}
+    ${foot ? `<div class="roll-foot">${foot}</div>` : ''}${itemsUI.jobFoot(e)}
   </div>`;
 }
 function renderLog() {
@@ -182,6 +204,16 @@ function renderPool() {
   $('#n-skill').textContent = pool.skill;
   $('#n-gear').textContent = pool.gear;
   $('.pool-col.skill').classList.toggle('negative', pool.skill < 0);
+  $('#pool-tag').classList.toggle('hidden', !pool.tag);
+  $('#pool-tag').innerHTML = pool.tag ? `${esc(pool.tag)} <button type="button" id="pool-untag" title="✕">✕</button>` : '';
+}
+$('#pool-tag').addEventListener('click', (e) => { if (e.target.id === 'pool-untag') { Object.assign(pool, { itemId: null, job: null, tag: '' }); renderPool(); } });
+function loadPool({ base, skill, gear, attr, label, itemId, job, tag }) {
+  Object.assign(pool, { base, skill, gear, attr, itemId: itemId || null, job: job || null, tag: tag || '' });
+  $('#r-label').value = label || '';
+  renderPool();
+  showTab('log');
+  toast(job ? 'Dice loaded. Roll when ready.' : 'Dice loaded. Add gear dice, then Roll.');
 }
 $$('.step button').forEach((b) => (b.onclick = () => {
   const d = b.dataset.d;
@@ -190,13 +222,17 @@ $$('.step button').forEach((b) => (b.onclick = () => {
   renderPool();
 }));
 $('#r-clear').onclick = () => {
-  Object.assign(pool, { base: 0, skill: 0, gear: 0, attr: null });
+  Object.assign(pool, { base: 0, skill: 0, gear: 0, attr: null, itemId: null, job: null, tag: '' });
   $('#r-label').value = '';
   renderPool();
 };
 $('#r-roll').onclick = async () => {
-  const res = await send('roll', { ...pool, label: $('#r-label').value, secret: $('#r-secret').checked });
-  if (res?.ok) $('#log').scrollTop = 1e9;
+  const { tag, ...dice } = pool;
+  const res = await send('roll', { ...dice, label: $('#r-label').value, secret: $('#r-secret').checked });
+  if (res?.ok) {
+    $('#log').scrollTop = 1e9;
+    if (pool.job || pool.itemId) { Object.assign(pool, { itemId: null, job: null, tag: '' }); $('#r-label').value = ''; renderPool(); }
+  }
 };
 $$('[data-quick]').forEach((b) => (b.onclick = () => send('quick', { kind: b.dataset.quick, secret: $('#r-secret').checked })));
 $('#chat').onsubmit = (e) => {
@@ -226,7 +262,7 @@ function sheetTemplate() {
     <fieldset><legend>Mutant</legend>
       <div class="grid2">
         <label>Name<input data-f="name" maxlength="40" /></label>
-        <label>Role<select data-f="role">${ROLES.map((r) => `<option>${r}</option>`).join('')}</select></label>
+        <label>Role<select data-f="role">${ROLES.map((r) => `<option value="${r}">${r}</option>`).join('')}</select></label>
       </div>
       <label>Big dream<input data-f="dream" maxlength="200" /></label>
     </fieldset>
@@ -260,7 +296,7 @@ const setPath = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); k
 function renderSheetPicker(first) {
   const pcs = S.players.filter((p) => !p.isGM && S.sheets[p.id]);
   if (!sheetId || !S.sheets[sheetId] || first) sheetId = S.sheets[S.me] ? S.me : pcs[0]?.id || null;
-  $('#sheet-who').innerHTML = pcs.map((p) => `<option value="${p.id}" ${p.id === sheetId ? 'selected' : ''}>${esc(S.sheets[p.id].name || p.name)}${p.id === S.me ? ' (you)' : ''}</option>`).join('');
+  $('#sheet-who').innerHTML = pcs.map((p) => `<option value="${p.id}" ${p.id === sheetId ? 'selected' : ''}>${esc(S.sheets[p.id].name || p.name)}${p.id === S.me ? ' ' + t('(you)') : ''}</option>`).join('');
 }
 $('#sheet-who').onchange = (e) => { sheetId = e.target.value; fillSheet(true); };
 
@@ -268,11 +304,11 @@ let pending = null; // local edits not yet echoed back
 function fillSheet(force) {
   const sheet = pending && pending.id === sheetId ? pending.sheet : S.sheets[sheetId];
   const form = $('#sheet');
-  if (!sheet) { form.classList.add('hidden'); $('#sheet-ro').textContent = S.isGM ? 'No players yet.' : ''; return; }
+  if (!sheet) { form.classList.add('hidden'); $('#sheet-ro').textContent = S.isGM ? t('No players yet.') : ''; return; }
   form.classList.remove('hidden');
   const ro = !(S.isGM || sheetId === S.me);
   form.dataset.ro = ro ? '1' : '0';
-  $('#sheet-ro').textContent = ro ? 'read only' : '';
+  $('#sheet-ro').textContent = ro ? t('read only') : '';
   for (const el of $$('[data-f]', form)) {
     if (!force && el === document.activeElement) continue;
     const v = getPath(sheet, el.dataset.f);
@@ -323,18 +359,20 @@ $('#sheet').addEventListener('click', (e) => {
 // ---------- table tab ----------
 function renderTable() {
   $('#players').innerHTML = S.players
-    .map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p.isGM ? ' · GM' : ''}${p.id === S.me ? ' · you' : ''}${S.isGM && !p.isGM ? ` <button class="btn" data-kick="${p.id}" style="margin-left:auto;padding:2px 8px">Remove</button>` : ''}</li>`)
+    .map((p) => `<li class="${p.online ? '' : 'off'}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${p.isGM ? t(' · GM') : ''}${p.id === S.me ? t(' · you') : ''}${S.isGM && !p.isGM ? ` <button class="btn" data-kick="${p.id}" style="margin-left:auto;padding:2px 8px">${t('Remove')}</button>` : ''}</li>`)
     .join('');
   const ownerSel = $('#tok-form [name=owner]');
   const cur = ownerSel.value;
-  ownerSel.innerHTML = '<option value="">No owner</option>' + S.players.filter((p) => !p.isGM).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  ownerSel.innerHTML = `<option value="">${t('No owner')}</option>` + S.players.filter((p) => !p.isGM).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
   ownerSel.value = cur;
   $('#tok-list').innerHTML = S.tokens
     .filter((t) => S.isGM || t.owner === S.me)
-    .map((t) => `<li><span class="dot" style="background:${t.color}"></span><span>${esc(t.label)}${t.hidden ? ' (hidden)' : ''}</span>
-      ${S.isGM ? `<button class="btn" data-tok-hide="${t.id}">${t.hidden ? 'Show' : 'Hide'}</button>` : ''}
-      <button class="btn" data-tok-del="${t.id}">✕</button></li>`)
+    .map((tk) => `<li><span class="tok-ic" style="--c:${tk.color}">${tk.img ? `<img src="${tk.img}" alt="">` : tk.icon ? iconSvg(tk.icon, 28) : ''}</span><span class="grow">${esc(tk.label)}${tk.hidden ? ' ' + t('(hidden)') : ''}</span>
+      <button class="btn" data-tok-look="${tk.id}">${t('Look')}</button>
+      ${S.isGM ? `<button class="btn" data-tok-hide="${tk.id}">${tk.hidden ? t('Show') : t('Hide')}</button>` : ''}
+      <button class="btn" data-tok-del="${tk.id}">✕</button></li>`)
     .join('');
+  if (S.isGM && !$('#tok-icons').childElementCount) $('#tok-icons').innerHTML = iconGrid();
   $('#my-token').disabled = S.tokens.some((t) => t.owner === S.me);
   if (S.isGM) {
     for (const [id, k] of [['#m-grid', 'grid'], ['#m-cols', 'cols'], ['#m-rows', 'rows']]) if (document.activeElement !== $(id)) $(id).value = S.map[k];
@@ -347,21 +385,82 @@ function viewCenterCell() {
   const w = { x: (c.clientWidth / 2 - mapView.cam.x) / mapView.cam.z, y: (c.clientHeight / 2 - mapView.cam.y) / mapView.cam.z };
   return { x: Math.floor(w.x / S.map.grid), y: Math.floor(w.y / S.map.grid) };
 }
-$('#my-token').onclick = () => send('token:add', { ...viewCenterCell() });
+function iconGrid(sel) {
+  const groups = { role: 'Roles', threat: 'Zone threats', people: 'People', phenomenon: 'Phenomena', marker: 'Markers' };
+  return Object.entries(groups).map(([g, label]) => `<div class="ig-group"><span class="muted">${t(label)}</span><div class="ig-row">${ICONS.filter((i) => i.group === g)
+    .map((i) => `<button type="button" class="ig ${i.id === sel ? 'on' : ''}" data-icon="${i.id}" title="${esc(t(i.name))}" style="--c:${i.color}">${iconSvg(i.id, 34)}</button>`).join('')}</div></div>`).join('');
+}
+$('#my-token').onclick = () => send('token:add', { icon: ROLE_ICON[S.sheets[S.me]?.role] || 'arkmutant', ...viewCenterCell() });
+$('#tok-icons').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-icon]')?.dataset.icon;
+  if (!id) return;
+  const f = $('#tok-form');
+  const same = f.icon.value === id;
+  f.icon.value = same ? '' : id;
+  $$('.ig', $('#tok-icons')).forEach((b) => b.classList.toggle('on', !same && b.dataset.icon === id));
+  if (!same) {
+    const ic = iconById[id];
+    if (!f.label.value || f.label.dataset.auto === '1') { f.label.value = t(ic.name); f.label.dataset.auto = '1'; }
+    f.color.value = ic.color;
+  }
+});
+$('#tok-form [name=label]').addEventListener('input', (e) => (e.target.dataset.auto = '0'));
+
+// token look: pick an icon or upload a picture
+let lookId = null;
+function openLook(id) {
+  lookId = id;
+  const tk = S.tokens.find((x) => x.id === id);
+  $('#look-grid').innerHTML = iconGrid(tk?.icon);
+  $('#look-nophoto').classList.toggle('hidden', !tk?.img);
+  $('#look').classList.remove('hidden');
+  translateDom($('#look'));
+}
+$('#look-grid').addEventListener('click', (e) => {
+  const id = e.target.closest('[data-icon]')?.dataset.icon;
+  if (!id) return;
+  send('token:update', { id: lookId, icon: id, img: null, color: iconById[id].color });
+  $('#look').classList.add('hidden');
+});
+$('#look-file').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.value = '';
+  const dataUrl = await squareImage(file, 256);
+  await send('token:update', { id: lookId, img: dataUrl });
+  $('#look').classList.add('hidden');
+};
+$('#look-nophoto').onclick = () => { send('token:update', { id: lookId, img: null }); $('#look').classList.add('hidden'); };
+$('#look-close').onclick = () => $('#look').classList.add('hidden');
+// crop the middle square and shrink it, so a phone photo fits in a token
+async function squareImage(file, size) {
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  cv.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+  for (const q of [0.85, 0.7, 0.55, 0.4]) {
+    const url = cv.toDataURL('image/jpeg', q);
+    if (url.length < 140000) return url;
+  }
+  return cv.toDataURL('image/jpeg', 0.3);
+}
 $('#tok-form').onsubmit = (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
-  send('token:add', { label: f.get('label'), color: f.get('color'), owner: f.get('owner') || null, size: Number(f.get('size')), hidden: !!f.get('hidden'), ...viewCenterCell() });
+  send('token:add', { label: f.get('label'), color: f.get('color'), owner: f.get('owner') || null, size: Number(f.get('size')), hidden: !!f.get('hidden'), icon: f.get('icon') || null, ...viewCenterCell() });
   e.target.label.value = '';
+  e.target.label.dataset.auto = '1';
 };
 $('#tok-list').addEventListener('click', (e) => {
-  const hide = e.target.dataset.tokHide, del = e.target.dataset.tokDel;
+  const hide = e.target.dataset.tokHide, del = e.target.dataset.tokDel, look = e.target.dataset.tokLook;
+  if (look) openLook(look);
   if (hide) send('token:update', { id: hide, hidden: !S.tokens.find((t) => t.id === hide).hidden });
   if (del) send('token:remove', { id: del });
 });
 $('#players').addEventListener('click', (e) => {
   const id = e.target.dataset.kick;
-  if (id && confirm(`Remove ${playerById(id)?.name} and their sheet?`)) send('player:remove', { playerId: id });
+  if (id && confirm(t('Remove {name} and their sheet?', { name: playerById(id)?.name }))) send('player:remove', { playerId: id });
 });
 
 async function imageToDataUrl(file, max = 2400) {
@@ -394,16 +493,16 @@ $('#h-file').onchange = async (e) => {
   e.target.value = '';
 };
 $('#h-hide').onclick = () => send('handout', { dataUrl: null });
-$('#log-clear').onclick = () => confirm('Clear the whole roll log?') && send('log:clear', {});
+$('#log-clear').onclick = () => confirm(t('Clear the whole roll log?')) && send('log:clear', {});
 $('#leave').onclick = () => {
-  if (!confirm('Leave this game on this device? You can rejoin with the code.')) return;
+  if (!confirm(t('Leave this game on this device? You can rejoin with the code.'))) return;
   seats.drop(code);
   location.href = '/';
 };
 $('#logout').onclick = async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login.html'; };
 $('#copy-link').onclick = async () => {
   const url = `${location.origin}/?room=${code}`;
-  try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { prompt('Invite link:', url); }
+  try { await navigator.clipboard.writeText(url); toast('Invite link copied'); } catch { prompt(t('Invite link:'), url); }
 };
 
 // ---------- handout ----------
@@ -432,7 +531,12 @@ $$('.mobile-tabs button').forEach((b) => (b.onclick = () => {
   } else showTab(b.dataset.mtab);
 }));
 renderPool();
+$('#lang-top').innerHTML = langSwitchHtml();
+$('#lang-join').innerHTML = langSwitchHtml();
+setLang(getLang());
 
+const itemsUI = initItems({ $, $$, esc, send, toast, showTab, getState: () => S, socket, loadPool });
+const sounds = initSounds({ $, esc, send, toast, getState: () => S, getSeat: () => seats.get(code), getCode: () => code, socket });
 const campaign = initCampaign({ $, $$, esc, send, toast, showTab, getState: () => S, getSeat: () => seats.get(code), getCode: () => code });
 
 // auto-join from link if we already hold a seat for it

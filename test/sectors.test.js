@@ -32,7 +32,7 @@ const nextState = (s, pred = () => true) => new Promise((r) => { const h = (st) 
 
 test.before(async () => {
   srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, DATA_DIR: mkdtempSync(path.join(tmpdir(), 'zt-')) } });
-  await new Promise((r) => srv.stdout.once('data', r));
+  await new Promise((r) => srv.stdout.on('data', (d) => String(d).includes('running') && r()));
 });
 test.after(() => srv.kill());
 
@@ -67,11 +67,14 @@ test('GM switches sectors; players only see finds they walk up to', async () => 
 
   // walk next to a find
   const target = g.sector.items[0];
-  wait = nextState(pl, (s) => s.sector.items.length === 1);
+  wait = nextState(pl, (s) => s.sector.items.length === 1 && s.log.some((e) => e.text?.includes('found')));
   await emit(pl, 'token:move', { id: mine.id, x: Math.min(47, target.x + 1), y: target.y });
   const p1 = await wait;
   assert.equal(p1.sector.items[0].id, target.id);
-  assert.ok(p1.log.some((e) => e.text?.includes('found')));
+  // the find lands on the finder's sheet
+  const sh = p1.sheets[me.playerId];
+  const res = Object.values(sh.res || {}).reduce((a, b) => a + b, 0);
+  assert.ok(sh.items.length + res > 0, 'find goes onto the sheet');
 
   // GM hides an extra find, paints a tile, opens a second sector and comes back
   await emit(gm, 'sector:item', { op: 'add', kind: 'artifact', name: 'Strange box', x: 30, y: 30 });

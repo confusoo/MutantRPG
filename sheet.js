@@ -1,4 +1,5 @@
 // Character sheet shape, shared by server (sanitizing) and client (rendering).
+import { sanitizeItem, RES } from './items.js';
 export const ATTRS = [
   ['str', 'Strength'],
   ['agi', 'Agility'],
@@ -49,6 +50,8 @@ export function blankSheet(name = '') {
     gear: '',
     relationships: '',
     notes: '',
+    items: [],
+    res: { grub: 0, water: 0, bullets: 0, booze: 0 },
   };
 }
 
@@ -76,5 +79,7 @@ export function sanitizeSheet(input = {}) {
   s.xp = int(input.xp, 0, 999);
   for (const [k] of CONDITIONS) s.cond[k] = !!input.cond?.[k];
   for (const k of TEXTS) s[k] = str(input[k], 4000);
+  s.items = (Array.isArray(input.items) ? input.items : []).slice(0, 60).map((i, n) => sanitizeItem(i, 'i' + n));
+  for (const k of RES) s.res[k] = int(input.res?.[k], 0, 999);
   return s;
 }

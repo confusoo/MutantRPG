@@ -60,12 +60,12 @@ export function createAuth(env = process.env) {
     app.post('/login', express.urlencoded({ extended: false }), express.json(), (req, res) => {
       if (!enabled) return res.json({ ok: true });
       const ip = req.ip;
-      if (tooMany(ip)) return res.status(429).json({ error: 'Muitas tentativas. Espere alguns minutos.' });
+      if (tooMany(ip)) return res.status(429).json({ error: 'Too many tries. Wait a few minutes.' });
       const ok = req.body?.user === user && checkPassword(req.body?.pass, hash);
       if (!ok) {
         const f = fails.get(ip);
         fails.set(ip, f && Date.now() - f.t < 600_000 ? { t: f.t, n: f.n + 1 } : { t: Date.now(), n: 1 });
-        return res.status(401).json({ error: 'Login ou senha incorretos.' });
+        return res.status(401).json({ error: 'Wrong login or password.' });
       }
       fails.delete(ip);
       const secure = req.secure || req.get('x-forwarded-proto') === 'https';
@@ -80,11 +80,11 @@ export function createAuth(env = process.env) {
   }
 
   // Everything except the login page and its assets needs a session.
-  const OPEN = new Set(['/login.html', '/style.css', '/login', '/auth/status', '/health', '/favicon.ico']);
+  const OPEN = new Set(['/login.html', '/style.css', '/i18n.js', '/login', '/auth/status', '/health', '/favicon.ico']);
   function guard(req, res, next) {
     if (loggedIn(req) || OPEN.has(req.path)) return next();
     if (req.method === 'GET' && (req.path === '/' || req.path.endsWith('.html'))) return res.redirect(`/login.html${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`);
-    res.status(401).json({ error: 'Faça login primeiro.' });
+    res.status(401).json({ error: 'Log in first.' });
   }
 
   return { enabled, routes, guard, allowSocket: (req, cb) => cb(null, loggedIn(req)) };

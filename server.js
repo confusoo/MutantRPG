@@ -12,35 +12,31 @@ import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
 import { createAuth } from './auth.js';
 import { ensureSectors, activeSector, tokenOnMap, sectorView, registerSectorHandlers } from './sectors.js';
+import { createItemHelpers, lootState } from './items-server.js';
+import { createStore } from './store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const DATA_FILE = path.join(DATA_DIR, 'rooms.json');
 const MAX_IMAGE = 6_000_000; // bytes of data URL
 const LOG_CAP = 300;
-const PHASE_NAMES = { ark: 'In the Ark', journey: 'Into the Zone', sector: 'Exploring a sector', encounter: 'Encounter', combat: 'Combat', home: 'Back at the Ark' };
+const MAX_TOKEN_IMG = 150_000; // ~256px JPEG portrait
+const PHASE_NAMES = { ark: 'In the Ark', journey: 'Into the Zone', sector: 'Exploring', encounter: 'Encounter', combat: 'Combat', home: 'Back home' };
 const COLORS = ['#d9b72b', '#5c9a3a', '#3f8fb0', '#c4572a', '#9a5cc4', '#c43a6a', '#2ab0a0', '#e08a2c'];
 
 // ---------- persistence ----------
-let rooms = {};
-try {
-  rooms = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
-} catch {
-  rooms = {};
-}
+const store = await createStore({ dataDir: DATA_DIR });
+let rooms = await store.loadRooms();
+console.log(`Storage: ${store.kind}, ${Object.keys(rooms).length} room(s) loaded.`);
 let saveTimer = null;
+let saving = Promise.resolve();
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify(rooms));
-      fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
-    } catch (err) {
-      console.error('Could not save rooms:', err);
-    }
-  }, 400);
+    saving = saving
+      .then(() => store.saveRooms(rooms))
+      .catch((err) => console.error('Could not save rooms:', err.message));
+  }, store.kind === 'mysql' ? 1500 : 400);
 }
 
 // ---------- helpers ----------
@@ -81,12 +77,18 @@ function blankCampaign() {
     guidePages: {},
     bookmarks: [],
     hasBook: false,
+    sounds: [],
   };
 }
 // rooms saved before the campaign tools existed get them on load
 function ensureCampaign(room) {
   room.campaign ||= {};
   for (const [k, v] of Object.entries(blankCampaign())) if (room.campaign[k] === undefined) room.campaign[k] = v;
+  lootState(room.campaign);
+  for (const sh of Object.values(room.sheets || {})) {
+    sh.items ||= [];
+    sh.res ||= { grub: 0, water: 0, bullets: 0, booze: 0 };
+  }
   return room;
 }
 
@@ -132,9 +134,16 @@ function view(room, p) {
 }
 
 function campaignView(c, p) {
-  const { guideDone, guidePages, bookmarks, ...shared } = c;
+  const { guideDone, guidePages, bookmarks, loot, ...shared } = c;
   return p.isGM ? c : shared;
 }
+
+function emitTo(room, pid, event, data) {
+  for (const s of live.get(room.code) || []) if (s.data.pid === pid) s.emit(event, data);
+}
+const items = createItemHelpers({ uid, addLog, broadcast: (r) => broadcast(r), ensureCampaign, emitTo });
+// Used by other features (e.g. sector maps) to hand a found thing to a player.
+export const giveLoot = items.giveLoot;
 
 function broadcast(room) {
   for (const s of live.get(room.code) || []) {
@@ -151,7 +160,7 @@ app.set('trust proxy', 1);
 auth.routes(app, express);
 app.use(auth.guard);
 app.use(express.static(path.join(__dirname, 'public')));
-app.get('/shared/sheet.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'sheet.js')));
+for (const f of ['sheet.js', 'items.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
 // ----- rules book: the GM's own PDF, stored on this server only, GM-only access -----
 const BOOK_DIR = path.join(DATA_DIR, 'books');
 const bookPath = (code) => path.join(BOOK_DIR, `${code.replace(/[^A-Z0-9]/g, '')}.pdf`);
@@ -183,6 +192,50 @@ app.delete('/api/rooms/:code/book', (req, res) => {
   if (!room) return res.status(403).json({ error: 'GM only' });
   fs.rmSync(bookPath(room.code), { force: true });
   ensureCampaign(room).campaign.hasBook = false;
+  broadcast(room);
+  res.json({ ok: true });
+});
+// ----- soundboard: the GM uploads short sounds; everyone at the table can fetch them -----
+const MAX_SOUND = 5 * 1024 * 1024;
+const MAX_SOUNDS = 40;
+function playerFromReq(req) {
+  const room = rooms[String(req.params.code || '').toUpperCase()];
+  const p = room?.players[req.get('x-player-id') || req.query.pid];
+  const key = req.get('x-key') || req.query.key;
+  return room && p && p.key === key ? { room, p } : null;
+}
+app.post('/api/rooms/:code/sounds', express.raw({ type: 'audio/*', limit: MAX_SOUND }), async (req, res) => {
+  const room = gmFromReq(req);
+  if (!room) return res.status(403).json({ error: 'Only the GM can add sounds.' });
+  const mime = String(req.get('content-type') || '').split(';')[0];
+  if (!/^audio\/[\w.+-]+$/.test(mime) || !req.body?.length) return res.status(400).json({ error: 'That is not a sound file.' });
+  const c = ensureCampaign(room).campaign;
+  if (c.sounds.length >= MAX_SOUNDS) return res.status(400).json({ error: 'The soundboard is full.' });
+  const id = uid(16);
+  try {
+    await store.putBlob(id, room.code, mime, req.body);
+  } catch (err) {
+    console.error('sound upload', err.message);
+    return res.status(500).json({ error: 'Could not store the sound.' });
+  }
+  c.sounds.push({ id, name: str(req.query.name, 24) || 'Sound', emoji: str(req.query.emoji, 4), loop: req.query.loop === '1' });
+  broadcast(room);
+  res.json({ ok: true, id });
+});
+app.get('/api/rooms/:code/sounds/:id', async (req, res) => {
+  const who = playerFromReq(req);
+  if (!who || !ensureCampaign(who.room).campaign.sounds.some((x) => x.id === req.params.id)) return res.status(404).send('No such sound');
+  const blob = await store.getBlob(req.params.id).catch(() => null);
+  if (!blob) return res.status(404).send('No such sound');
+  res.set('Cache-Control', 'private, max-age=86400');
+  res.type(blob.mime).send(blob.data);
+});
+app.delete('/api/rooms/:code/sounds/:id', async (req, res) => {
+  const room = gmFromReq(req);
+  if (!room) return res.status(403).json({ error: 'GM only' });
+  const c = ensureCampaign(room).campaign;
+  c.sounds = c.sounds.filter((x) => x.id !== req.params.id);
+  await store.deleteBlob(req.params.id).catch(() => {});
   broadcast(room);
   res.json({ ok: true });
 });
@@ -218,7 +271,7 @@ io.on('connection', (socket) => {
     const room = (rooms[code] = makeRoom(code));
     const gm = { id: uid(), key: uid(24), name, color: '#c4572a', isGM: true };
     room.players[gm.id] = gm;
-    addLog(room, { type: 'system', text: `${name} opened the table.` });
+    addLog(room, { type: 'system', text: '{name} opened the table.', args: { name } });
     save();
     cb?.({ code, playerId: gm.id, key: gm.key });
   });
@@ -235,7 +288,7 @@ io.on('connection', (socket) => {
       p = { id: uid(), key: uid(24), name, color: COLORS.find((c) => !used.includes(c)) || COLORS[randomInt(COLORS.length)], isGM: false };
       room.players[p.id] = p;
       room.sheets[p.id] = blankSheet(name);
-      addLog(room, { type: 'system', text: `${name} entered the Zone.` });
+      addLog(room, { type: 'system', text: '{name} entered the Zone.', args: { name } });
     }
     // leave a previous room if any
     if (socket.data.code) {
@@ -268,10 +321,32 @@ io.on('connection', (socket) => {
   });
 
   on('roll', {}, (room, p, d) => {
+    const extra = {};
+    // rolling with an item: its current bonus is the gear dice
+    const item = d.itemId && room.sheets[p.id]?.items.find((i) => i.id === d.itemId);
+    if (item) {
+      d = { ...d, gear: item.understood ? item.bonus : 0 };
+      Object.assign(extra, { itemId: item.id, itemName: item.name });
+    }
+    if (d.job) {
+      const j = items.prepareJob(room, p, d.job);
+      if (j?.error) return j;
+      if (j?.job) extra.job = j.job;
+    }
     const roll = newRoll(d);
     if (!roll.base.length && !roll.skill.length && !roll.gear.length) return { error: 'Add some dice first.' };
     const attr = ['str', 'agi', 'wit', 'emp'].includes(d.attr) ? d.attr : null;
-    addLog(room, { type: 'roll', by: p.id, name: p.name, color: p.color, label: str(d.label, 40), attr, secret: !!d.secret, ...roll });
+    addLog(room, { type: 'roll', by: p.id, name: p.name, color: p.color, label: str(d.label, 40), attr, secret: !!d.secret, ...extra, ...roll });
+    broadcast(room);
+  });
+
+  on('job:finish', {}, (room, p, { id }) => {
+    const e = room.log.find((x) => x.id === id && x.type === 'roll' && x.job);
+    if (!e) return { error: 'Roll not found.' };
+    if (e.by !== p.id && !p.isGM) return { error: 'Only the roller can do that.' };
+    if (e.job.done) return { error: 'Already done.' };
+    e.job.result = items.finishJob(room, e);
+    e.job.done = true;
     broadcast(room);
   });
 
@@ -280,7 +355,10 @@ io.on('connection', (socket) => {
     if (!e) return { error: 'Roll not found.' };
     if (e.by !== p.id && !p.isGM) return { error: 'Only the roller can push.' };
     if (e.pushed) return { error: 'Already pushed.' };
+    if (e.job?.done) return { error: 'Already done.' };
     pushRoll(e);
+    const it = e.itemId && room.sheets[e.by]?.items.find((i) => i.id === e.itemId);
+    if (it && e.gearDamage) it.bonus = Math.max(0, it.bonus - e.gearDamage);
     const sheet = room.sheets[e.by];
     if (sheet && e.trauma > 0) {
       sheet.mp = Math.min(99, sheet.mp + e.trauma);
@@ -301,9 +379,13 @@ io.on('connection', (socket) => {
   on('sheet:update', {}, (room, p, { playerId, sheet }) => {
     if (!room.sheets[playerId]) return { error: 'No such sheet.' };
     if (playerId !== p.id && !p.isGM) return { error: 'Not your sheet.' };
-    room.sheets[playerId] = sanitizeSheet(sheet);
+    // items and resources change through their own events, never through a whole-sheet save
+    const old = room.sheets[playerId];
+    room.sheets[playerId] = { ...sanitizeSheet(sheet), items: old.items || [], res: old.res || sanitizeSheet({}).res };
     broadcast(room);
   });
+
+  items.register(on);
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {
@@ -318,6 +400,8 @@ io.on('connection', (socket) => {
       y: int(t.y, 0, room.map.rows - size),
       size,
       hidden: p.isGM ? !!t.hidden : false,
+      icon: /^[a-z]{2,20}$/.test(t.icon) ? t.icon : null,
+      img: isImage(t.img) && t.img.length <= MAX_TOKEN_IMG ? t.img : null,
     };
     // GM tokens (NPCs, threats) live in the sector they were placed in
     if (!tok.owner && room.map.sectorId) tok.sector = room.map.sectorId;
@@ -351,6 +435,8 @@ io.on('connection', (socket) => {
     if (!canTouch(p, tok)) return { error: 'Not your token.' };
     if (t.label !== undefined) tok.label = str(t.label, 24) || tok.label;
     if (/^#[0-9a-f]{6}$/i.test(t.color)) tok.color = t.color;
+    if (t.icon !== undefined) tok.icon = /^[a-z]{2,20}$/.test(t.icon) ? t.icon : null;
+    if (t.img !== undefined) tok.img = isImage(t.img) && t.img.length <= MAX_TOKEN_IMG ? t.img : null;
     if (p.isGM) {
       if (t.hidden !== undefined) tok.hidden = !!t.hidden;
       if (t.size !== undefined) tok.size = int(t.size, 1, 4);
@@ -366,7 +452,14 @@ io.on('connection', (socket) => {
   });
 
   // ----- Zone sectors (pixel-art maps, hidden finds) -----
-  const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, io });
+  // a find a player walks up to goes straight onto their sheet
+  const onFind = (room, pid, it) => {
+    if (it.kind === 'artifact' || it.kind === 'scrap') {
+      const r = items.giveLoot(room, pid, it.kind, it.key || '');
+      if (r?.item) { it.name = r.item.pt || r.item.name; it.key = r.item.key || it.key; }
+    } else if (['grub', 'water', 'bullets'].includes(it.kind)) items.giveLoot(room, pid, 'scrap', it.kind);
+  };
+  const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, io, onFind });
 
   // ----- map -----
   on('map:bg', { gm: true }, (room, _p, { dataUrl, width, height }) => {
@@ -433,7 +526,7 @@ io.on('connection', (socket) => {
     delete room.sheets[playerId];
     for (const t of Object.values(room.tokens)) if (t.owner === playerId) t.owner = null;
     for (const s of live.get(room.code) || []) if (s.data.pid === playerId) s.disconnect(true);
-    addLog(room, { type: 'system', text: `${target.name} left the table.` });
+    addLog(room, { type: 'system', text: '{name} left the table.', args: { name: target.name } });
     broadcast(room);
   });
 
@@ -443,7 +536,7 @@ io.on('connection', (socket) => {
     if (!PHASES.includes(phase)) return { error: 'Unknown phase.' };
     const c = ensureCampaign(room).campaign;
     c.phase = phase;
-    addLog(room, { type: 'system', text: `Phase: ${PHASE_NAMES[phase]}.` });
+    addLog(room, { type: 'system', text: 'Phase: {phase}.', args: { phase: PHASE_NAMES[phase] }, tr: ['phase'] });
     broadcast(room);
   });
 
@@ -490,7 +583,7 @@ io.on('connection', (socket) => {
     c.init.list.forEach((x) => delete x.tie);
     c.init.round = 1;
     c.init.turn = 0;
-    addLog(room, { type: 'system', text: `Initiative: ${c.init.list.map((x) => `${x.name} ${x.value}`).join(', ')}.` });
+    addLog(room, { type: 'system', text: 'Initiative: {list}.', args: { list: c.init.list.map((x) => `${x.name} ${x.value}`).join(', ') } });
     broadcast(room);
   });
 
@@ -556,6 +649,26 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  // ----- soundboard -----
+  on('sound:play', { gm: true }, (room, p, { id, all, vol }) => {
+    const snd = ensureCampaign(room).campaign.sounds.find((x) => x.id === id);
+    if (!snd) return { error: 'No such sound.' };
+    const msg = { id, loop: snd.loop, vol: Math.max(0, Math.min(1, Number(vol) || 0.8)) };
+    if (all) socket.to(room.code).emit('sound:play', msg);
+    return { ok: true, ...msg };
+  });
+  on('sound:stop', { gm: true }, (room) => {
+    socket.to(room.code).emit('sound:stop', {});
+  });
+  on('sound:edit', { gm: true }, (room, _p, { id, name, emoji, loop }) => {
+    const snd = ensureCampaign(room).campaign.sounds.find((x) => x.id === id);
+    if (!snd) return { error: 'No such sound.' };
+    if (name !== undefined) snd.name = str(name, 24) || snd.name;
+    if (emoji !== undefined) snd.emoji = str(emoji, 4);
+    if (loop !== undefined) snd.loop = !!loop;
+    broadcast(room);
+  });
+
   on('log:clear', { gm: true }, (room) => {
     room.log = [];
     addLog(room, { type: 'system', text: 'The GM cleared the log.' });
@@ -564,3 +677,12 @@ io.on('connection', (socket) => {
 });
 
 http.listen(PORT, () => console.log(`Zone Table running on http://localhost:${PORT}`));
+
+// write pending changes before the host stops or restarts the app
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.once(sig, async () => {
+    clearTimeout(saveTimer);
+    try { await saving; await store.saveRooms(rooms); } catch (err) { console.error('Final save failed:', err.message); }
+    process.exit(0);
+  });
+}

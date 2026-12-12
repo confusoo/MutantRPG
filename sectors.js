@@ -544,9 +544,9 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     for (const it of findsNear(s, tok)) {
       it.found = true;
       it.foundBy = tok.owner;
-      addLog(room, { type: 'system', text: `🔎 ${finder?.name || tok.label} found: ${it.name}.` });
+      onFind?.(room, tok.owner, it); // may name the find after what it turned out to be
+      addLog(room, { type: 'system', text: '🔎 {name} found: {item}.', args: { name: finder?.name || tok.label, item: it.name }, tr: ['item'] });
       io.to(room.code).emit('ping', { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
-      onFind?.(room, tok.owner, it);
     }
   }
 
@@ -585,7 +585,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     if (id && !getSector(room, id)) return { error: 'No such sector.' };
     switchTo(room, id || null, { gather: gather !== false });
     const s = activeSector(room);
-    addLog(room, { type: 'system', text: s ? `🗺 The group enters: ${s.name}.` : '🗺 Back to the free map.' });
+    addLog(room, s ? { type: 'system', text: '🗺 The group enters: {sector}.', args: { sector: s.name } } : { type: 'system', text: '🗺 Back to the free map.' });
     broadcast(room);
   });
 
@@ -658,7 +658,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
         const was = it.found;
         it.found = !!o.found;
         if (it.found && !was) {
-          addLog(room, { type: 'system', text: `🔎 Found: ${it.name}.` });
+          addLog(room, { type: 'system', text: '🔎 Found: {item}.', args: { item: it.name }, tr: ['item'] });
           io.to(room.code).emit('ping', { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
         }
       }
