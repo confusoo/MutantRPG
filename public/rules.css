@@ -81,6 +81,7 @@
   .rules-back { bottom: calc(66px + env(safe-area-inset-bottom)); }
 }
 
-/* the yellow base die as the dice topic's icon */
-.rules-die { width: 20px; height: 20px; font-size: 13px; line-height: 20px; border-radius: 4px; display: inline-grid; place-items: center; vertical-align: -3px; outline: 0; margin: 0; filter: none; box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); }
-.rules-h .rules-die { width: 24px; height: 24px; font-size: 16px; line-height: 24px; }
+/* the yellow base die (isometric SVG) as the dice topic's icon */
+.rules-die { width: 22px; height: 23px; vertical-align: -5px; filter: drop-shadow(0 1px 1px #000) !important; }
+.rules-h .rules-die { width: 28px; height: 29px; vertical-align: -6px; }
+.rule-ico .rules-die { width: 21px; height: 22px; }

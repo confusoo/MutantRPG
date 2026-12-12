@@ -6,8 +6,11 @@
 // Topic icons are HTML (the dice topic uses the app's yellow base die).
 // Body lines that start with "• " are shown as a list.
 
+// The yellow base die, drawn isometric so it reads as a cube (our own drawing).
+export const BASE_DIE = '<svg class="rules-die" viewBox="0 0 32 33" aria-hidden="true"><path d="M16 2 29 9.5 16 17 3 9.5Z" fill="#f2d548"/><path d="M3 9.5 16 17v14L3 23.5Z" fill="#d9b72b"/><path d="M16 17 29 9.5v14L16 31Z" fill="#9c7f12"/><path d="M16 2 29 9.5v14L16 31 3 23.5v-14ZM3 9.5 16 17 29 9.5M16 17v14" fill="none" stroke="#3a2c05" stroke-width=".9" stroke-linejoin="round"/><g transform="matrix(.8667 .5 -.8667 .5 16 9.5)" fill="#2b2205"><path d="M-0.85 -1.47L-2.80 -4.85A5.6 5.6 0 0 1 2.80 -4.85L0.85 -1.47A1.7 1.7 0 0 0 -0.85 -1.47ZM1.70 0.00L5.60 0.00A5.6 5.6 0 0 1 2.80 4.85L0.85 1.47A1.7 1.7 0 0 0 1.70 0.00ZM-0.85 1.47L-2.80 4.85A5.6 5.6 0 0 1 -5.60 0.00L-1.70 0.00A1.7 1.7 0 0 0 -0.85 1.47Z"/><circle r="1.1"/></g><g transform="matrix(.8667 .5 0 1 9.5 20.25)" fill="#2b2205"><circle cx="-3" cy="-3.5" r="1.3"/><circle cx="3" cy="3.5" r="1.3"/></g><g transform="matrix(.8667 -.5 0 1 22.5 20.25)" fill="#1f1803"><circle cx="-3.2" cy="-3.6" r="1.3"/><circle r="1.3"/><circle cx="3.2" cy="3.6" r="1.3"/></g></svg>';
+
 export const TOPICS = [
-  ['dice', '<span class="die base six rules-die">☢</span>', 'Dice & pushing', 'Dados e forçar'],
+  ['dice', BASE_DIE, 'Dice & pushing', 'Dados e forçar'],
   ['skills', '🧠', 'Attributes & skills', 'Atributos e perícias'],
   ['damage', '🩸', 'Trauma & healing', 'Trauma e cura'],
   ['rot', '☣', 'The Rot', 'A Podridão'],
