@@ -50,6 +50,7 @@
           <button data-tool="hide" class="tool gm-only" title="Cover with fog">☁</button>
           <button id="fit" class="tool" title="Fit map to screen">⤢</button>
         </div>
+        <section id="hud" class="hud hidden"></section>
       </div>
 
       <aside id="panel">
@@ -343,11 +344,11 @@
   </div>
   <div id="bag" class="overlay bag hidden">
     <div class="bag-win">
-      <div class="bag-top"><h2>🎒 <span>The group's backpacks</span></h2><p class="muted">Click an item for details. Drag it onto a slot to equip it, or onto a friend to hand it over.</p><button id="bag-close" class="btn">✕</button></div>
+      <div class="bag-top"><h2>🎒 <span id="bag-title" data-noi18n>The group's backpacks</span></h2><p class="muted">Click an item for details. Drag it onto a slot to equip it, or onto a friend to hand it over.</p><button id="bag-close" class="btn">✕</button></div>
       <div id="bag-cols" class="bag-cols"></div>
     </div>
-    <div id="bag-pop" class="bag-pop hidden"></div>
   </div>
+  <div id="bag-pop" class="bag-pop hidden"></div>
   <div id="toast" class="toast hidden"></div>
 
   <script src="/socket.io/socket.io.js"></script>
