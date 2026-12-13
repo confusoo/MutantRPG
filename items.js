@@ -33,6 +33,9 @@ export const HEALS = ['', 'str', 'agi', 'wit', 'emp', 'all', 'str3'];
 // [key, EN, PT, kind, skill, bonus, damage, range, weight, extra]
 const T = (key, name, pt, kind, skill, bonus, dmg, range, weight, extra = {}) => ({ key, name, pt, kind, skill, bonus, dmg, range, weight, ...extra });
 export const GEAR = [
+  T('rollcall', 'Ration roll', 'Lista de chamada', 'gear', '', 0, 0, '', 0, { note: 'Uma cópia do registro de rações com duas marcas a lápis.' }),
+  T('bluelead', 'Blue lead', 'Cabo azul', 'gear', '', 0, 0, '', 0.5, { note: 'Trecho de cabo com a marca da torre. Serve para reconhecer a linha.' }),
+  T('shiftbook', 'Pump ledger', 'Caderno de turnos', 'gear', '', 0, 0, '', 0.5, { note: 'Escala de manutenção do poço. Duas linhas ficaram em branco.' }),
   T('chain', 'Bicycle chain', 'Corrente de bicicleta', 'weapon', 'fight', 1, 1, 'near', 1),
   T('scrapknife', 'Scrap knife', 'Faca de sucata', 'weapon', 'fight', 1, 2, 'arm', 0.5),
   T('machete', 'Machete', 'Facão', 'weapon', 'fight', 2, 2, 'arm', 1),

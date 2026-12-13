@@ -217,6 +217,8 @@ export const specialist = {
   Slave: ['Superar', 'str'],
 };
 export const beasts = {
+  cobrador: ['Cobrador do ramal', 3, 4, 3, 2, 1],
+  vigia: ['Vigia da comporta', 4, 3, 3, 2, 2],
   ghoul: ['Carniçal', 3, 3, 2, 2, 1],
   enforcer: ['Brutamonte', 5, 3, 2, 2, 2],
   gearhead: ['Engenhoqueiro', 2, 3, 5, 3, 0],

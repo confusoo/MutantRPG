@@ -28,6 +28,7 @@ const inks = {
   Z: 'f59bb1',
 };
 export const clothes = {
+  nara: 'mjJ', ivo: 'cly', sira: 'vzZ', cobrador: 'rRo', vigia: 'bgs',
   enforcer: 'rRo',
   gearhead: 'lyw',
   stalker: 'maf',
@@ -285,6 +286,33 @@ export function letters(id) {
         );
         rect(14, 15, 5, 6, 'w');
         stamp(13, 15, 'rr...rr/rRRrRRr/rr...rr');
+        break;
+      case 'nara':
+        stamp(9, 2, '...ccccccccc/.cctttttttttcc/ctthttccccccctc/ccccc.......ccc/ct..........ctc/c...........ctc');
+        stamp(18, 15, 'kkkkkkkk/kywwwwlk/kygggglk/kywwwwlk/kygggglk/kywwwwlk/kkkkkkkk');
+        break;
+      case 'ivo':
+        block(7, 6, 4, 7, 'b');
+        block(22, 6, 4, 7, 'b');
+        line(9, 5, 14, 1, 'y');
+        line(14, 1, 23, 5, 'y');
+        line(22, 12, 17, 13, 'k');
+        stamp(17, 15, 'kkkkkk/kinnnk/kddddk/kskskk/kddddk/kkkkkk');
+        break;
+      case 'sira':
+        stamp(8, 1, '......ZZZ/....ZzzzzzZ/..ZzzzvvvzzzZ/.zzzvvvvvvvzzz/zzvvvkkkkkvvvzz/zvvkk..i..kkvvz');
+        stamp(11, 10, 'zzZZZZZZZzz/.vvzzzzzvv/..vvvzvvv/...vvzvv');
+        break;
+      case 'cobrador':
+        block(9, 4, 15, 4, 'r');
+        rect(10, 5, 13, 1, 'o');
+        stamp(18, 14, '.y..y..y/kykkykkyk/kwkkwkkwk/kkkkkkkkk/koooooook/kkkkkkkkk');
+        break;
+      case 'vigia':
+        block(9, 2, 15, 6, 'g');
+        rect(8, 6, 17, 2, 's');
+        stamp(14, 3, '.kkk./kywyk/kywyk/.kkk.');
+        stamp(11, 15, 'jj......jj/.JJ....JJ/..ii..ii/...JJJJ/....jj');
         break;
       case 'trader':
         stamp(10, 1, '..JJJJJJJJ/.iJJjjjjjjj/Jjjjjjjjjjjjb/jjjbbjjjjjbbb/bbbJJJJJJJJJJJJ');

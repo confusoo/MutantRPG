@@ -1,5 +1,10 @@
 import { spriteUrl } from './sprites.js';
 export const ICONS = [
+  { id: 'nara', name: 'Nara', group: 'people', color: '#427a72' },
+  { id: 'ivo', name: 'Ivo', group: 'people', color: '#94713a' },
+  { id: 'sira', name: 'Sira', group: 'people', color: '#723452' },
+  { id: 'cobrador', name: 'Cobrador', group: 'threat', color: '#873824' },
+  { id: 'vigia', name: 'Vigia', group: 'threat', color: '#446171' },
   { id: 'enforcer', name: 'Enforcer', group: 'role', color: '#7a3b1e' },
   { id: 'gearhead', name: 'Gearhead', group: 'role', color: '#4c5a3a' },
   { id: 'stalker', name: 'Stalker', group: 'role', color: '#3e5230' },

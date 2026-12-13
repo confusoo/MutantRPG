@@ -100,6 +100,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     );
   const nav = {
     start: 'Início',
+    story: 'Campanha',
     fight: 'Conflito',
     shop: 'Feira',
     trade: 'Trocas',
@@ -1242,7 +1243,40 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     );
   }
 
-  const screens = { start, fight, shop, trade, checks, bench, store, ark, cards, rest, session, history };
+  function story() {
+    const chapter = S.story;
+    const action = (label, verb, data = {}, style = '') =>
+      b(label, 'story', { verb, index: chapter?.index, ...data }, style);
+    if (!chapter) return box('Vozes da Arca',
+      note('Uma voz de alguém que já morreu chama o Povo pelo rádio. Cinco missões ligam a feira da Arca aos segredos da Zona.') +
+      (gm ? action('Iniciar campanha', 'start', {}, 'hot') : note('Aguardando o Mestre iniciar a campanha.')));
+    const { index, total, title, map, brief, tasks, done, ending } = chapter;
+    const intro = box('Vozes da Arca · ' + (index + 1) + '/' + total, '<b>' + e(title) + '</b>' + note(e(brief)), e(map));
+    if (ending) return intro + box(e(ending.title), note(e(ending.text)));
+    const objectives = tasks.map((task, slot) => {
+      const label = (done[slot] ? '✓ ' : '○ ') + e(task);
+      return gm ? row(action(label, 'task', { slot, done: !done[slot] }, done[slot] ? 'chosen' : '')) : note(label);
+    }).join('');
+    const journal = intro + box('Objetivos', objectives);
+    if (!gm) return journal + note('Aproxime sua peça até uma casa do personagem e toque nele para conversar.');
+    const actor = (person, role) => person ? row(iconSvg(person.icon, 44),
+      person.placed ? e(person.label) + ' · no mapa' : action('Colocar ' + e(person.label), role)) : '';
+    const scene = box('Cena no mapa atual', actor(chapter.npc, 'npc') + actor(chapter.enemy, 'enemy'),
+      'Abra o setor antes de colocar as peças. Elas aparecem perto do grupo. Mova-as para o local da cena.');
+    const notes = box('Somente o Mestre', note(e(chapter.secret)) + note('<b>Pista</b> · ' + e(chapter.clue)) +
+      note('<b>Se falharem</b> · ' + e(chapter.fallback)));
+    const loot = chapter.items.length ? box('Entregas', (current ? who() : note('Aguardando jogadores.')) +
+      chapter.items.map(({ name, to }, slot) => to ? note('✓ ' + e(name) + ' · ' + e(pcs[to] || 'entregue')) :
+        current ? row(action('Entregar ' + e(name), 'reward', { slot })) : note(e(name))).join('')) : '';
+    let next = note('Marque os objetivos para concluir a cena.');
+    if (done.every(Boolean)) {
+      next = chapter.endings.length ? chapter.endings.map(({ title, text }, slot) =>
+        box(e(title), note(e(text)) + action('Escolher este final', 'finish', { slot }))).join('') :
+        action('Avançar capítulo', 'advance', {}, 'hot');
+    }
+    return journal + scene + notes + loot + next;
+  }
+  const screens = { start, story, fight, shop, trade, checks, bench, store, ark, cards, rest, session, history };
   const mobile = () => matchMedia('(max-width:820px)').matches;
   function leaveShop() {
     if (!gm && screen === 'shop') {
@@ -1365,6 +1399,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     if (m.arena && S.sector?.camp && m.arena.sector === S.sector.id && !f && !pendingId)
       bar.innerHTML = b('Arena · ' + e(m.arena.type), 'go', { key: 'ark' }, 'hot');
     const sig = JSON.stringify([
+      S.story,
       S.sector?.id,
       S.sector?.floor,
       S.map.dynamicLight && S.sector?.labels,
@@ -1448,6 +1483,13 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     const btn = ev.target.closest('[data-cmd]');
     if (!btn || busy) return;
     const z = JSON.parse(btn.dataset.cmd);
+    if (z.op === 'story') {
+      if (z.verb === 'advance' && !confirm('Avançar? As entregas pendentes deste capítulo serão encerradas.')) return;
+      if (z.verb === 'finish' && !confirm('Encerrar a campanha com este final para toda a mesa?')) return;
+      const result = await send('story:act', { ...z, op: z.verb, to: current });
+      if (result?.ok && ['advance', 'finish'].includes(z.verb)) scroll.scrollTop = 0;
+      return;
+    }
     if (z.op === 'openArk' && gm) {
       const currentArk = S.sectors.find((x) => x.env === 'arca');
       const result = currentArk

@@ -1,6 +1,7 @@
 // Zone Table: real-time virtual table server (Express + Socket.IO).
 // All game state lives in memory and is saved to a JSON file so a campaign
 // survives restarts. The server is authoritative for dice and permissions.
+import { registerStory, storyView } from './story.js';
 import { hatch } from './ark-map.js';
 import { releaseInfo } from './release.js';
 import { ensureTable, rot } from './mesa-core.js';
@@ -199,6 +200,7 @@ function view(room, p, socket) {
     map: { ...map, hasBg: !!bg },
     handoutTs: room.handout?.ts || null,
     campaign: camp,
+    story: storyView(room, p.isGM),
     ...sectorData,
     bj: bjView(room, p),
     talk: talkView(room, p, (t) => tokenOnMap(room, t) && tokenVisible(room, t, p, light)),
@@ -613,6 +615,7 @@ io.on('connection', (socket) => {
   });
   items.register(on);
   const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
+  registerStory(on, { uid, broadcast, giveLoot, addLog });
   const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack });
 
   // ----- tokens -----
