@@ -1,15 +1,38 @@
 // El Tigre (the Dealer): an NPC token (icon 'dealer') the GM drops on the map. When a
 // player's token stands within one square of it, that player sits at his desk
-// for a hand of blackjack. A win lets them pick a prize: a weapon, an artifact
-// or a random piece of scrap. All cards live on the server; the dealer's face-down
-// card and the deck never reach the browser.
+// and he asks if they want to play. Yes: they put items from their bag on the
+// table and he deals a hand of blackjack. Win: the stake comes back doubled, or
+// with the prize the GM set on him. Lose: he keeps the stake. The GM also sets
+// how many hands each player may play with him. All cards live on the server;
+// the dealer's face-down card and the deck never reach the browser.
 import { randomInt } from 'node:crypto';
-import { GEAR, ARTIFACTS } from './items.js';
+import { GEAR, ARTIFACTS, SCRAP } from './items.js';
 import { tokenOnMap } from './sectors.js';
 
 export const SUITS = ['S', 'H', 'D', 'C'];
 export const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
-export const PRIZES = ['weapon', 'artifact', 'random'];
+const CATALOG = { gear: GEAR, artifact: ARTIFACTS, scrap: SCRAP };
+export const MAX_STAKE = 5;
+const MAX_ITEMS = 60;
+
+// the GM's settings on one dealer token: prize (null = double the stake) and
+// how many hands each player gets (0 = no limit)
+export function dealerRules(d) {
+  const r = (d.bj ||= {});
+  r.limit ??= 1;
+  r.prize ??= null;
+  r.plays ??= {};
+  return r;
+}
+export function prizeFrom(v) {
+  const [src, key] = String(v || '').split(':');
+  const it = CATALOG[src]?.find((x) => x.key === key);
+  return it ? { src, key, name: it.name, pt: it.pt || it.name } : null;
+}
+export const handsLeft = (d, pid) => {
+  const r = dealerRules(d);
+  return r.limit ? Math.max(0, r.limit - (r.plays[pid] || 0)) : Infinity;
+};
 
 export function newDeck(rand = randomInt) {
   const deck = SUITS.flatMap((s) => RANKS.map((r) => ({ r, s })));
@@ -77,7 +100,7 @@ function settle(g) {
   else if (d > 21 || p > d) g.result = 'win';
   else if (p === d) g.result = 'push';
   else g.result = 'lose';
-  g.phase = g.result === 'win' || g.result === 'blackjack' ? 'choose' : 'done';
+  g.phase = 'done';
   return g;
 }
 
@@ -85,11 +108,14 @@ function settle(g) {
 export function bjView(room, p) {
   const g = room.bj?.[p.id];
   if (!g) return null;
+  const d = room.tokens[g.dealer];
+  const rules = d ? dealerRules(d) : { prize: null };
+  const left = d ? handsLeft(d, p.id) : 0;
+  const base = { id: g.id, dealer: g.dealer, phase: g.phase, prize: rules.prize, left: left === Infinity ? null : left, stake: g.stake || [], won: g.won || [] };
+  if (g.phase === 'ask' || g.phase === 'bet') return { ...base, p: [], d: [], pv: 0, dv: 0, result: null };
   const hide = g.phase === 'play';
   return {
-    id: g.id,
-    dealer: g.dealer,
-    phase: g.phase,
+    ...base,
     result: g.result,
     p: g.p,
     d: hide ? [g.d[0], { hidden: true }] : g.d,
@@ -99,41 +125,55 @@ export function bjView(room, p) {
 }
 
 export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
-  const pick = (arr) => arr[randomInt(arr.length)];
   const nameOf = (room, pid) => room.players[pid]?.name || '?';
   const log = (room, text, pid, extra = {}) => addLog(room, { type: 'system', text, args: { name: nameOf(room, pid), ...extra } });
 
-  function start(room, pid, dealer) {
+  // walking up to him: he asks first, and deals only once a stake is on the table
+  function ask(room, pid, dealer) {
     room.bj ||= {};
-    room.bj[pid] = { id: uid(), dealer: dealer.id, ...deal() };
-    log(room, '🃏 {name} sits at El Tigre\'s table.', pid);
-    finish(room, pid);
+    room.bj[pid] = { id: uid(), dealer: dealer.id, phase: 'ask', stake: [] };
   }
 
-  // after a move: anyone whose token now stands next to a dealer sits down
+  // after a move: anyone whose token now stands next to a dealer is asked to play.
+  // Saying no (or running out of hands) holds until they walk away from him.
   function onMove(room, tok) {
     const pid = tok.owner;
-    if (!pid || !room.sheets[pid] || room.bj?.[pid]) return;
+    if (!pid || !room.sheets[pid]) return;
     for (const d of Object.values(room.tokens)) {
       if (!isDealer(d) || d.hidden || d.id === tok.id || !tokenOnMap(room, d)) continue;
-      if (d.dealt?.[pid]) continue;
-      if (gap(tok, d) <= 1) return start(room, pid, d);
+      const near = gap(tok, d) <= 1;
+      if (!near) { if (d.asked) delete d.asked[pid]; continue; }
+      if (room.bj?.[pid] || d.asked?.[pid]) continue;
+      (d.asked ||= {})[pid] = true;
+      return ask(room, pid, d);
     }
   }
 
-  // a hand that ended: log it, and win or lose the dealer won't deal to them again
+  // a hand that ended: log it and settle the stake
   function finish(room, pid) {
     const g = room.bj[pid];
-    if (!g || g.phase === 'play') return;
+    if (!g || g.phase === 'play' || g.paid) return;
     if (g.logged !== g.result) {
       g.logged = g.result;
       const text = { blackjack: '🃏 Blackjack! {name} beat El Tigre.', win: '🃏 {name} beat El Tigre.', push: '🃏 {name} tied with El Tigre.', lose: '🃏 El Tigre beat {name}.', bust: '🃏 {name} went bust.' }[g.result];
       log(room, text, pid);
     }
-    if (g.result !== 'push') {
-      const d = room.tokens[g.dealer];
-      if (d) (d.dealt ||= {})[pid] = true;
+    if (g.result === 'push') return; // the stake stays on the table for the re-deal
+    g.paid = true;
+    const sheet = room.sheets[pid];
+    const d = room.tokens[g.dealer];
+    if (g.result !== 'win' && g.result !== 'blackjack') return; // he keeps the stake
+    // the stake comes back, and on top of it: a copy of each item, or the GM's prize
+    for (const it of g.stake) sheet?.items.push(it);
+    const prize = d && dealerRules(d).prize;
+    if (prize) {
+      const res = giveLoot(room, pid, prize.src, prize.key);
+      g.won = res?.item ? [res.item.understood === false && room.table?.book ? { name: 'Unknown artifact', pt: 'Artefato misterioso' } : res.item] : [];
+    } else {
+      g.won = g.stake.map((it) => ({ ...structuredClone(it), id: uid() }));
+      for (const it of g.won) if (sheet && sheet.items.length < MAX_ITEMS) sheet.items.push(it);
     }
+    log(room, '🃏 El Tigre pays {name}: {items}.', pid, { items: g.won.map((i) => i.pt || i.name).join(', ') });
   }
 
   const mine = (room, p) => room.bj?.[p.id] || null;
@@ -160,30 +200,63 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     finish(room, p.id);
     broadcast(room);
   });
-  on('bj:choose', {}, (room, p, { prize }) => {
+  // the answer to his question: no, or yes and then which items to stake
+  on('bj:play', {}, (room, p, { yes }) => {
     const g = mine(room, p);
-    if (!g || g.phase !== 'choose') return { error: 'No prize to take.' };
-    if (!PRIZES.includes(prize)) return { error: 'Pick a prize.' };
-    delete room.bj[p.id];
-    if (prize === 'artifact') return giveLoot(room, p.id, 'artifact', '');
-    if (prize === 'random') return giveLoot(room, p.id, 'scrap', '');
-    const w = pick([...GEAR.filter((x) => x.kind === 'weapon').map((x) => ['gear', x.key]), ...ARTIFACTS.filter((x) => x.kind === 'weapon').map((x) => ['artifact', x.key])]);
-    return giveLoot(room, p.id, w[0], w[1]);
+    if (!g || g.phase !== 'ask') return { error: 'No hand to play.' };
+    const d = room.tokens[g.dealer];
+    if (!yes || !d) { delete room.bj[p.id]; broadcast(room); return; }
+    if (!handsLeft(d, p.id)) return { error: 'El Tigre won\'t deal to you again.' };
+    g.phase = 'bet';
+    broadcast(room);
   });
-  // stand up: walking away mid-hand loses it; a prize can't be left behind
+  on('bj:bet', {}, (room, p, { items }) => {
+    const g = mine(room, p);
+    const sheet = room.sheets[p.id];
+    const d = g && room.tokens[g.dealer];
+    if (!g || g.phase !== 'bet' || !sheet || !d) return { error: 'No hand to play.' };
+    if (!handsLeft(d, p.id)) return { error: 'El Tigre won\'t deal to you again.' };
+    const ids = [...new Set(Array.isArray(items) ? items.map(String) : [])];
+    if (!ids.length) return { error: 'Put at least one item on the table.' };
+    if (ids.length > MAX_STAKE) return { error: 'At most {n} items.', args: { n: MAX_STAKE } };
+    const stake = ids.map((id) => sheet.items.find((i) => i.id === id));
+    if (stake.some((i) => !i)) return { error: 'Item not found.' };
+    if (!dealerRules(d).prize && sheet.items.length + stake.length > MAX_ITEMS) return { error: 'Inventory is full.' };
+    sheet.items = sheet.items.filter((i) => !ids.includes(i.id));
+    for (const i of stake) i.slot = '';
+    const r = dealerRules(d);
+    r.plays[p.id] = (r.plays[p.id] || 0) + 1;
+    Object.assign(g, deal(), { id: uid(), stake });
+    log(room, '🃏 {name} bets {items} at El Tigre\'s table.', p.id, { items: stake.map((i) => i.pt || i.name).join(', ') });
+    finish(room, p.id);
+    broadcast(room);
+  });
+  // stand up: walking away mid-hand loses it (and the stake)
   on('bj:leave', {}, (room, p) => {
     const g = mine(room, p);
     if (!g) return;
-    if (g.phase === 'choose') return { error: 'Pick your prize first.' };
     if (g.phase === 'play') { g.phase = 'done'; g.result = 'lose'; finish(room, p.id); }
     delete room.bj[p.id];
+    broadcast(room);
+  });
+  // GM: the prize he offers and how many hands each player gets
+  on('bj:config', { gm: true }, (room, _p, { id, prize, limit }) => {
+    const d = room.tokens[id];
+    if (!d || !isDealer(d)) return { error: 'Not a dealer.' };
+    const r = dealerRules(d);
+    if (prize !== undefined) {
+      r.prize = prize ? prizeFrom(prize) : null;
+      if (prize && !r.prize) return { error: 'Unknown item.' };
+    }
+    if (limit !== undefined) r.limit = Math.max(0, Math.min(99, Math.floor(Number(limit)) || 0));
     broadcast(room);
   });
   // GM: the dealer shuffles up and deals to everybody again
   on('bj:reset', { gm: true }, (room, _p, { id }) => {
     const d = room.tokens[id];
     if (!d || !isDealer(d)) return { error: 'Not a dealer.' };
-    d.dealt = {};
+    dealerRules(d).plays = {};
+    d.asked = {};
     broadcast(room);
   });
 

@@ -1,7 +1,9 @@
 // El Tigre's table: a full-screen scene that opens when your token walks up to
-// El Tigre, the card-dealing NPC. He rises behind his desk, shuffles and deals; you hit or stand.
+// El Tigre, the card-dealing NPC. He asks if you want to play, you put items on the
+// table, he shuffles and deals; you hit or stand. The GM sets his prize and hand limit.
 // The server holds the cards; this file only animates what it is told.
-import { t, addPT, onLang } from './i18n.js';
+import { t, addPT, onLang, getLang } from './i18n.js';
+import { GEAR, ARTIFACTS, SCRAP } from '/shared/items.js';
 
 addPT({
   'El Tigre (blackjack)': 'El Tigre (vinte-e-um)', You: 'Você',
@@ -24,7 +26,23 @@ addPT({
   '🃏 Blackjack! {name} beat El Tigre.': '🃏 Vinte-e-um! {name} venceu o El Tigre.',
   '🃏 {name} beat El Tigre.': '🃏 {name} venceu o El Tigre.', '🃏 {name} tied with El Tigre.': '🃏 {name} empatou com o El Tigre.',
   '🃏 El Tigre beat {name}.': '🃏 El Tigre venceu {name}.', '🃏 {name} went bust.': '🃏 {name} estourou.',
+  "🃏 {name} bets {items} at El Tigre's table.": '🃏 {name} aposta {items} na mesa do El Tigre.',
+  '🃏 El Tigre pays {name}: {items}.': '🃏 El Tigre paga {name}: {items}.',
+  "Hey, mutant. Fancy a hand of twenty-one? Put something on the table.": 'Ei, mutante. Uma mão de vinte-e-um? Bota alguma coisa na mesa.',
+  'Win and I double what you bet.': 'Ganhou, eu dobro o que você apostou.', 'Win and you also take: {item}.': 'Ganhou, você ainda leva: {item}.',
+  'Hands left: {n}': 'Mãos restantes: {n}', "I've dealt you enough for today. Come back another time.": 'Já te dei cartas demais hoje. Volta outra hora.',
+  Play: 'Jogar', 'Not now': 'Agora não', 'Bet': 'Apostar', 'What goes on the table? Up to {n} items.': 'O que vai pra mesa? Até {n} itens.',
+  'Your bag is empty. Come back with something to bet.': 'Tua mochila tá vazia. Volta com algo pra apostar.',
+  'Hmph. You win. Take it.': 'Hmpf. Ganhou. Pode levar.', "Twenty-one on the deal?! Take it, before I change my mind.": 'Vinte-e-um de cara?! Leva logo, antes que eu mude de ideia.',
+  'You take: {items}': 'Você leva: {items}', 'He keeps: {items}': 'Ele fica com: {items}',
+  "El Tigre won't deal to you again.": 'O El Tigre não dá mais cartas pra você.', 'Put at least one item on the table.': 'Coloque pelo menos um item na mesa.',
+  'At most {n} items.': 'No máximo {n} itens.',
+  'El Tigre: prize and hands': 'El Tigre: prêmio e mãos', 'When a player wins': 'Quando um jogador ganha', 'Double the stake': 'Dobra a aposta',
+  'Hands per player (0 = no limit)': 'Mãos por jogador (0 = sem limite)', Save: 'Salvar', Cancel: 'Cancelar', Gear: 'Equipamento', Scrap: 'Sucata',
+  'Saved.': 'Salvo.', 'Prize & hands': 'Prêmio e mãos', '{n} played': '{n} já jogaram',
 });
+const nm = (i) => (getLang() === 'pt' && i.pt) || i.name;
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -62,7 +80,7 @@ function cardHtml(c) {
   return `<div class="bj-face bj-front ${red ? 'red' : ''}"><b>${c.r}<i>${s}</i></b><span>${s}</span><b class="rot">${c.r}<i>${s}</i></b></div>`;
 }
 
-export function initBlackjack({ $, send, toast, getState }) {
+export function initBlackjack({ $, send, toast, getState, catalog }) {
   const el = document.createElement('div');
   el.id = 'bj';
   el.className = 'bj hidden';
@@ -147,30 +165,66 @@ export function initBlackjack({ $, send, toast, getState }) {
     await wait(420);
   }
 
+  const MAX_STAKE = 5;
+  let chosen = new Set();
+  function offer(bj) {
+    const prize = bj.prize ? t('Win and you also take: {item}.', { item: nm(bj.prize) }) : t('Win and I double what you bet.');
+    return `<p class="bj-pick">${esc(prize)}${bj.left != null ? ` <small>${t('Hands left: {n}', { n: bj.left })}</small>` : ''}</p>`;
+  }
   function actions(bj) {
     const a = q('.bj-actions');
-    if (bj.phase === 'play') {
+    if (bj.phase === 'ask') {
+      a.innerHTML = offer(bj) + (bj.left === 0 ? `<button class="bj-btn red" data-bj="leave">${t('Stand up')}</button>`
+        : `<button class="bj-btn blue" data-bj="yes">${t('Play')}</button><button class="bj-btn red" data-bj="no">${t('Not now')}</button>`);
+    } else if (bj.phase === 'bet') {
+      const S = getState();
+      const items = S?.sheets?.[S.me]?.items || [];
+      chosen = new Set([...chosen].filter((id) => items.some((i) => i.id === id)));
+      a.innerHTML = offer(bj) + (items.length
+        ? `<p class="bj-pick">${t('What goes on the table? Up to {n} items.', { n: MAX_STAKE })}</p>
+          <div class="bj-bag">${items.map((i) => `<button class="bj-chip ${chosen.has(i.id) ? 'on' : ''}" data-stake="${esc(i.id)}">${esc(nm(i))}</button>`).join('')}</div>
+          <button class="bj-btn blue" data-bj="bet" ${chosen.size ? '' : 'disabled'}>${t('Bet')}${chosen.size ? ` (${chosen.size})` : ''}</button>`
+        : `<p class="bj-pick">${t('Your bag is empty. Come back with something to bet.')}</p>`) +
+        `<button class="bj-btn red" data-bj="leave">${t('Not now')}</button>`;
+    } else if (bj.phase === 'play') {
       a.innerHTML = `<button class="bj-btn blue" data-bj="hit">${t('Hit')}</button><button class="bj-btn red" data-bj="stand">${t('Stand')}</button>
         <button class="bj-link" data-bj="leave">${t('Stand up (lose the hand)')}</button>`;
-    } else if (bj.phase === 'choose') {
-      a.innerHTML = `<p class="bj-pick">${t('Pick your prize')}</p>
-        <button class="bj-btn red big" data-prize="weapon"><em>⚔</em>${t('Weapons')}<small>${t('A weapon from the Zone')}</small></button>
-        <button class="bj-btn blue big" data-prize="artifact"><em>☢</em>${t('Artifacts')}<small>${t('Something from the Old Age')}</small></button>
-        <button class="bj-btn gold big" data-prize="random"><em>?</em>${t('Random item')}<small>${t('Whatever is in the sack')}</small></button>`;
     } else if (bj.result === 'push') {
       a.innerHTML = `<button class="bj-btn blue" data-bj="again">${t('Deal again')}</button>`;
     } else {
-      a.innerHTML = `<button class="bj-btn red" data-bj="leave">${t('Stand up')}</button>`;
+      const won = bj.result === 'win' || bj.result === 'blackjack';
+      const list = (won ? bj.won : bj.stake).map(nm).join(', ');
+      a.innerHTML = (list ? `<p class="bj-pick">${esc(t(won ? 'You take: {items}' : 'He keeps: {items}', { items: list }))}</p>` : '') +
+        `<button class="bj-btn red" data-bj="leave">${t('Stand up')}</button>`;
     }
   }
 
   const BANNER = { blackjack: 'BLACKJACK!', win: 'YOU WIN!', bust: 'BUST!', lose: 'HOUSE WINS', push: 'PUSH' };
   const LINES = {
-    blackjack: "Twenty-one on the deal?! Pick, quick, before I change my mind.", win: 'Hmph. You win. Pick your prize.',
+    blackjack: "Twenty-one on the deal?! Take it, before I change my mind.", win: 'Hmph. You win. Take it.',
     bust: 'Over 21. The Zone always collects.', lose: "House wins. Come back when you're luckier.", push: 'A tie. Nobody leaves on a tie. Again.',
   };
 
   async function step(bj) {
+    if (bj.phase === 'ask' || bj.phase === 'bet') {
+      if (!shown) {
+        shown = { id: bj.id, p: 0, d: 0, hole: false, phase: bj.phase };
+        el.querySelectorAll('.bj-row').forEach((r) => (r.innerHTML = ''));
+        q('.bj-banner').classList.add('hidden');
+        q('.bj-actions').innerHTML = '';
+        scores(bj);
+        el.classList.add('intro');
+        await wait(500);
+        say(bj.left === 0 ? "I've dealt you enough for today. Come back another time." : 'Hey, mutant. Fancy a hand of twenty-one? Put something on the table.');
+        await wait(900);
+        el.classList.remove('intro');
+      }
+      shown.phase = bj.phase;
+      el.classList.add('asking');
+      actions(bj);
+      return;
+    }
+    el.classList.remove('asking');
     if (!shown || shown.id !== bj.id) {
       const first = !shown;
       shown = { id: bj.id, p: 0, d: 0, hole: false };
@@ -205,8 +259,8 @@ export function initBlackjack({ $, send, toast, getState }) {
       shown.ended = true;
       const b = q('.bj-banner');
       b.textContent = t(BANNER[bj.result]);
-      b.className = `bj-banner ${bj.phase === 'choose' ? 'good' : bj.result === 'push' ? 'meh' : 'bad'}`;
-      chime(bj.phase === 'choose');
+      b.className = `bj-banner ${bj.result === 'win' || bj.result === 'blackjack' ? 'good' : bj.result === 'push' ? 'meh' : 'bad'}`;
+      chime(bj.result === 'win' || bj.result === 'blackjack');
       say(LINES[bj.result]);
       await wait(700);
     }
@@ -215,6 +269,7 @@ export function initBlackjack({ $, send, toast, getState }) {
 
   function show() {
     open = true;
+    el.classList.remove('asking');
     shown = null;
     line = '';
     el.classList.remove('hidden', 'off');
@@ -239,13 +294,64 @@ export function initBlackjack({ $, send, toast, getState }) {
   }
 
   el.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-bj], [data-prize]');
+    const chip = e.target.closest('[data-stake]');
+    if (chip) {
+      const id = chip.dataset.stake;
+      if (chosen.has(id)) chosen.delete(id);
+      else if (chosen.size < MAX_STAKE) chosen.add(id);
+      if (latest) actions(latest);
+      return;
+    }
+    const b = e.target.closest('[data-bj]');
     if (!b || b.disabled) return;
     el.querySelectorAll('.bj-actions button').forEach((x) => (x.disabled = true));
-    const res = b.dataset.prize ? await send('bj:choose', { prize: b.dataset.prize }) : await send(`bj:${b.dataset.bj}`, {});
+    const k = b.dataset.bj;
+    const res = k === 'yes' || k === 'no' ? await send('bj:play', { yes: k === 'yes' })
+      : k === 'bet' ? await send('bj:bet', { items: [...chosen] })
+      : await send(`bj:${k}`, {});
+    if (k === 'bet' && !res?.error) chosen = new Set();
     if (res?.error) el.querySelectorAll('.bj-actions button').forEach((x) => (x.disabled = false));
   });
   onLang(() => { if (open && latest) { scores(latest); actions(latest); if (line) say(line); } });
 
-  return { update, reset: (id) => send('bj:reset', { id }) };
+  // GM: what he pays out and how many hands each player gets
+  const cfg = document.createElement('div');
+  cfg.className = 'bj-cfg hidden';
+  document.body.appendChild(cfg);
+  function configure(id) {
+    const S = getState();
+    const d = S?.tokens?.find((x) => x.id === id);
+    if (!d) return;
+    const r = d.bj || {};
+    const cur = r.prize ? `${r.prize.src}:${r.prize.key}` : '';
+    const group = (label, src, list) => `<optgroup label="${esc(t(label))}">${list
+      .map((x) => `<option value="${src}:${esc(x.key)}" ${cur === `${src}:${x.key}` ? 'selected' : ''}>${esc(nm(x))}</option>`).join('')}</optgroup>`;
+    const played = Object.keys(r.plays || {}).length;
+    cfg.innerHTML = `<form class="bj-cfg-box">
+      <h3>${t('El Tigre: prize and hands')}</h3>
+      <label>${t('When a player wins')}<select name="prize"><option value="">${t('Double the stake')}</option>
+        ${group('Gear', 'gear', GEAR)}${group('Artifacts', 'artifact', ARTIFACTS)}${group('Scrap', 'scrap', SCRAP)}</select></label>
+      <label>${t('Hands per player (0 = no limit)')}<input name="limit" type="number" min="0" max="99" value="${r.limit ?? 1}"></label>
+      <div class="bj-cfg-row">
+        <button type="button" class="btn" data-cfg="shuffle" title="${esc(t('Deal to everyone again'))}">${t('Shuffle')}${played ? ` · ${t('{n} played', { n: played })}` : ''}</button>
+        <span style="flex:1"></span>
+        <button type="button" class="btn" data-cfg="cancel">${t('Cancel')}</button>
+        <button class="btn primary">${t('Save')}</button>
+      </div></form>`;
+    cfg.classList.remove('hidden');
+    cfg.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const res = await send('bj:config', { id, prize: f.get('prize'), limit: Number(f.get('limit')) });
+      if (!res?.error) { toast('Saved.'); cfg.classList.add('hidden'); }
+    };
+    cfg.querySelector('[data-cfg=cancel]').onclick = () => cfg.classList.add('hidden');
+    cfg.querySelector('[data-cfg=shuffle]').onclick = async () => {
+      const res = await send('bj:reset', { id });
+      if (!res?.error) { toast('Shuffle'); cfg.classList.add('hidden'); }
+    };
+  }
+  cfg.addEventListener('click', (e) => { if (e.target === cfg) cfg.classList.add('hidden'); });
+
+  return { update, configure, reset: (id) => send('bj:reset', { id }) };
 }
