@@ -224,9 +224,9 @@ test('resources go on the table too, and bullets make it best of three', async (
   st = await wait;
   const mine = st.tokens.find((t) => t.owner === me.playerId);
   const sit = async () => {
-    await emit(pl, 'token:move', { id: mine.id, x: 6, y: 5 });
-    const w = nextState(pl, (s) => s.bj);
     await emit(pl, 'token:move', { id: mine.id, x: 9, y: 5 });
+    const w = nextState(pl, (s) => s.bj);
+    await emit(pl, 'talk:open', { id: dealer.id });
     await w;
     await emit(pl, 'bj:play', { yes: true });
   };
