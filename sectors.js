@@ -47,7 +47,7 @@ export const ITEM_KINDS = {
 };
 
 // Every tile character the generator or the GM's brush may use.
-export const TILES = '.,;"Ttk~w%jasor#Bv=_-cmpfhxReFDLHUCZX';
+export const TILES = '.,;"Ttk~w%jasor#Bv=_-cmpfhxReFDLHUCZXldubGPNIzAynEOgSWK';
 export const SIZES = { p: [32, 24], m: [48, 36], g: [64, 48], gg: [96, 72] };
 
 // ---------- seeded randomness ----------
@@ -129,7 +129,7 @@ function blob(g, r, cx, cy, rx, ry, fn) {
 
 // a building: walls, floor, a few doorways, some furniture.
 // decay 0..1 knocks holes in walls and drops rubble.
-function building(g, r, x0, y0, w, h, { wall = '#', floor = '=', decay = 0.1, vines = 0, furniture = 0.04, rubble = 0.05, rooms = true } = {}) {
+function building(g, r, x0, y0, w, h, { wall = '#', floor = '=', decay = 0.1, vines = 0, furniture = 0.04, rubble = 0.05, rooms = true, shelves = 0 } = {}) {
   g.rect(x0, y0, w, h, floor);
   for (let x = x0; x < x0 + w; x++) { g.set(x, y0, wall); g.set(x, y0 + h - 1, wall); }
   for (let y = y0; y < y0 + h; y++) { g.set(x0, y, wall); g.set(x0 + w - 1, y, wall); }
@@ -161,9 +161,21 @@ function building(g, r, x0, y0, w, h, { wall = '#', floor = '=', decay = 0.1, vi
         else if (r.chance(vines)) g.set(x, y, 'v');
       } else if (t === floor) {
         if (r.chance(rubble + decay * 0.3)) g.set(x, y, 'r');
-        else if (r.chance(furniture)) g.set(x, y, 'e');
+        else if (r.chance(furniture)) g.set(x, y, r.chance(shelves) ? (r.chance(0.5) ? 'S' : 'g') : 'e');
       }
     }
+}
+
+// a few things lying about, each on cells `where` allows: [tile, chance] pairs
+function sprinkle(g, r, list, where) {
+  for (const [c, p] of list) scatter(g, r, c, p, where);
+}
+
+// a straight line of `c` across the map that leaves buildings standing
+function rail(g, r, c = 'A', horizontal = r.chance(0.5)) {
+  const keep = '#BvhWU=NIexmSgKCLH';
+  const at = horizontal ? r.int(4, g.rows - 5) : r.int(6, g.cols - 5);
+  wander(g, r, (x, y) => (keep.includes(g.get(x, y)) ? g.get(x, y) : c), { width: 1, horizontal, at, jitter: 0 });
 }
 
 // a grid of city blocks with roads between them
@@ -184,6 +196,12 @@ function city(g, r, opt) {
     for (const x of xs) for (let y = 0; y < g.rows; y += 2) if (g.get(x + 1, y) === '_') g.set(x + 1, y, '-');
     for (const y of ys) for (let x = 0; x < g.cols; x += 2) if (g.get(x, y + 1) === '_') g.set(x, y + 1, '-');
   }
+  // cracked sidewalks along the roads, an old power pole now and then
+  const road4 = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => '_-'.includes(g.get(x + dx, y + dy) || 'Q'));
+  g.each((x, y, t) => {
+    if (t !== ground || !road4(x, y) || r.chance(decay * 0.7)) return;
+    g.set(x, y, (x * 7 + y * 3) % 11 === 0 && r.chance(0.6) ? 'E' : 'l');
+  });
   // blocks
   const bx = [0, ...xs.map((x) => x + roadW), g.cols];
   const by = [0, ...ys.map((y) => y + roadW), g.rows];
@@ -200,16 +218,19 @@ function city(g, r, opt) {
       }
       const w = r.int(Math.min(6, x1 - x0), x1 - x0 + 1), h = r.int(Math.min(6, y1 - y0), y1 - y0 + 1);
       const ox = x0 + r.int(0, x1 - x0 + 1 - w), oy = y0 + r.int(0, y1 - y0 + 1 - h);
-      building(g, r, ox, oy, w, h, { wall: r.chance(0.35) ? 'B' : wall, decay, vines, rubble });
+      building(g, r, ox, oy, w, h, { wall: r.chance(0.35) ? 'B' : r.chance(0.08) ? 'W' : wall, floor: r.pick(['=', '=', 'N', 'I']), decay, vines, rubble, shelves: 0.35 });
     }
-  // cars, rubble, plants
+  // cars, rubble, junk, plants
   scatter(g, r, 'c', cars, (t) => t === '_');
   scatter(g, r, 'r', rubble, (t) => t === ground || t === '_');
+  scatter(g, r, 'P', 0.012, (t) => t === '_');
+  scatter(g, r, 'G', 0.05 + decay * 0.3, (t) => t === 'l');
+  sprinkle(g, r, [['y', 0.004], ['g', 0.003], ['b', 0.002 + decay * 0.006]], (t) => t === ground);
   if (overgrowth) {
     const n = noise(r.int(1, 1e9), 7);
     g.each((x, y, t) => {
       const v = n(x, y);
-      if (v < overgrowth && ['.', '_', '-', ',', 'r'].includes(t)) g.set(x, y, r.chance(0.3) ? 'T' : r.chance(0.5) ? '"' : ';');
+      if (v < overgrowth && ['.', '_', '-', ',', 'r', 'l', 'G', 'P'].includes(t)) g.set(x, y, r.chance(0.3) ? 'T' : r.chance(0.5) ? '"' : ';');
       else if (v < overgrowth + 0.15 && ['.', '_', '-'].includes(t) && r.chance(0.4)) g.set(x, y, ',');
     });
   }
@@ -225,16 +246,27 @@ const GEN = {
     scatter(g, r, 'T', 0.015, (t) => t !== '"');
     scatter(g, r, 't', 0.01);
     scatter(g, r, 'o', 0.006);
-    wander(g, r, '.', { width: 2, horizontal: true, jitter: 0.25 });
-    // old fence lines
+    // dry patches where the soil cracked open
+    const d = noise(r.int(1, 1e9), 5);
+    g.each((x, y, t) => { if (t === ',' && d(x, y) > 0.72) g.set(x, y, r.chance(0.8) ? 'd' : '.'); });
+    sprinkle(g, r, [['u', 0.008], ['b', 0.002]], (t) => t === ';');
+    const road = wander(g, r, '.', { width: 2, horizontal: true, jitter: 0.25 });
+    // the old power line along the road
+    for (const [x, y] of road) if (x % 9 === 4 && g.get(x, y - 1) !== '.' && r.chance(0.7)) g.set(x, y - 1, 'E');
+    // old fence lines, overgrown with thorns
     for (let i = 0; i < 3; i++) {
       const y = r.int(3, g.rows - 4), x0 = r.int(0, g.cols / 2), len = r.int(8, g.cols / 2);
-      for (let x = x0; x < x0 + len; x++) if (r.chance(0.85)) g.set(x, y, 'f');
+      for (let x = x0; x < x0 + len; x++) {
+        if (r.chance(0.85)) g.set(x, y, 'f');
+        if (r.chance(0.25) && g.get(x, y + 1) !== 'f') g.set(x, y + 1, 'z');
+      }
     }
-    // a ruined farmhouse and a dead tractor
+    // a ruined farmhouse, a dead tractor, a barn's leftovers
     const fx = r.int(4, g.cols - 14), fy = r.int(4, g.rows - 12);
-    building(g, r, fx, fy, r.int(8, 11), r.int(6, 8), { wall: 'B', decay: 0.25, rubble: 0.1 });
+    building(g, r, fx, fy, r.int(8, 11), r.int(6, 8), { wall: 'B', floor: 'N', decay: 0.25, rubble: 0.1 });
     g.set(fx + r.int(-3, 12), fy + r.int(9, 11), 'm');
+    g.set(fx + r.int(-3, 12), fy + r.int(9, 11), 'y');
+    g.set(fx + r.int(-3, 12), fy - r.int(2, 3), 'g');
     // a pond
     blob(g, r, r.int(6, g.cols - 7), r.int(5, g.rows - 6), r.int(3, 5), r.int(2, 4), (x, y, d) => g.set(x, y, d < 0.6 ? 'w' : d < 0.85 ? '~' : 'j'));
   },
@@ -255,14 +287,22 @@ const GEN = {
     scatter(g, r, 'c', 0.004, (t) => t === 'a');
     scatter(g, r, 't', 0.01, (t) => t === '.' || t === 'a');
     scatter(g, r, 'r', 0.03, (t) => t === 'a' || t === '.');
+    // glass fused by the blast, cracked earth, bones, holes into what lies under
+    scatter(g, r, 'G', 0.06, (t) => t === 's');
+    scatter(g, r, 'd', 0.25, (t) => t === '.');
+    sprinkle(g, r, [['b', 0.005], ['y', 0.002]], (t) => t === 'a' || t === 'd');
+    for (let i = 0; i < r.int(1, 3); i++) g.set(r.int(6, g.cols - 4), r.int(3, g.rows - 4), 'O');
   },
 
   deserto(g, r) {
     const n = noise(r.int(1, 1e9), 8);
-    g.each((x, y) => { const v = n(x, y); g.set(x, y, v < 0.35 ? 's' : v > 0.8 ? '.' : 'a'); });
-    // a buried highway
+    g.each((x, y) => { const v = n(x, y); g.set(x, y, v < 0.35 ? 's' : v > 0.8 ? (v > 0.88 ? '.' : 'd') : v > 0.7 && r.chance(0.3) ? 'd' : 'a'); });
+    // a buried highway with the stumps of its power poles
     const p = wander(g, r, (x, y) => (r.chance(0.35) ? 'a' : '_'), { width: 3, horizontal: r.chance(0.5), jitter: 0.12 });
     for (const [x, y] of p) if (r.chance(0.03)) g.set(x, y, 'c');
+    for (const [x, y] of p) if ((x + y) % 13 === 0 && r.chance(0.3)) g.set(x, y, r.chance(0.5) ? 'E' : 'P');
+    sprinkle(g, r, [['b', 0.006], ['G', 0.004]], (t) => t === 'a' || t === 'd');
+    for (let i = 0; i < r.int(0, 2); i++) g.set(r.int(6, g.cols - 4), r.int(3, g.rows - 4), 'O');
     scatter(g, r, 't', 0.012, (t) => t === '.' || t === 'a');
     scatter(g, r, 'o', 0.012);
     scatter(g, r, 'r', 0.01);
@@ -286,9 +326,12 @@ const GEN = {
       const x = r.int(3, g.cols - w - 3), y = r.int(3, g.rows - h - 3);
       if (halls.some((o) => x < o.x + o.w + 3 && x + w + 3 > o.x && y < o.y + o.h + 3 && y + h + 3 > o.y)) continue;
       halls.push({ x, y, w, h });
-      building(g, r, x, y, w, h, { wall: '#', floor: 'x', decay: 0.12, rubble: 0.04, furniture: 0, rooms: r.chance(0.5) });
-      // machines in rows
-      for (let yy = y + 2; yy < y + h - 2; yy += 3) for (let xx = x + 2; xx < x + w - 2; xx += r.int(2, 4)) if (g.get(xx, yy) === 'x' && r.chance(0.6)) g.set(xx, yy, 'm');
+      const store = r.chance(0.3); // a warehouse: tiled floor, shelves and crates instead of machines
+      const fl = store ? 'I' : 'x';
+      building(g, r, x, y, w, h, { wall: '#', floor: fl, decay: 0.12, rubble: 0.04, furniture: 0, rooms: r.chance(0.5) });
+      // machines (or shelves) in rows
+      for (let yy = y + 2; yy < y + h - 2; yy += 3) for (let xx = x + 2; xx < x + w - 2; xx += r.int(2, 4)) if (g.get(xx, yy) === fl && r.chance(0.6)) g.set(xx, yy, store ? (r.chance(0.7) ? 'S' : 'g') : r.chance(0.85) ? 'm' : 'y');
+      scatter(g, r, 'P', 0.03, (t, xx, yy) => t === 'x' && xx > x && xx < x + w && yy > y && yy < y + h);
     }
     // pipes between halls
     for (let i = 0; i + 1 < halls.length; i++) {
@@ -301,6 +344,16 @@ const GEN = {
     scatter(g, r, 'c', 0.006, (t) => t === '_');
     scatter(g, r, 'r', 0.03, (t) => t === '.' || t === '_');
     scatter(g, r, 'm', 0.004, (t) => t === '.');
+    // a freight line, containers stacked in the yard, drums, oil and glass
+    rail(g, r, 'A', true);
+    for (let i = 0; i < r.int(2, 5); i++) {
+      const horiz = r.chance(0.6), len = r.int(2, 4), x = r.int(4, g.cols - 8), y = r.int(4, g.rows - 6);
+      const cells = Array.from({ length: len }, (_, k) => (horiz ? [x + k, y] : [x, y + k]));
+      if (cells.every(([cx, cy]) => '._,'.includes(g.get(cx, cy)))) for (const [cx, cy] of cells) g.set(cx, cy, 'K');
+    }
+    sprinkle(g, r, [['y', 0.008], ['g', 0.004]], (t) => t === '.' || t === '_');
+    scatter(g, r, 'P', 0.03, (t) => t === '_');
+    scatter(g, r, 'G', 0.01, (t) => t === '.');
     for (let i = 0; i < 4; i++) blob(g, r, r.int(3, g.cols - 4), r.int(3, g.rows - 4), r.int(1, 3), r.int(1, 2), (x, y) => { if ('._,'.includes(g.get(x, y))) g.set(x, y, 'R'); });
   },
 
@@ -310,10 +363,11 @@ const GEN = {
     g.each((x, y) => { const v = n(x, y) * 0.7 + m(x, y) * 0.3; g.set(x, y, v > 0.5 ? (r.chance(0.8) ? 'T' : '"') : v > 0.4 ? (r.chance(0.35) ? 'T' : '"') : v > 0.32 ? ',' : ';'); });
     scatter(g, r, 'k', 0.01, (t) => t === ';' || t === '"');
     scatter(g, r, 'o', 0.006);
+    sprinkle(g, r, [['u', 0.03], ['z', 0.025], ['b', 0.002]], (t) => t === ';' || t === ',');
     wander(g, r, (x, y, k) => (k === 0 ? '~' : r.chance(0.5) ? '~' : 'w'), { width: 2, horizontal: r.chance(0.5), jitter: 0.4 });
     wander(g, r, (x, y) => (g.get(x, y) === '~' || g.get(x, y) === 'w' ? 'k' : '.'), { width: 1, horizontal: true, jitter: 0.45 });
     // overgrown hunter's cabin
-    building(g, r, r.int(3, g.cols - 10), r.int(3, g.rows - 9), r.int(6, 8), r.int(5, 7), { wall: 'h', floor: '=', decay: 0.15, vines: 0.4, rooms: false });
+    building(g, r, r.int(3, g.cols - 10), r.int(3, g.rows - 9), r.int(6, 8), r.int(5, 7), { wall: r.chance(0.5) ? 'W' : 'h', floor: 'N', decay: 0.15, vines: 0.4, rooms: false });
   },
 
   mata_morta(g, r) {
@@ -322,6 +376,9 @@ const GEN = {
     scatter(g, r, 'k', 0.025, (t) => t !== 't');
     scatter(g, r, 'o', 0.01);
     scatter(g, r, ',', 0.05, (t) => t === '.');
+    const d = noise(r.int(1, 1e9), 4);
+    g.each((x, y, t) => { if (t === '.' && d(x, y) > 0.68) g.set(x, y, 'd'); });
+    sprinkle(g, r, [['b', 0.006], ['u', 0.01], ['z', 0.025]], (t) => t === '.' || t === 'a' || t === 'd');
     wander(g, r, '.', { width: 1, horizontal: r.chance(0.5), jitter: 0.5 });
     for (let i = 0; i < 2; i++) blob(g, r, r.int(4, g.cols - 5), r.int(4, g.rows - 5), r.int(2, 4), r.int(2, 3), (x, y, d) => g.set(x, y, d < 0.6 ? 'R' : 's'));
     // a burnt-out car on an old track
@@ -334,6 +391,8 @@ const GEN = {
     scatter(g, r, 'T', 0.02, (t) => t === '"');
     scatter(g, r, 't', 0.015);
     scatter(g, r, 'o', 0.008);
+    scatter(g, r, 'z', 0.06, (t) => t === '"');
+    sprinkle(g, r, [['b', 0.003], ['u', 0.004], ['y', 0.002]], (t) => t === '.' || t === ',');
     // trampled trails
     wander(g, r, '.', { width: 1, horizontal: true, jitter: 0.5 });
     wander(g, r, '.', { width: 1, horizontal: false, jitter: 0.5 });
@@ -351,11 +410,13 @@ const GEN = {
     scatter(g, r, 't', 0.03, (t) => t === '%' || t === ';');
     scatter(g, r, 'j', 0.05, (t) => t === '%' || t === '~');
     scatter(g, r, 'R', 0.006, (t) => t === '%');
+    scatter(g, r, 'u', 0.04, (t) => t === '%' || t === ';');
+    sprinkle(g, r, [['b', 0.003], ['y', 0.003]], (t) => t === '%');
     // a rotting boardwalk
     const p = wander(g, r, 'k', { width: 1, horizontal: true, jitter: 0.3 });
     for (const [x, y] of p) if (r.chance(0.1)) g.set(x, y, '~');
     // stilt house
-    building(g, r, r.int(4, g.cols - 10), r.int(4, g.rows - 9), r.int(6, 8), r.int(5, 6), { wall: 'h', floor: 'k', decay: 0.2, rooms: false });
+    building(g, r, r.int(4, g.cols - 10), r.int(4, g.rows - 9), r.int(6, 8), r.int(5, 6), { wall: r.chance(0.5) ? 'W' : 'h', floor: 'k', decay: 0.2, rooms: false });
   },
 
   povoado(g, r) {
@@ -378,7 +439,7 @@ const GEN = {
       if (placed.some((o) => x < o.x + o.w + 1 && x + w + 1 > o.x && y < o.y + o.h + 1 && y + h + 1 > o.y)) continue;
       placed.push({ x, y, w, h });
       if (r.chance(0.3)) { g.set(x + 1, y + 1, 'D'); g.set(x + 2, y + 1, 'D'); }
-      else building(g, r, x, y, w, h, { wall: 'h', floor: '=', decay: 0.05, rooms: false, furniture: 0.12 });
+      else building(g, r, x, y, w, h, { wall: r.chance(0.5) ? 'W' : 'h', floor: r.chance(0.5) ? 'N' : '=', decay: 0.05, rooms: false, furniture: 0.12, shelves: 0.25 });
     }
     // fire pit in the square, gardens
     g.set(cx, cy, 'F');
@@ -389,12 +450,28 @@ const GEN = {
     }
     scatter(g, r, 'r', 0.01, (t) => t === '.');
     scatter(g, r, 'T', 0.01, (t) => t === ',');
+    // stores in the open, and sandbags beside both gates
+    sprinkle(g, r, [['y', 0.006], ['g', 0.005]], (t, x, y) => t === '.' && Math.hypot((x - cx) / rx, (y - cy) / ry) < 0.85);
+    for (const side of [-1, 1]) {
+      const gx = Math.round(cx + side * rx);
+      for (const dy of [-3, -2, 2, 3]) if (g.get(gx + side * 2, cy + dy) !== 'f') g.set(gx + side * 2, cy + dy, 'n');
+    }
   },
 
-  ruinas_desabando(g, r) { city(g, r, { ground: '.', decay: 0.45, rubble: 0.12, cars: 0.05, overgrowth: 0.08 }); scatter(g, r, 'o', 0.01); },
-  ruinas_deterioradas(g, r) { city(g, r, { ground: '.', decay: 0.2, rubble: 0.05, cars: 0.05, overgrowth: 0.15, lanes: true }); },
-  ruinas_encobertas(g, r) { city(g, r, { ground: ';', decay: 0.2, vines: 0.45, rubble: 0.03, cars: 0.03, overgrowth: 0.42, trees: 0.04 }); },
-  ruinas_intactas(g, r) { city(g, r, { ground: '.', decay: 0.02, rubble: 0.01, cars: 0.06, lanes: true }); scatter(g, r, ',', 0.03, (t) => t === '.'); },
+  ruinas_desabando(g, r) {
+    city(g, r, { ground: '.', decay: 0.45, rubble: 0.12, cars: 0.05, overgrowth: 0.08 });
+    scatter(g, r, 'o', 0.01);
+    // the street caved in here and there; someone held a crossing with sandbags
+    for (let i = 0; i < r.int(2, 4); i++) { const x = r.int(6, g.cols - 4), y = r.int(3, g.rows - 4); if ('_-r.'.includes(g.get(x, y))) g.set(x, y, 'O'); }
+    const bx = r.int(8, g.cols - 10), by = r.int(4, g.rows - 6);
+    for (let k = 0; k < 6; k++) if (k !== 2 && '_-.lr'.includes(g.get(bx + k, by))) g.set(bx + k, by, 'n');
+  },
+  ruinas_deterioradas(g, r) { city(g, r, { ground: '.', decay: 0.2, rubble: 0.05, cars: 0.05, overgrowth: 0.15, lanes: true }); if (r.chance(0.5)) rail(g, r); },
+  ruinas_encobertas(g, r) {
+    city(g, r, { ground: ';', decay: 0.2, vines: 0.45, rubble: 0.03, cars: 0.03, overgrowth: 0.42, trees: 0.04 });
+    sprinkle(g, r, [['u', 0.025], ['z', 0.02]], (t) => t === ';' || t === '"');
+  },
+  ruinas_intactas(g, r) { city(g, r, { ground: '.', decay: 0.02, rubble: 0.01, cars: 0.06, lanes: true }); scatter(g, r, ',', 0.03, (t) => t === '.'); rail(g, r); },
 };
 
 // ---------- the five Special Zone Sectors (book chapter 15) ----------
@@ -804,13 +881,13 @@ Object.assign(GEN, SPECIAL);
 
 // what each find is likely hidden in
 const HIDE = {
-  artifact: ['=', 'x', 'e', 'r', 'm'],
-  scrap: ['r', 'c', 'm', 'e', 'x', '=', 'p'],
-  grub: ['=', 'e', ';', 'T', 'D', '"'],
-  water: ['~', 'j', '=', 'c', 'e'],
-  bullets: ['=', 'e', 'c', 'r'],
+  artifact: ['=', 'x', 'e', 'r', 'm', 'N', 'I', 'b'],
+  scrap: ['r', 'c', 'm', 'e', 'x', '=', 'p', 'G', 'P', 'A'],
+  grub: ['=', 'e', ';', 'T', 'D', '"', 'u', 'N'],
+  water: ['~', 'j', '=', 'c', 'e', 'I'],
+  bullets: ['=', 'e', 'c', 'r', 'b', 'N'],
 };
-const FILLER = '.,;"a_-skx%=';
+const FILLER = '.,;"a_-skx%=ldNI';
 
 function place(g, r, kind, taken, ok = () => true) {
   const pref = HIDE[kind] || FILLER;
@@ -903,8 +980,8 @@ function connect(tiles, cols, rows, starts) {
 }
 
 // ---------- floors ----------
-const BUILDING = new Set(['#', 'B', 'v', 'h', 'U', '=', 'x', 'e', 'L', 'C']);
-const WALL = new Set(['#', 'B', 'v', 'h', 'U', 'C']);
+const BUILDING = new Set(['#', 'B', 'v', 'h', 'U', '=', 'x', 'e', 'L', 'C', 'W', 'N', 'I', 'S']);
+const WALL = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'W']);
 
 export function ensureFloors(s) {
   if (!Array.isArray(s.floors) || !s.floors.length) s.floors = [{ level: 0, name: 'Térreo' }];
