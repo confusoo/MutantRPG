@@ -84,8 +84,6 @@ export class Walker {
 
   tick(now) {
     this.showStick();
-    const t = this.cell && this.token();
-    if (t && t.id === this.cell.id) this.follow(t, now);
     if (this.cell && !this.inflight && now >= this.next + 60) this.cell = null;
     const d = this.dir;
     if (!d || this.stuck || !this.view.state || now < this.next || this.inflight >= 2) return;
@@ -102,11 +100,14 @@ export class Walker {
       this.next = now + 120;
       return;
     }
-    this.view.glideFrom(tok.id, tok.x, tok.y);
+    // keep the beat: a step that follows another starts when that one ended,
+    // not at the next frame, so a steady walk has no hitch between squares
+    const at = this.cell && now - this.next < 50 ? this.next : now;
+    this.view.glideFrom(tok.id, tok.x, tok.y, at);
     tok.x = nx;
     tok.y = ny;
     this.cell = { id: tok.id, x: nx, y: ny, dir: d };
-    this.next = now + STEP_MS;
+    this.next = at + STEP_MS;
     this.send(tok, nx, ny, d);
   }
 
@@ -124,21 +125,6 @@ export class Walker {
       this.view.glides.delete(tok.id);
       this.view.dirty = true;
     });
-  }
-
-  // keep the walker on screen, scrolling smoothly as it nears an edge
-  follow(t, now) {
-    const v = this.view, p = v.glidePos(t.id, now) || t;
-    const u = v.cam.z * v.g, w = v.c.clientWidth, h = v.c.clientHeight;
-    const x = (p.x + t.size / 2) * u + v.cam.x, y = (p.y + t.size / 2) * u + v.cam.y;
-    const [x0, x1, y0, y1] = [w * 0.28, w * 0.72, h * 0.28, h * 0.62];
-    const dx = x < x0 ? x0 - x : x > x1 ? x1 - x : 0;
-    const dy = y < y0 ? y0 - y : y > y1 ? y1 - y : 0;
-    if (dx || dy) {
-      v.cam.x += dx * 0.25;
-      v.cam.y += dy * 0.25;
-      v.dirty = true;
-    }
   }
 
   // ---------- joystick for phones and tablets ----------
