@@ -1,7 +1,8 @@
 // Original pixel-art tileset for the Zone sectors, drawn in code: every tile is
 // a 16x16 sprite painted pixel by pixel with a seeded random, in a few
 // variants so large maps don't look stamped. Nothing here comes from an image.
-import {paintCamp} from './camp-art.js';
+import { camp as props } from './camp.js';
+import { paintCamp, campLayer } from './camp-art.js';
 export const T = 16;
 const VARIANTS = 4;
 
@@ -348,14 +349,20 @@ function fence(P, n) {
 }
 
 // Draw a whole sector at 16 px per cell. Returns a canvas.
-export function renderSector({ tiles, cols, rows, below, camp }) {
+export function renderSector({ tiles, cols, rows, below, camp, layers }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
   cv.width = cols * T;
   cv.height = rows * T;
   const ctx = cv.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : tiles[y * cols + x]);
+  // Hide legacy one-cell icons under custom props without changing movement or saved tiles.
+  const ground = camp ? tiles.replace(/[Ttc]/g, ',').split('') : tiles;
+  if (camp) for (const { x, y, tile } of props) {
+    const i = y * cols + x;
+    if (ground[i] === tile && tile !== 'w' && tile !== 'k') ground[i] = ',';
+  }
+  const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : ground[y * cols + x]);
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++) {
       const ch = at(x, y);
@@ -379,7 +386,12 @@ export function renderSector({ tiles, cols, rows, below, camp }) {
       // soft shore where water meets land
       if ((ch === '~' || ch === 'w') && at(x, y - 1) && !'~wj'.includes(at(x, y - 1))) { ctx.fillStyle = 'rgba(160,170,140,0.35)'; ctx.fillRect(x * T, y * T, T, 1); }
     }
-  if (camp) paintCamp(ctx, at, rnd, hash);
+  if (camp) {
+    paintCamp(ctx, at, rnd, hash, tiles, cols);
+    const draw = campLayer(tiles, cols, rnd, hash);
+    if (layers) layers.push(draw);
+    else draw(ctx, T);
+  }
   return cv;
 }
 

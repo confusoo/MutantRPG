@@ -298,3 +298,14 @@ test('Camp has no asphalt, road markings or unreachable story props',async()=>{
   }
  }
 });
+
+test('Camp props use one-cell humans as reference across all size variants', async () => {
+  const { camp } = await import('../public/camp.js');
+  const { propWidth } = await import('../public/camp-art.js');
+  const widths = (kind) => camp.filter(p => p.kind === kind).map(propWidth);
+  assert.ok(camp.every(p => propWidth(p) > 0));
+  assert.ok(widths('tent').every(w => w >= 1.5 && w <= 2.5));
+  assert.ok(widths('stall').every(w => w >= 2 && w <= 2.5));
+  assert.ok(Math.max(...widths('tent')) * 2 < Math.min(...widths('bus')));
+  assert.ok(Math.max(...widths('fire')) < Math.min(...widths('tent')));
+});

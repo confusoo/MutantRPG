@@ -21,7 +21,8 @@ export class MapView {
     this.paint = null;
     this.dirty = true;
     this.fitted = false;
-    this.ground = null; // rendered sector canvas
+    this.ground = null;
+    this.layers = []; // cached scenery drawn at the same zoom as tokens
     this.groundKey = '';
     this.brush = '.';
 
@@ -68,7 +69,8 @@ export class MapView {
     const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below ? 'b' : ''}` : '';
     if (key !== this.groundKey) {
       this.groundKey = key;
-      this.ground = sec ? renderSector({ camp: sec.camp, tiles: sec.tiles, cols: state.map.cols, rows: state.map.rows, below: sec.below }) : null;
+      this.layers = [];
+      this.ground = sec ? renderSector({ layers: this.layers, camp: sec.camp, tiles: sec.tiles, cols: state.map.cols, rows: state.map.rows, below: sec.below }) : null;
       if (sec?.id !== prevSector && this.fitted) this.fit();
       this.focusPending = !!sec && !state.isGM;
     }
@@ -314,6 +316,7 @@ export class MapView {
     if (this.ground) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.ground, 0, 0, W, H);
+      for (const draw of this.layers) draw(ctx, g);
       ctx.imageSmoothingEnabled = true;
     } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
     else {

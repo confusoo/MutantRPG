@@ -1,6 +1,25 @@
 import { camp } from './camp.js';
 
-// Multi-cell pixel art, painted once into the sector's cached ground canvas.
+// One human token occupies one grid cell. Source widths exclude cast shadows.
+// Keep canvas shelters slightly smaller than stalls, and both well below a bus.
+const dimensions = {
+  tent: [56, 1.95],
+  stall: [54, 2.25],
+  car: [36, 2.35],
+  bus: [68, 5.7],
+  tower: [32, 2.1],
+  boat: [52, 3.2],
+  fire: [22, 0.9],
+  line: [46, 2.8],
+  sign: [19, 0.8],
+  hulk: [90, 12],
+  stack: [50, 5.2],
+};
+export function propWidth({ kind, size }) {
+  const variation = kind === 'tent' || kind === 'stall' ? 0.5 : 0.75;
+  return dimensions[kind][1] * (1 + (size - 1) * variation);
+}
+
 const dark = '#241d20',
   wood = '#71412c',
   rust = '#a74a2e',
@@ -328,30 +347,54 @@ function wornEarth(ctx, at, hash) {
     }
   ctx.putImageData(frame, 0, 0);
 }
-function pennants(b, x, y, w, sag) {
-  for (let i = 0; i <= w; i++) {
-    const h = y + sag * Math.sin((Math.PI * i) / w);
-    b.rect(x + i, h, 1, 2, dark);
-    if (i % 16 === 4)
-      for (let j = 0; j < 10; j++)
-        b.rect(x + i + j / 2, h + 2 + j, 10 - j, 1, [gold, '#df5536', '#68c5b7', light][Math.floor(i / 16) % 4]);
+// Tie the pennants to the actual roof positions, even if a stall is repainted.
+function garland(b, left, right) {
+  const roof = (stall) => (stall.y + 13 / 16 - (32 * propWidth(stall)) / dimensions.stall[0]) * 16;
+  const start = roof(left),
+    end = roof(right);
+  const width = (right.x - left.x) * 16;
+  for (let i = 0; i <= width; i++) {
+    const t = i / width,
+      x = left.x * 16 + 8 + i;
+    const h = start + (end - start) * t + 10 * Math.sin(Math.PI * t);
+    b.rect(x, h, 1, 1, dark);
+    if (i % 12 === 4)
+      for (let j = 0; j < 5; j++)
+        b.rect(x + j / 2, h + 1 + j, 5 - j, 1, [gold, '#df5536', '#68c5b7', light][Math.floor(i / 12) % 4]);
   }
 }
-export function paintCamp(ctx, at, seeded, hash) {
+export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
   const b = brush(ctx, seeded(88));
   // Twilight cast and soft, worn edges on the footpaths.
   b.rect(0, 0, ctx.canvas.width, ctx.canvas.height, '#26162630');
   wornEarth(ctx, at, hash);
-  pennants(b, 56 * 16, 53 * 16, 126, -44);
-  pennants(b, 64 * 16 + 8, 49 * 16, 128, 26);
-  pennants(b, 59 * 16, 59 * 16, 165, 14);
   for (let y = 0; y < ctx.canvas.height / 16; y++)
     for (let x = 0; x < ctx.canvas.width / 16; x++) {
-      const ch = at(x, y),
+      const ch = tiles[y * cols + x],
         r = seeded(hash(x, y)),
         u = x * 16 + 8,
         v = y * 16 + 8;
-      if (ch === 'T' || ch === 't') {
+      if (ch === 'c' && !camp.some((p) => p.x === x && p.y === y)) {
+        // The Zone's car icon fits a single tile. Give wrecks a full silhouette here.
+        ctx.save();
+        ctx.translate(u, v + 5);
+        const scale = (propWidth({ kind: 'car', size: 1 }) * 16) / 36;
+        ctx.scale(scale, scale);
+        const body = r() < 0.5 ? '#884426' : '#596254';
+        b.oval(1, 0, 18, 3, '#20171599');
+        b.rect(-18, -8, 36, 8, dark);
+        b.rect(-17, -7, 34, 5, body);
+        b.rect(-11, -13, 20, 6, dark);
+        b.rect(-10, -14, 18, 2, body);
+        for (const i of [-9, 1]) b.rect(i, -12, 7, 4, '#40505a');
+        for (const i of [-11, 10]) {
+          b.oval(i, -1, 4, 4, dark);
+          b.oval(i, -1, 2, 2, wood);
+        }
+        b.rect(14, -7, 3, 2, '#d0a864');
+        b.line(-5, -5, 2, -4, rust);
+        ctx.restore();
+      } else if (ch === 'T' || ch === 't') {
         b.oval(u + 4, v + 5, 9, 4, '#221b1d66');
         b.line(u, v + 5, u - 2, v - 10, dark, 3);
         b.line(u, v, u + 7, v - 9, wood, 2);
@@ -373,16 +416,41 @@ export function paintCamp(ctx, at, seeded, hash) {
         }
       }
     }
-  for (const { x, y, tile, kind, variant, size } of camp) {
-    if (at(x, y) !== tile) continue;
-    ctx.save();
-    ctx.translate(x * 16 + 8, y * 16 + 13);
-    ctx.scale(size * 1.6, size * 1.6);
+  const stalls = camp.filter((p) => p.kind === 'stall' && tiles[p.y * cols + p.x] === p.tile);
+  for (const [a, bx] of [
+    [56, 64],
+    [64, 72],
+    [60, 69],
+  ]) {
+    const left = stalls.find((p) => p.x === a),
+      right = stalls.find((p) => p.x === bx);
+    if (left && right) garland(b, left, right);
+  }
+}
+
+// Cache at source resolution so signs and seams stay legible when zooming in.
+// The projected size is in cells, using the same transform as the tokens.
+export function campLayer(tiles, cols, seeded, hash) {
+  const props = [];
+  for (const prop of camp) {
+    const { x, y, tile, kind, variant } = prop;
+    if (tiles[y * cols + x] !== tile) continue;
+    const sprite = document.createElement('canvas');
+    sprite.width = 112;
+    sprite.height = 80;
+    const ctx = sprite.getContext('2d');
+    ctx.translate(56, 68);
     const p = brush(ctx, seeded(hash(x, y)));
     const draw = { tent: shelter, stall, bus: wreck, tower }[kind];
     if (draw) draw(p, variant);
     else if (kind === 'hulk' || kind === 'stack') ruins(p, kind);
     else details(p, kind);
-    ctx.restore();
+    const scale = propWidth(prop) / dimensions[kind][0];
+    props.push({ sprite, left: x + 0.5 - 56 * scale, top: y + 13 / 16 - 68 * scale, scale });
   }
+  return (ctx, cell) => {
+    for (const { sprite, left, top, scale } of props) {
+      ctx.drawImage(sprite, left * cell, top * cell, sprite.width * scale * cell, sprite.height * scale * cell);
+    }
+  };
 }

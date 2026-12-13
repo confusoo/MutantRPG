@@ -7,7 +7,7 @@ import path from 'node:path';
 const notes = [
   [
     'Arca do Povo • Acampamento',
-    'Siga as trilhas entre as barracas, procure o Mercante na feira e investigue as placas. Há cinco histórias escondidas pelo acampamento.',
+    'As barracas, bancas de feira e os objetos do acampamento agora seguem a escala dos personagens. O ajuste também vale para assentamentos já salvos.',
   ],
   [
     'Feira do Mercante',
