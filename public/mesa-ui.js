@@ -1,10 +1,10 @@
-import { GEAR, RECIPES, RES, load, slotFits } from '/shared/items.js';
+import { initCharacter } from './character.js';
+import { RECIPES, RES, load, slotFits } from '/shared/items.js';
 import { itemIconSvg as art } from './item-icons.js';
 import { avatarHtml } from './portraits.js';
 import { iconSvg } from './tokens.js';
 import {
-  origins,
-  template,
+  canCreate,
   dev,
   resources,
   projects,
@@ -25,7 +25,6 @@ import {
 } from './livro.js';
 
 export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
-  let origin = 'Gearhead';
   let S,
     m,
     a,
@@ -188,62 +187,10 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
         .join('')
     );
   }
+  const guide = initCharacter({send,esc:e,showTab,closeMesa:close});
   function creator() {
-    const [role, balas, grude, agua, keys] = origins[origin];
-    const { attrs, skills } = template(origin);
-    return box(
-      'Criação rápida',
-      sel(
-        'role',
-        'Papel',
-        choices(
-          Object.entries(origins),
-          (x) => x[0],
-          (x) => x[1][0],
-        ),
-        origin,
-        true,
-      ) +
-        '<div class="mv-hero">' +
-        avatarHtml({ role: origin }, 'mv-portrait') +
-        '<div><b>' +
-        role +
-        '</b>' +
-        stats({ attrs, dmg: s.dmg }) +
-        '</div></div>' +
-        note(
-          specialist[origin][0] +
-            ' 3 · ' +
-            Object.entries(skills)
-              .map(([k, n]) => skillLabels[k] + ' ' + n)
-              .join(' · '),
-        ) +
-        sel(
-          'talent',
-          'Talento',
-          choices(
-            talentList[origin],
-            (t) => t,
-            (t) => t,
-          ),
-        ) +
-        (keys
-          ? sel(
-              'item',
-              'Equipamento',
-              choices(
-                GEAR.filter((i) => keys.split(' ').includes(i.key)),
-                (i) => i.key,
-                (i) => i.pt,
-              ),
-            )
-          : '') +
-        (origin === 'Gearhead' ? cb('artifact', '1', 'Sortear artefato inicial', true) : '') +
-        input('dream', 'Qual é o seu sonho?') +
-        note(balas + 'D6 balas · ' + grude + 'D6 grude · ' + agua + 'D6 água · 1 mutação') +
-        b('Criar meu mutante', 'create', {}, 'hot'),
-      'Sugestão de ficha com 14 pontos de atributos e 10 de perícias. Você pode ajustar a distribuição antes da sessão.',
-    );
+    return box('Seu primeiro mutante', b('Criar personagem passo a passo','guide',{},'hot'),
+      'Escolha o papel, distribua pontos e role seus recursos. Você pode pausar e voltar nesta aba.');
   }
   function start() {
     const t = coords(selected),
@@ -291,15 +238,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
           ['bench', 'toolbox', 'Bancada', 'Gambiarras e reparos'],
           ['cards', 'diary', 'Mutante', 'Poderes e talentos'],
         ];
-    const fresh =
-      s &&
-      !s.created &&
-      s.role === 'Other' &&
-      !m.started &&
-      !m.ended &&
-      !s.items.length &&
-      !s.mutations &&
-      !Object.values(s.res).some(Boolean);
+    const fresh = canCreate(s,m);
     return (
       (fresh ? creator() : personal) +
       focus +
@@ -1201,6 +1140,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
     first = false;
     stamp = sig;
     was = f;
+    guide.update(S);
   }
   function quick(t) {
     if (!m?.book || !t) return;
@@ -1210,7 +1150,6 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
   }
   scroll.addEventListener('change', (ev) => {
     const el = ev.target;
-    if (el.name === 'role') origin = el.value;
     if (el.name === 'who') current = el.value;
     if (el.name === 'recipe') recipe = el.value;
     if (el.name === 'where') where = el.value;
@@ -1256,6 +1195,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
     const btn = ev.target.closest('[data-cmd]');
     if (!btn || busy) return;
     const z = JSON.parse(btn.dataset.cmd);
+    if (z.op === 'guide') return guide.open();
     if (z.op === 'go') return show(z.key);
     if (z.op === 'tab') {
       close();
@@ -1382,7 +1322,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
   root.addEventListener('click', click);
   bar.addEventListener('click', click);
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && open) close();
+    if (ev.key === 'Escape' && open && !document.querySelector('dialog[open]')) close();
   });
   mapView.api.inspect = quick;
   return { render, close, show };

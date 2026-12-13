@@ -1,3 +1,4 @@
+import { initNews } from './news.js';
 import { MapView } from './map.js';
 import { initSectors } from './sectors-ui.js';
 import { initCampaign } from './campaign.js';
@@ -609,5 +610,8 @@ import { initMesa } from './mesa-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView });
 $('#mv-bench').onclick = () => mesa.show('bench');
 
-// auto-join from link if we already hold a seat for it
-if (params.get('room') && seats.get(params.get('room').toUpperCase())) enter(params.get('room').toUpperCase());
+// Returning players see the current release before the creation dialog.
+initNews().finally(() => {
+  const room = params.get('room')?.toUpperCase();
+  if (!code && room && seats.get(room)) enter(room);
+});

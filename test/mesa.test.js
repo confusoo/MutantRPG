@@ -319,3 +319,63 @@ test('mutations, costs, forced failure and rest', () => {
   assert.equal(r.sheets.a.dmg.str, 0);
   assert.equal(r.sheets.a.res.grub, 1);
 });
+
+test('guided creation reserves cards, validates point pools and commits individual dice exactly once', async () => {
+  const { startingBuild, split } = await import('../public/livro.js');
+  const { r, send } = game();
+  r.sheets.a = blankSheet('A');
+  r.sheets.b = blankSheet('B');
+  send('a', 'drawOrigin');
+  send('b', 'drawOrigin');
+  const card = r.sheets.a.birthCard;
+  assert.notEqual(card, r.sheets.b.birthCard);
+  assert.throws(() => send('a', 'drawOrigin'));
+  const opts = {
+    guided: true,
+    role: 'Dog Handler',
+    name: 'Lua',
+    dogName: 'Sol',
+    look: 'Capa',
+    dream: 'Éden',
+    partner: 'B',
+    rival: 'C',
+    protect: 'D',
+    den: 'Ônibus',
+    loss: 'str',
+    talent: 'Sabujo',
+    item: 'chain',
+    card,
+    ...startingBuild('Dog Handler'),
+  };
+  opts.attrs = { str: 2, agi: 5, wit: 4, emp: 3 };
+  opts.skills.role = 1;
+  opts.skills.heal = 2;
+  for (const bad of [
+    { card: 'falsa' },
+    { attrs: { str: 5, agi: 2, wit: 4, emp: 3 } },
+    { attrs: { ...opts.attrs, str: 3 } },
+    { skills: { ...opts.skills, role: 0, heal: 3 } },
+    { skills: { ...opts.skills, heal: 1 } },
+    { loss: 'other' },
+    { item: 'bow' },
+  ]) {
+    assert.throws(() => send('a', 'create', { ...opts, ...bad }));
+    assert.deepEqual(r.sheets.a.res, blankSheet().res);
+    assert.equal(r.sheets.a.birthCard, card);
+  }
+  send('a', 'create', opts);
+  const a = r.sheets.a;
+  assert.equal(a.attrs.str, 1);
+  assert.equal(a.roleSkill.value, 1);
+  assert.equal(a.dogName, 'Sol');
+  assert.equal(r.tokens.a.icon, 'doghandler');
+  assert.equal(split(a.mutations)[0], card);
+  assert.equal(new Set([...split(a.mutations), r.sheets.b.birthCard]).size, 3);
+  assert.equal(a.birthCard, undefined);
+  for (const [k, dice] of Object.entries(a.birthRolls)) {
+    assert.equal(dice.length, 1);
+    assert.equal(dice[0], a.res[k]);
+  }
+  assert.throws(() => send('a', 'create', opts));
+  assert.throws(() => send('a', 'drawOrigin'));
+});

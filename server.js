@@ -1,6 +1,7 @@
 // Zone Table: real-time virtual table server (Express + Socket.IO).
 // All game state lives in memory and is saved to a JSON file so a campaign
 // survives restarts. The server is authoritative for dice and permissions.
+import { releaseInfo } from './release.js';
 import { ensureTable, rot } from './mesa-core.js';
 import { dispatch, mesaView, cancelUndo } from './mesa.js';
 import { initiative, march } from './conflict.js';
@@ -215,6 +216,8 @@ const app = express();
 app.set('trust proxy', 1);
 auth.routes(app, express);
 app.use(auth.guard);
+const release = releaseInfo(__dirname, process.env.DEPLOY_ID || process.env.RENDER_DEPLOY_ID || process.env.RAILWAY_DEPLOYMENT_ID);
+app.get('/release.json', (_req, res) => res.set('Cache-Control', 'no-store').json(release));
 createAdmin({
   rooms: () => rooms,
   onlineCount: (code) => onlineIds(code).size,
@@ -549,7 +552,7 @@ io.on('connection', (socket) => {
     const size = dog ? 1 : int(t.size || 1, 1, 4);
     const tok = {
       id: uid(),
-      label: str(t.label, 24) || (p.isGM ? 'Threat' : p.name),
+      label: str(t.label, 24) || (p.isGM ? 'Threat' : str(room.sheets[p.id]?.name, 24) || p.name),
       color: /^#[0-9a-f]{6}$/i.test(t.color) ? t.color : p.color,
       owner: p.isGM ? (room.players[t.owner] ? t.owner : null) : p.id,
       x: int(t.x, 0, room.map.cols - size),
@@ -559,7 +562,7 @@ io.on('connection', (socket) => {
       icon: /^[a-z]{2,20}$/.test(t.icon) ? t.icon : null,
       img: isImage(t.img) && t.img.length <= MAX_TOKEN_IMG ? t.img : null,
     };
-    if (dog) Object.assign(tok, { owner: null, handler: p.id, img: null, label: 'Cão' });
+    if (dog) Object.assign(tok, { owner: null, handler: p.id, img: null, label: room.sheets[p.id].dogName || 'Cão' });
     // GM tokens (NPCs, threats) live in the sector they were placed in
     if (!tok.owner && !tok.handler && room.map.sectorId) { tok.sector = room.map.sectorId; tok.level = currentLevel(room); }
     // don't stack on top of another token: walk outward to the nearest free cell

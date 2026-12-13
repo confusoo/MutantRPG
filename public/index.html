@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/rules.css" />
   <link rel="stylesheet" href="/mesa.css" />
+  <link rel="stylesheet" href="/character.css" />
 </head>
 <body>
   <!-- JOIN -->
@@ -28,6 +29,7 @@
       <button id="j-create" class="btn">Start a new game as GM</button>
       <a class="admin-link muted" href="/admin.html">Admin</a>
       <p id="j-error" class="error"></p>
+      <button id="whats-new" class="btn" type="button" hidden>Novidades da versão</button>
       <div id="lang-join" class="center"></div>
       <div id="j-recent"></div>
     </div>
@@ -99,6 +101,7 @@
         <!-- SHEET -->
         <div class="tab hidden" id="tab-sheet">
           <div class="sheet-pick"><select id="sheet-who"></select><span id="sheet-ro" class="muted"></span></div>
+          <button id="character-open" class="btn primary" type="button" hidden>Criar personagem passo a passo</button>
           <div id="sheet-avatar" class="sheet-avatar"></div>
           <form id="sheet" class="sheet" autocomplete="off"></form>
         </div>

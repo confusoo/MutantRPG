@@ -6,7 +6,7 @@ A private, real-time virtual table for our Mutant: Year Zero campaign. Everyone 
 
 Uma sala nova criada pelo navegador abre no modo Livro. Em mesas antigas, o Mestre pode entrar em **Ações** e ativar o modo Livro. Confira as opções da campanha antes de começar. A tabela alternativa de sucata, as melhorias caseiras, os artefatos livres e o El Tigre podem ser ativados separadamente.
 
-1. Cada jogador entra com o código, escolhe um papel na criação rápida e coloca sua peça. A distribuição sugerida usa 14 pontos de atributos e 10 de perícias. Ajustem a ficha, os relacionamentos e o sonho antes de o Mestre iniciar a sessão.
+1. Cada jogador entra com o código. Antes de iniciar a sessão, abra **Ações → Criar personagem passo a passo** ou use o botão em **Ficha**. O guia abre automaticamente para fichas novas. O rascunho fica na aba do navegador. A primeira mutação fica reservada na mesa, inclusive depois de recarregar. Os recursos só são rolados ao confirmar. Clique em **Ir para o mapa** para colocar a peça e, se for Adestrador, o cão.
 2. Em **Ações → Sessão**, o Mestre inicia a partida e administra os recursos. Os dados mecânicos das fichas ficam protegidos após o início. O Mestre pode ajustar exceções. O diário permite desfazer a última ação assistida enquanto outra mudança não tiver invalidado a cópia em memória.
 3. Na **Feira**, o Mestre publica preço, vendedor e estoque em lotes. Compras disponíveis são automáticas. Serviços, pedidos especiais e ofertas sem estoque publicado passam por aprovação. Em **Trocas**, os dois inventários são conferidos novamente ao aceitar.
 4. Na **Bancada**, selecione sucata e um dispositivo. Resolva os dados, force se quiser e gaste sucessos extras. Um dispositivo de uso único precisa da façanha Durável para sobreviver ao primeiro uso. O Mestre decide se as peças, a descrição e o tempo são plausíveis.
@@ -76,3 +76,9 @@ ADMIN_PASS_HASH=$(npm run -s hash-password -- 'the admin password')
 ```
 
 Without `ADMIN_PASS_HASH` the admin area stays closed (locally, with the site login off, it is open).
+
+## Novidades da versão
+
+A janela de entrada mostra as notas uma vez por versão em cada navegador. **Novidades da versão** permite rever o resumo. Edite a lista `notes` em `release.js` para explicar mudanças aos jogadores. Se as notas permanecerem iguais, quem já visitou vê as áreas alteradas desde a última versão reconhecida.
+
+O servidor cria a versão ao iniciar, usando o conteúdo dos arquivos do jogo e o identificador do deploy. Defina `DEPLOY_ID` com um valor único por publicação para distinguir inclusive republicações do mesmo código. Docker aceita a variável em execução ou como argumento de build. Render e Railway também podem fornecer seus próprios IDs de deploy. Sem um identificador, só mudanças nos arquivos monitorados geram uma versão nova. Dados das partidas ficam fora do cálculo.

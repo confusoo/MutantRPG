@@ -292,3 +292,42 @@ export function template(role) {
     skills: { [a]: 3, [b]: 2, [c]: 2 },
   };
 }
+
+// Chapter 2. Validate the original spread before paying for an extra mutation.
+export function startingBuild(role) {
+  const { attrs, skills } = template(role);
+  return {
+    attrs,
+    skills: { ...Object.fromEntries(Object.keys(skillLabels).map((k) => [k, 0])), ...skills, role: 3 },
+  };
+}
+export function creationLimits(role, group, key) {
+  return group === 'attrs' ? [2, specialist[role][1] === key ? 5 : 4] : [key === 'role' ? 1 : 0, 3];
+}
+export function creationError(role, group, values) {
+  const target = group === 'attrs' ? 14 : 10;
+  const keys = Object.keys(startingBuild(role)[group]);
+  if (!values || Object.keys(values).length !== keys.length) return 'Distribuição incompleta.';
+  let total = 0;
+  for (const k of keys) {
+    const [min, max] = creationLimits(role, group, k);
+    if (!Number.isInteger(values[k]) || values[k] < min || values[k] > max)
+      return (names[k] || skillLabels[k] || specialist[role][0]) + ' deve ficar entre ' + min + ' e ' + max + '.';
+    total += values[k];
+  }
+  return total === target ? '' : 'Distribua exatamente ' + target + ' pontos.';
+}
+export function canCreate(s, m) {
+  return !!(
+    s &&
+    m?.book &&
+    !m.started &&
+    !m.ended &&
+    !m.fight &&
+    !s.created &&
+    s.role === 'Other' &&
+    !s.items.length &&
+    !split(s.mutations).length &&
+    !Object.values(s.res).some(Boolean)
+  );
+}

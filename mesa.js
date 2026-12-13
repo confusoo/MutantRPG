@@ -1,3 +1,4 @@
+import { ROLE_ICON } from './public/tokens.js';
 import {
   ensureTable,
   id,
@@ -5,7 +6,6 @@ import {
   num,
   text,
   d6,
-  sum,
   give,
   down,
   hurt,
@@ -19,7 +19,9 @@ import { commerce } from './trading.js';
 import { conflict } from './conflict.js';
 import {
   origins,
-  template,
+  startingBuild,
+  creationError,
+  canCreate,
   completed,
   projects,
   missing,
@@ -166,33 +168,78 @@ function command(r, p, z) {
   if (['check', 'push', 'finish'].includes(z.op)) return check(r, p, z);
   if (['trade', 'offer', 'store', 'price', 'order', 'answer'].includes(z.op)) return commerce(r, p, z);
   switch (z.op) {
+    case 'drawOrigin':
     case 'create': {
-      fail(
-        s &&
-          !s.created &&
-          s.role === 'Other' &&
-          !f &&
-          !m.started &&
-          !m.ended &&
-          !s.items.length &&
-          !split(s.mutations).length &&
-          !Object.values(s.res).some(Boolean),
-        'A criação rápida requer uma ficha nova antes da sessão.',
-      );
+      fail(canCreate(s, m), 'A criação requer uma ficha nova antes da sessão.');
+      const taken = Object.values(r.sheets).flatMap((x) => [...split(x.mutations), x.birthCard]);
+      if (z.op === 'drawOrigin') {
+        fail(!s.birthCard, 'Sua primeira mutação já foi sorteada.');
+        s.birthCard = mutant({ mutations: '' }, taken);
+        return 'Primeira mutação sorteada • ' + s.birthCard;
+      }
       fail(Object.hasOwn(origins, z.role));
-      const [title, bullets, grub, water, keys] = origins[z.role],
-        kit = template(z.role);
+      const [title, bullets, grub, water, keys] = origins[z.role];
+      const guided = z.guided === true;
+      const build = guided ? z : startingBuild(z.role);
+      for (const group of ['attrs', 'skills']) {
+        const error = creationError(z.role, group, build[group]);
+        fail(!error, error);
+      }
       const [name, attr] = specialist[z.role];
       fail(talentList[z.role].includes(z.talent));
+      if (guided) {
+        fail(s.birthCard && s.birthCard === z.card, 'Confira a primeira mutação.');
+        fail(
+          text(z.name) &&
+            text(z.look) &&
+            text(z.dream) &&
+            text(z.den) &&
+            text(z.partner) &&
+            text(z.rival) &&
+            text(z.protect),
+          'Complete a história do personagem.',
+        );
+        s.name = text(z.name, 40);
+        s.relationships = [
+          'Parceiro: ' + text(z.partner, 100),
+          text(z.bonds, 1500),
+          'Odeio: ' + text(z.rival, 140),
+          'Protejo: ' + text(z.protect, 140),
+          s.relationships,
+        ]
+          .filter(Boolean)
+          .join('\n')
+          .slice(0, 4000);
+        const notes = ['Aparência: ' + text(z.look, 180), 'Toca: ' + text(z.den, 180)];
+        if (z.role === 'Dog Handler') {
+          s.dogName = text(z.dogName, 24);
+          fail(s.dogName, 'Dê um nome ao cão.');
+          notes.push('Cão: ' + s.dogName + ' • Força 4 • Agilidade 6');
+        }
+        s.notes = [...notes, s.notes].filter(Boolean).join('\n').slice(0, 4000);
+        for (const token of Object.values(r.tokens))
+          if (token.owner === who && !token.img) {
+            token.icon = ROLE_ICON[z.role];
+            token.label = s.name.slice(0, 24);
+          }
+      }
       s.role = z.role;
-      s.roleSkill = { name, attr, value: 3 };
-      s.attrs = kit.attrs;
-      for (const k of Object.keys(s.skills)) s.skills[k] = kit.skills[k] || 0;
+      s.roleSkill = { name, attr, value: build.skills.role };
+      s.attrs = { ...build.attrs };
+      for (const k of Object.keys(s.skills)) s.skills[k] = build.skills[k];
       s.dmg = { str: 0, agi: 0, wit: 0, emp: 0 };
       s.talents = z.talent;
-      s.dream = text(z.dream, 160);
+      s.dream = text(z.dream, 200);
       s.created = true;
-      for (const [k, n] of Object.entries({ bullets, grub, water })) change(s, k, sum(n));
+      s.birthRolls = {};
+      for (const [k, n] of Object.entries({ bullets, grub, water })) {
+        const rolls = (s.birthRolls[k] = Array.from({ length: n }, d6));
+        change(
+          s,
+          k,
+          rolls.reduce((a, b) => a + b, 0),
+        );
+      }
       if (keys) {
         fail(keys.split(' ').includes(z.item));
         const item = itemFrom('gear', z.item, d6, id());
@@ -204,12 +251,23 @@ function command(r, p, z) {
         const draw = rollArtifact(d6, c.loot?.off);
         if (draw) give(s, itemFrom('artifact', draw.key, d6, id()));
       }
-      const taken = Object.values(r.sheets).flatMap((x) => split(x.mutations));
-      const power = mutant(s, taken);
+      if (s.birthCard) {
+        fail(
+          !Object.values(r.sheets).some((x) => split(x.mutations).includes(s.birthCard)),
+          'Mutação já utilizada.',
+        );
+        s.mutations = s.birthCard;
+        delete s.birthCard;
+      } else mutant(s, taken);
+      if (guided && z.loss) {
+        fail(Object.hasOwn(s.attrs, z.loss), 'Escolha o atributo que perderá um ponto.');
+        s.attrs[z.loss]--;
+        mutant(s, taken);
+      }
       return (
         title +
         ' • ' +
-        power +
+        split(s.mutations).join(' + ') +
         ' • ' +
         s.res.grub +
         ' grude, ' +
@@ -360,7 +418,7 @@ function command(r, p, z) {
         ' • ' +
         mutant(
           dest,
-          Object.values(r.sheets).flatMap((x) => split(x.mutations)),
+          Object.values(r.sheets).flatMap((x) => [...split(x.mutations), x.birthCard]),
         )
       );
     case 'cast':
