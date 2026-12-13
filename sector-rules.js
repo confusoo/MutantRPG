@@ -2,10 +2,14 @@
 // and the browser (previews). Pure functions over a sector's tile string:
 // one character per cell, row by row (see sectors.js / public/tiles.js).
 
-// walls, fences, bedrock, deep water and open air can't be walked through
-export const BLOCK = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'w', 'Z']);
-// walls, fences and bedrock hide what is behind them
-export const OPAQUE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X']);
+// walls, fences, bedrock, deep water and open air can't be walked through;
+// nor can barrels 'y', sandbags 'n', power poles 'E', sinkholes 'O',
+// crates 'g', shelves 'S', plank walls 'W' and containers 'K'
+export const BLOCK = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'w', 'Z', 'y', 'n', 'E', 'O', 'g', 'S', 'W', 'K']);
+// walls, fences, bedrock and the tall solid things (crates, shelves, plank
+// walls, containers) hide what is behind them; barrels, sandbags, poles and
+// sinkholes are low: you see past them
+export const OPAQUE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'g', 'S', 'W', 'K']);
 
 // The GM's own say on walls: `walls` maps "x,y" to 'b' (block: a wall) or
 // 'p' (pass: not a wall). Rules run on these effective tiles; the map still
@@ -101,8 +105,8 @@ export function lineOfSight(tiles, cols, rows, x0, y0, x1, y1) {
   return true;
 }
 
-// walls a generator may break open to make a way in (never bedrock or water)
-export const BREAKABLE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f']);
+// walls a generator may break open to make a way in (never bedrock, water or a sinkhole)
+export const BREAKABLE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'W', 'g', 'S', 'K', 'y', 'n', 'E']);
 
 // Map makers use this: every walkable pocket (a room, a tank, a fenced yard)
 // that can't be reached from `starts` gets a breach of rubble through the
