@@ -204,9 +204,11 @@
   color: white;
 }
 .az-die {
-  font-size: 36px;
-  color: var(--gold);
-  animation: toss 0.55s ease-out;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  font-size: 20px;
+  animation: toss 0.55s ease-out both;
 }
 @keyframes toss {
   from {
@@ -280,4 +282,31 @@
     gap: 4px;
     padding-inline: 12px;
   }
+}
+/* mutation draw: case-opening reel of mutation cards */
+.az .az-reel {
+  width: 100%;
+  margin: 8px 0 16px;
+}
+.az .mut-cell {
+  border-bottom-color: var(--mut);
+  background: radial-gradient(color-mix(in srgb, var(--mut) 22%, #17130e), #17130e 75%);
+}
+.az .mut-cell svg {
+  width: 64px;
+  height: 64px;
+}
+.az .mut-cell small {
+  color: #f4ead3;
+  font-size: 11px;
+}
+.az .reel.stopped .mut-cell.win {
+  border-color: var(--mut);
+  box-shadow: 0 0 22px color-mix(in srgb, var(--mut) 60%, transparent);
+}
+.az .mut-cell small {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.15;
+  max-height: 2.4em;
 }

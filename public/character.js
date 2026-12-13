@@ -13,6 +13,8 @@ import {
   split,
 } from './livro.js';
 import { iconSvg, ROLE_ICON } from './tokens.js';
+import { spinReelOf } from './reel.js';
+import { mutationGlyph, mutationColor } from './mutation-art.js';
 import { GEAR } from '/shared/items.js';
 import { SKILLS } from '/shared/sheet.js';
 
@@ -163,6 +165,21 @@ export function initCharacter({ send, esc: e, showTab, closeMesa }) {
      })
      .join('')}`;
   }
+  // The server already drew the card; the case-opening reel only shows it.
+  async function reveal() {
+    for (let i = 0; i < 30 && !sheet.birthCard; i++) await new Promise((r) => setTimeout(r, 100));
+    const name = sheet.birthCard;
+    const main = dlg.querySelector('main');
+    if (!name || !main || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    main.innerHTML = `<p>Sua mutação está despertando…</p><div class="reel az-reel"><div class="reel-track"></div><i class="reel-mark"></i></div>`;
+    dlg.querySelector('footer')?.querySelectorAll('button').forEach((b) => (b.disabled = true));
+    const cell = (n, win) =>
+      `<div class="reel-cell mut-cell${win ? ' win' : ''}" style="--mut:${mutationColor(n)}">${mutationGlyph(n, 64)}<small>${e(n)}</small></div>`;
+    await new Promise((done) =>
+      spinReelOf(main.querySelector('.reel'), name, mutations.map(([n]) => n), cell, done),
+    );
+    await new Promise((r) => setTimeout(r, 1400));
+  }
   function card(name) {
     const [, page, uses] = mutations.find((x) => x[0] === name);
     return `<div class="az-card"><small>MUTAÇÃO · PÁG. ${page}</small><b>${e(name)}</b>${e(
@@ -293,7 +310,7 @@ export function initCharacter({ send, esc: e, showTab, closeMesa }) {
    ${Object.entries(sheet.birthRolls)
      .map(
        ([k, rolls]) =>
-         `<div class="az-row"><div>${resources[k]}</div>${rolls.map((v) => `<span class="az-die" aria-label="${v}">${String.fromCharCode(9855 + v)}</span>`).join('')}<b>= ${totals(rolls)}</b></div>`,
+         `<div class="az-row"><div>${resources[k]}</div>${rolls.map((v, i) => `<span class="die base az-die" role="img" aria-label="${v}" style="animation-delay:${i * 90}ms">${v}</span>`).join('')}<b>= ${totals(rolls)}</b></div>`,
      )
      .join('')}
    <p>${e(sheet.items.map((i) => (i.understood === false ? 'Artefato misterioso' : i.pt || i.name)).join(' · ') || 'Sem equipamento inicial')}</p>
@@ -388,6 +405,7 @@ export function initCharacter({ send, esc: e, showTab, closeMesa }) {
           return;
         }
         result = final;
+        if (!final) await reveal();
         paint();
         if (final)
           try {

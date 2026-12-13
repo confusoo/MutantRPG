@@ -49,18 +49,31 @@ function tick(vol = 0.06) {
 
 // Fill the reel and spin it so it lands on `item`. Calls done() when it stops.
 export function spinReel(reel, item, { src, label }, done) {
-  const track = reel.querySelector('.reel-track');
   const fillers = [...SCRAP.map((x) => ({ ...x, src: 'scrap' })), ...SCRAP.map((x) => ({ ...x, src: 'scrap' })), ...ARTIFACTS.map((x) => ({ ...x, src: 'artifact', understood: true }))];
   const cells = Array.from({ length: COUNT }, (_, i) => (i === WIN ? { ...item, src, win: true } : pick(fillers)));
   // a near miss just before the winner makes the stop more exciting
   cells[WIN + 1] = { ...pick(ARTIFACTS), src: 'artifact', understood: true };
-  track.innerHTML = cells.map((c) => `<div class="reel-cell ${c.src === 'artifact' ? 'r-art' : 'r-scrap'}${c.win ? ' win' : ''}">${itemIconSvg(c, 84)}<small>${c.win ? label : ''}</small></div>`).join('');
+  runReel(reel, cells.map((c) => `<div class="reel-cell ${c.src === 'artifact' ? 'r-art' : 'r-scrap'}${c.win ? ' win' : ''}">${itemIconSvg(c, 84)}<small>${c.win ? label : ''}</small></div>`), done);
+}
+
+// Spin any reel: `cellHtml(name, isWinner)` draws one cell. The winner is fixed
+// before the spin (it comes from the server); the reel only shows it.
+export function spinReelOf(reel, winner, fillers, cellHtml, done) {
+  const others = fillers.filter((x) => x !== winner);
+  const cells = Array.from({ length: COUNT }, (_, i) => (i === WIN ? winner : pick(others.length ? others : fillers)));
+  runReel(reel, cells.map((c, i) => cellHtml(c, i === WIN)), done);
+}
+
+function runReel(reel, html, done) {
+  const track = reel.querySelector('.reel-track');
+  track.innerHTML = html.join('');
   track.style.transition = 'none';
   track.style.transform = 'translateX(0px)';
   reel.classList.remove('hidden', 'stopped');
+  const cell = track.children[1] ? track.children[1].offsetLeft - track.children[0].offsetLeft : CELL;
   const center = reel.clientWidth / 2;
-  const jitter = (Math.random() - 0.5) * (CELL * 0.6);
-  const target = -(WIN * CELL + CELL / 2 - center + jitter);
+  const jitter = (Math.random() - 0.5) * (cell * 0.6);
+  const target = -(WIN * cell + cell / 2 - center + jitter);
   void track.offsetWidth;
   const ms = 7100;
   track.style.transition = `transform ${ms}ms cubic-bezier(0.06, 0.72, 0.12, 1)`;
@@ -70,7 +83,7 @@ export function spinReel(reel, item, { src, label }, done) {
   const watch = () => {
     if (!alive) return;
     const x = new DOMMatrixReadOnly(getComputedStyle(track).transform).m41;
-    const n = Math.floor((center - x) / CELL);
+    const n = Math.floor((center - x) / cell);
     if (n !== last) { last = n; tick(); }
     requestAnimationFrame(watch);
   };
