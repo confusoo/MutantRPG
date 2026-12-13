@@ -2,7 +2,7 @@ import { has, beasts } from './public/livro.js';
 import { slotFits, SLOTS } from './items.js';
 import { blankSheet } from './sheet.js';
 import { tokenOnMap, activeSector } from './sectors.js';
-import { effective, lineOfSight, reachable } from './sector-rules.js';
+import { effective, campGround, lineOfSight, reachable } from './sector-rules.js';
 import {
   id,
   fail,
@@ -78,7 +78,7 @@ export function march(r, p, t, x, y, step = false) {
   b.stride = 0;
   const sec = activeSector(r);
   const distance = sec
-    ? reachable(effective(sec.tiles, sec.cols, sec.walls), sec.cols, sec.rows, t, 8).get(x + ',' + y)
+    ? reachable(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, t, 8).get(x + ',' + y)
     : Math.max(Math.abs(x - t.x), Math.abs(y - t.y));
   const n = Math.ceil(distance / (b.fast ? 4 : 2));
   fail(n > 0 && n < 3 && n <= b.moves + (b.action && !down(s) ? 1 : 0), 'Manobras insuficientes.');
@@ -417,7 +417,7 @@ export function conflict(r, p, z) {
   const sec = activeSector(r);
   if (sec)
     fail(
-      lineOfSight(effective(sec.tiles, sec.cols, sec.walls), sec.cols, sec.rows, t[k].x, t[k].y, t[to].x, t[to].y),
+      lineOfSight(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, t[k].x, t[k].y, t[to].x, t[to].y),
       'Obstáculo bloqueando a visão.',
     );
   fail(d <= (tool ? ['arm', 'near', 'short', 'long'].indexOf(tool.range || 'arm') : 0), 'Fora de alcance.');

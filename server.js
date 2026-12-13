@@ -290,6 +290,8 @@ createAdmin({
 }).routes(app, express);
 app.use(express.static(path.join(__dirname, 'public')));
 for (const f of ['sheet.js', 'items.js', 'sector-rules.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
+// sector-rules.js imports the camp's props from ./public/camp.js
+app.get('/shared/public/camp.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/camp.js')));
 // ----- rules book: the GM's own PDF, stored on this server only, GM-only access -----
 const BOOK_DIR = path.join(DATA_DIR, 'books');
 const bookPath = (code) => path.join(BOOK_DIR, `${code.replace(/[^A-Z0-9]/g, '')}.pdf`);

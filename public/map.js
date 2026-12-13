@@ -7,7 +7,7 @@ import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS } from './walk.js';
-import { reachable, checkMove, effective, BLOCK, blockedBy } from '/shared/sector-rules.js';
+import { reachable, checkMove, effective, campGround, objectCells, BLOCK, blockedBy } from '/shared/sector-rules.js';
 
 export class MapView {
   constructor(canvas, api) {
@@ -198,6 +198,7 @@ export class MapView {
 
   setTool(t) {
     this.tool = t;
+    this.dirty = true; // the 🧱 tool shows what blocks walking
     this.c.style.cursor = t === 'move' ? 'grab' : 'crosshair';
   }
 
@@ -279,7 +280,7 @@ export class MapView {
     if (this.tool === 'wall' && this.state.isGM && this.state.sector) {
       // the first cell decides: a wall becomes passable, anything else becomes a wall
       const sec = this.state.sector, x = Math.floor(w.x / this.g), y = Math.floor(w.y / this.g);
-      const tiles = effective(sec.tiles, this.state.map.cols, sec.walls);
+      const tiles = effective(sec.tiles, this.state.map.cols, sec.walls, campGround(sec));
       const mode = BLOCK.has(tiles[y * this.state.map.cols + x]) ? 'p' : 'b';
       this.paint = { wall: mode, cells: new Map() };
       this.paintCell(w);
@@ -361,7 +362,7 @@ export class MapView {
         // the server would refuse it too: snap back and say why
         const n = this.state.sector.moveLimit ?? 4;
         const { cols, rows } = this.state.map;
-        const why = checkMove(effective(this.state.sector.tiles, cols, this.state.sector.walls), cols, rows, t, nx, ny, n);
+        const why = checkMove(effective(this.state.sector.tiles, cols, this.state.sector.walls, campGround(this.state.sector)), cols, rows, t, nx, ny, n);
         this.api.notice?.(why.error || 'There is no way through: walls block every path.', { n });
       } else {
         t.x = nx;
@@ -380,7 +381,7 @@ export class MapView {
     const sec = this.state.sector;
     if (!sec || this.state.isGM) return null;
     const { cols, rows } = this.state.map;
-    return reachable(effective(sec.tiles, cols, sec.walls), cols, rows, t, sec.moveLimit ?? 4);
+    return reachable(effective(sec.tiles, cols, sec.walls, campGround(sec)), cols, rows, t, sec.moveLimit ?? 4);
   }
 
   paintCell(w) {
@@ -435,6 +436,18 @@ export class MapView {
 
     // the GM's wall marks: red cross = counts as a wall, green ring = walkable
     if (isGM && this.state.sector) {
+      // with the 🧱 tool, show which objects block walking (the marks below override them)
+      if (this.tool === 'wall') {
+        const sec = this.state.sector, cols = map.cols;
+        ctx.fillStyle = 'rgba(232,150,60,0.22)';
+        ctx.strokeStyle = 'rgba(232,150,60,0.7)';
+        ctx.lineWidth = Math.max(1, 1.5 / this.cam.z);
+        for (const i of objectCells(sec.tiles, cols, campGround(sec))) {
+          const x = i % cols, y = (i / cols) | 0;
+          ctx.fillRect(x * g, y * g, g, g);
+          ctx.strokeRect(x * g + 2, y * g + 2, g - 4, g - 4);
+        }
+      }
       const marks = { ...(this.state.sector.walls || {}) };
       if (this.paint?.wall) for (const k of this.paint.cells.keys()) marks[k] = this.paint.wall;
       ctx.lineWidth = Math.max(2, 3 / this.cam.z);

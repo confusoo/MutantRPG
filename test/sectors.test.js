@@ -72,7 +72,7 @@ test('every room has a way in: finds can be reached from the entry or the stairs
       const seen = new Set();
       const starts = f.level === 0 ? [s.start] : [];
       if (f.level !== 0) for (let k = 0; k < f.tiles.length; k++) if ('LH'.includes(f.tiles[k])) starts.push({ x: k % s.cols, y: (k / s.cols) | 0 });
-      for (const st of starts) for (const k of reachable(f.tiles, s.cols, s.rows, st, 0).keys()) seen.add(k);
+      for (const st of starts) for (const k of reachable(effective(f.tiles, s.cols, null, f.level === 0 && s.camp), s.cols, s.rows, st, 0).keys()) seen.add(k);
       for (const it of f.items) if (it.auto !== false) assert.ok(near(seen, it.x, it.y), `${env} L${f.level} ${it.kind} at ${it.x},${it.y}`);
     }
   }
@@ -228,14 +228,16 @@ test('Arca districts cover every project, with connected NPCs and hidden chamber
  const index=hatch.y*s.cols+hatch.x;
  assert.equal(s.tiles[index],'e');
  assert.equal(s.floors[1].tiles[index],'H');
- const surface=reachable(s.tiles,s.cols,s.rows,s.start,0);
- const lower=reachable(s.floors[1].tiles,s.cols,s.rows,hatch,0);
+ const surface=reachable(effective(s.tiles,s.cols,null,true),s.cols,s.rows,s.start,0);
+ const lower=reachable(effective(s.floors[1].tiles,s.cols),s.cols,s.rows,hatch,0);
+ const besideHatch=[-1,0,1].some(dy=>[-1,0,1].some(dx=>surface.has((hatch.x+dx)+','+(hatch.y+dy))));
  for(const [x,y,label,icon,l] of residents){
    assert.ok(iconById[icon]);
    assert.ok((l?lower:surface).has(x+','+y),label);
  }
  for(const [x,y,title] of districts)assert.ok(surface.has(x+','+y),title);
- assert.ok(surface.has(hatch.x+','+hatch.y));
+ // the hatch hides under a cupboard: you can't stand on it, only next to it
+ assert.ok(besideHatch);
 });
 test('Arca is playable with concealed lower level, discovery, visits, return and regeneration', {timeout:10000},async t=>{
  const gm=io('http://localhost:'+PORT),pl=io('http://localhost:'+PORT);
@@ -290,12 +292,15 @@ test('Camp has no asphalt, road markings or unreachable story props',async()=>{
  for(const seed of [1,9,42,99,334,500,9821]){
   const s=generateSector({env:'arca',seed});
   assert.doesNotMatch(s.tiles,/[_-]/);
-  const reach=reachable(s.tiles,s.cols,s.rows,s.start,0);
+  const reach=reachable(effective(s.tiles,s.cols,null,true),s.cols,s.rows,s.start,0);
+  const near=(x,y)=>[-1,0,1].some(dy=>[-1,0,1].some(dx=>reach.has((x+dx)+','+(y+dy))));
   assert.equal(s.items.filter(it=>it.story).length,5);
   for(const {x,y,tile} of camp)assert.equal(s.tiles[y*s.cols+x],tile,x+','+y);
-  for(const [x,y] of [...districts,...residents.filter(r=>!r[4]),[hatch.x,hatch.y],...s.items.map(it=>[it.x,it.y])]){
+  for(const [x,y] of [...districts,...residents.filter(r=>!r[4])]){
     assert.ok(reach.has(x+','+y),seed+' at '+x+','+y);
   }
+  // story signs and the cupboard over the hatch are solid: you read them from beside them
+  for(const [x,y] of [[hatch.x,hatch.y],...s.items.map(it=>[it.x,it.y])])assert.ok(near(x,y),seed+' near '+x+','+y);
  }
 });
 
@@ -368,4 +373,59 @@ test('Night sources track painted fires and cover the stage and the stands', asy
   assert.ok(lights.filter((l) => l.kind === 'fire').length >= 10);
   const extra = campLights('F' + s.tiles.slice(1), s.cols);
   assert.ok(extra.some((l) => l.kind === 'fire' && l.x === 0.5 && l.y < 1));
+});
+
+test('solid objects: the Ark\'s bus, cars, stalls and tents block walking over their whole drawing', async () => {
+  const { camp, residents, districts, arkStart } = await import('../public/camp.js');
+  const { sectorMove } = await import('../sectors.js');
+  const { lineOfSight, campGround } = await import('../sector-rules.js');
+  const s = generateSector({ env: 'arca', seed: 42 });
+  assert.ok(campGround(s));
+  const t = effective(s.tiles, s.cols, null, true);
+  const free = (x, y) => fits(t, s.cols, s.rows, x, y);
+  const bus = camp.find((p) => p.kind === 'bus' && p.x === 46 && p.y === 51);
+  for (let dy = -2; dy <= 0; dy++) for (let dx = -2; dx <= 2; dx++) assert.ok(!free(bus.x + dx, bus.y + dy), `bus ${dx},${dy}`);
+  for (const kind of ['tent', 'stall']) for (const p of camp.filter((p) => p.kind === kind)) assert.ok(!free(p.x, p.y), `${kind} ${p.x},${p.y}`);
+  // the big bus hides what is behind it; a car does not
+  assert.ok(!lineOfSight(t, s.cols, s.rows, bus.x, bus.y - 3, bus.x, bus.y + 1));
+  // where people stand and gather stays open
+  for (const [x, y, , , level] of [...residents, ...districts]) if (!level) assert.ok(free(x, y), `${x},${y}`);
+  assert.ok(free(arkStart.x, arkStart.y));
+  // the server refuses a player's step onto the bus, the GM goes anywhere
+  const tok = { x: bus.x, y: bus.y + 1, size: 1 };
+  assert.ok(free(tok.x, tok.y));
+  assert.match(sectorMove(s, tok, bus.x, bus.y, false).error, /in the way/);
+  assert.ok(sectorMove(s, tok, bus.x, bus.y, true).ok);
+  // the GM's 🧱 can open any cell of it
+  s.walls = { [`${bus.x},${bus.y}`]: 'p' };
+  assert.ok(sectorMove(s, tok, bus.x, bus.y, false).ok);
+  // below ground there are no props
+  assert.ok(!campGround({ ...s, floor: s.floors.findIndex((f) => f.level === -1) }));
+});
+
+test('solid objects never cut off a place that walls alone left open', () => {
+  // a corridor one cell wide, closed by a car wreck, and a room with a table in a corner
+  const map = [
+    '##########',
+    '#........#',
+    '####c#####',
+    '#e.......#',
+    '##########',
+  ].join('');
+  const t = effective(map, 10, null);
+  assert.ok(fits(t, 10, 5, 4, 2), 'the only way through stays open');
+  assert.ok(!fits(t, 10, 5, 1, 3), 'a table in a corner still blocks');
+  assert.ok(reachable(t, 10, 5, { x: 1, y: 1 }, 0).has('8,3'));
+  // two ways round: the wreck blocks, nothing is cut off
+  const loop = [
+    '#######',
+    '#.....#',
+    '#.#c#.#',
+    '#.....#',
+    '#######',
+  ].join('');
+  assert.ok(!fits(effective(loop, 7, null), 7, 5, 3, 2));
+  // furniture, machines, tents and fires block; trees in the wild do not
+  for (const ch of 'cmeDF') assert.ok(!fits(ch, 1, 1, 0, 0), ch);
+  for (const ch of 'Tt.,;') assert.ok(fits(ch, 1, 1, 0, 0), ch);
 });
