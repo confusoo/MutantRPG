@@ -1,44 +1,6 @@
-import { camp } from './public/camp.js';
-// A campaign settlement. Districts reserve space for projects, without granting DEV.
-export const districts = [
-  [18, 13, 'Hortas', 'Terra de cultivo|Chiqueiro|Moinho|Moinho de vento|Defumadouro'],
-  [43, 12, 'Vigia', 'Torre de vigia|Vigilância|Heliógrafo|Rádio'],
-  [58, 11, 'Casa do Ancião', 'Templo|Estátua|Calendário|Relógio solar'],
-  [79, 18, 'Arquivo', 'Biblioteca|Escola|Máquina de impressão|Tinta e papel|Museu'],
-  [97, 14, 'Água limpa', 'Roda d’água'],
-  [16, 31, 'Currais', 'Grupo de caça|Estábulos'],
-  [41, 30, 'Enfermaria', 'Cirurgia'],
-  [62, 32, 'Assembleia', 'Autocracia|Livre iniciativa|Coletivismo|Sufrágio|Tribunal'],
-  [82, 30, 'Cofre da Aurora', 'Banco'],
-  [105, 34, 'Cais', 'Porto|Navio'],
-  [15, 52, 'Muralhas', 'Defesas|Exército|Milícia|Arsenal'],
-  [43, 48, 'Oficina', 'Oficina|Fundição|Laboratório de explosivos'],
-  [64, 49, 'Feira', 'Mercado'],
-  [89, 53, 'Praça cultural', 'Taverna|Teatro|Luta-livre da Zona|Destilaria'],
-  [102, 50, 'Energia', 'Gerador|Luzes elétricas|Motor a vapor'],
-  [20, 69, 'Expedições', 'Expedição à Zona|Povoado|Estrada|Carro a vapor'],
-  [42, 71, 'Tocas', 'Abrigos'],
-  [63, 76, 'Pátio ferroviário', 'Via férrea|Trem'],
-  [84, 66, 'Domínio dos chefes', 'Mercado de escravos|Câmara de tortura|Canibalismo'],
-];
+import { camp, districts, residents, arkStart } from './public/camp.js';
+export { districts, residents };
 export const hatch = { x: 43, y: 19 };
-export const residents = [
-  [64, 54, 'Mercante', 'merchant'],
-  [42, 39, 'Médico', 'medic'],
-  [42, 54, 'Engenhoqueiro', 'mechanic'],
-  [63, 39, 'Chefão', 'chief'],
-  [83, 38, 'Cronista Lia', 'archivist'],
-  [79, 26, 'Cronista Nilo', 'scribe'],
-  [58, 21, 'Ancião', 'elder'],
-  [18, 55, 'Vigia', 'enforcer'],
-  [42, 78, 'Moradora', 'arkmutant'],
-  [106, 37, 'Barqueiro', 'stalker'],
-  [19, 21, 'Cultivadora', 'nomad'],
-  [56, 38, 'Iniciado', 'novice', -1],
-  [77, 27, 'Oráculo Nova', 'oracle', -1],
-  [89, 54, 'Sentinela', 'novice', -1],
-];
-
 export function arkMap(g, r) {
   const labels = [],
     floorLabels = [];
@@ -232,7 +194,7 @@ export function arkMap(g, r) {
   g.rect(114, 36, 2, 6, 'k');
   for (const { x, y, tile } of camp) g.set(x, y, tile);
   for (const [x, y, , , level] of residents) if (!level) g.set(x, y, '.');
-  g.set(63, 47, '.');
+  g.set(arkStart.x, arkStart.y, '.');
   g.set(hatch.x, hatch.y, 'e');
   // The surface tile is ordinary furniture. Only the GM gets the hint.
   labels.push({ x: 40, y: 20, text: 'Passagem sob o armário', secret: true });
@@ -266,7 +228,7 @@ export function arkMap(g, r) {
   return {
     groundName: 'Arca',
     camp: true,
-    start: { x: 63, y: 47 },
+    start: { ...arkStart },
     labels,
     items: [
       ...[

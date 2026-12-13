@@ -3,7 +3,7 @@
 // and keeps going while the key or stick is held. Each square is one step the
 // server checks with the same rules as a drag (walls, taken squares, combat
 // manoeuvres, sight, El Tigre); our own steps are drawn ahead of its answer.
-import { fits, effective, blockedBy } from '/shared/sector-rules.js';
+import { fits, effective, campGround, blockedBy } from '/shared/sector-rules.js';
 
 export const STEP_MS = 170; // per square: about six squares a second
 const KEYS = {
@@ -78,7 +78,7 @@ export class Walker {
     const s = this.view.state, { cols, rows } = s.map;
     if (x < 0 || y < 0 || x > cols - t.size || y > rows - t.size) return false;
     const sec = s.sector;
-    if (sec && !fits(effective(sec.tiles, cols, sec.walls), cols, rows, x, y, t.size)) return false;
+    if (sec && !fits(effective(sec.tiles, cols, sec.walls, campGround(sec)), cols, rows, x, y, t.size)) return false;
     return s.isGM || !blockedBy(s.tokens, t, x, y);
   }
 

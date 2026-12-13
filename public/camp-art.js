@@ -1,25 +1,6 @@
 import { drawArena, dressCamp } from './camp-life.js';
-import { camp } from './camp.js';
-
-// One human token occupies one grid cell. Source widths exclude cast shadows.
-// Keep canvas shelters slightly smaller than stalls, and both well below a bus.
-const dimensions = {
-  tent: [56, 1.95],
-  stall: [54, 2.25],
-  car: [36, 2.35],
-  bus: [68, 5.7],
-  tower: [32, 2.1],
-  boat: [52, 3.2],
-  fire: [22, 0.9],
-  line: [46, 2.8],
-  sign: [19, 0.8],
-  hulk: [90, 12],
-  stack: [50, 5.2],
-};
-export function propWidth({ kind, size }) {
-  const variation = kind === 'tent' || kind === 'stall' ? 0.5 : 0.75;
-  return dimensions[kind][1] * (1 + (size - 1) * variation);
-}
+import { camp, dimensions, propWidth, propShown } from './camp.js';
+export { propWidth };
 
 const dark = '#241d20',
   wood = '#71412c',
@@ -437,7 +418,7 @@ export function campLayer(tiles, cols, seeded, hash) {
   const props = [];
   for (const prop of camp) {
     const { x, y, tile, kind, variant } = prop;
-    if (tiles[y * cols + x] !== tile || (x === 62 && y === 37)) continue;
+    if (!propShown(prop, tiles, cols)) continue;
     const sprite = document.createElement('canvas');
     sprite.width = 112;
     sprite.height = 80;

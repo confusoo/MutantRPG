@@ -1,24 +1,128 @@
 // Movement and sight rules for sector maps, shared by the server (authority)
 // and the browser (previews). Pure functions over a sector's tile string:
 // one character per cell, row by row (see sectors.js / public/tiles.js).
+import { campSolids } from './public/camp.js';
 
 // walls, fences, bedrock, deep water and open air can't be walked through;
 // nor can barrels 'y', sandbags 'n', power poles 'E', sinkholes 'O',
-// crates 'g', shelves 'S', plank walls 'W' and containers 'K'
-export const BLOCK = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'w', 'Z', 'y', 'n', 'E', 'O', 'g', 'S', 'W', 'K']);
+// crates 'g', shelves 'S', plank walls 'W' and containers 'K',
+// car wrecks 'c', machinery 'm', furniture 'e', tents 'D' and campfires 'F'
+export const BLOCK = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'w', 'Z', 'y', 'n', 'E', 'O', 'g', 'S', 'W', 'K', 'c', 'm', 'e', 'D', 'F']);
 // walls, fences, bedrock and the tall solid things (crates, shelves, plank
-// walls, containers) hide what is behind them; barrels, sandbags, poles and
-// sinkholes are low: you see past them
-export const OPAQUE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'g', 'S', 'W', 'K']);
+// walls, containers, tents) hide what is behind them; barrels, sandbags,
+// poles, sinkholes, wrecks, machines, furniture and fires are low: you see past them
+export const OPAQUE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'g', 'S', 'W', 'K', 'D']);
+// what blocked walking before solid objects did: the rules never cut off a
+// place that could be reached with these (see solid())
+const WALLS_ONLY = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'w', 'Z', 'y', 'n', 'E', 'O', 'g', 'S', 'W', 'K']);
+
+// Is this sector on the table showing the Ark's ground (big drawn props)?
+// Works for the server's sector and the one the browser gets.
+export const campGround = (s) => !!s?.camp && (s.floors?.[s.floor]?.level ?? 0) === 0;
+
+// The tiles the rules run on, before the GM's marks: solid objects block
+// walking and the big props of the Ark block their whole drawn footprint
+// (stand-ins: '#' blocks walking and sight, 'y' blocks walking, '.' is open).
+// Solid objects never close a way that walls alone left open: where they
+// would split a walkable area, the cheapest gap through them stays open.
+let memo = { tiles: null, cols: 0, camp: false, out: '' };
+export function solid(tiles, cols, camp = false) {
+  if (memo.tiles === tiles && memo.cols === cols && memo.camp === !!camp) return memo.out;
+  const t = tiles.split('');
+  if (camp) for (const [i, v] of campSolids(tiles, cols)) t[i] = v === 'o' ? '#' : v === 'b' ? 'y' : '.';
+  const out = keepOpen(tiles, t, cols);
+  memo = { tiles, cols, camp: !!camp, out };
+  return out;
+}
+
+// t: the tiles with objects made solid; base: the same map before. Reopen
+// object cells (never walls) until every area that was one piece in `base`
+// is one piece again.
+function keepOpen(base, t, cols) {
+  const n = t.length, rows = Math.floor(n / cols);
+  const wasOpen = (i) => !WALLS_ONLY.has(base[i]);
+  const open = (i) => !BLOCK.has(t[i]);
+  const nbrs = (i, f) => {
+    const x = i % cols, y = (i / cols) | 0;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        const j = ny * cols + nx;
+        // no cutting the corner of something solid
+        if (dx && dy && (!f(y * cols + nx) || !f(ny * cols + x))) continue;
+        if (f(j)) cb(j);
+      }
+  };
+  let cb;
+  const seen = new Uint8Array(n);
+  for (let s0 = 0; s0 < n; s0++) {
+    if (seen[s0] || !wasOpen(s0)) continue;
+    // one area as the walls alone shape it
+    const area = [s0];
+    seen[s0] = 1;
+    cb = (j) => { if (!seen[j]) { seen[j] = 1; area.push(j); } };
+    for (let k = 0; k < area.length; k++) nbrs(area[k], wasOpen);
+    const free = area.filter(open);
+    if (free.length < 2) continue;
+    // grow from the first free cell; when a part can't be reached, dig the
+    // fewest object cells (0-1 search) to the nearest free cell not reached yet
+    const inArea = new Uint8Array(n);
+    for (const i of area) inArea[i] = 1;
+    const reached = new Uint8Array(n);
+    const flood = (from) => {
+      const q = [from];
+      reached[from] = 1;
+      cb = (j) => { if (inArea[j] && !reached[j]) { reached[j] = 1; q.push(j); } };
+      for (let k = 0; k < q.length; k++) nbrs(q[k], open);
+    };
+    flood(free[0]);
+    for (;;) {
+      const next = free.find((i) => !reached[i]);
+      if (next === undefined) break;
+      const dist = new Int32Array(n).fill(-1), prev = new Int32Array(n).fill(-1);
+      const dq = [];
+      for (const i of area) if (reached[i]) { dist[i] = 0; dq.push(i); }
+      let head = 0, goal = -1;
+      // 0-1 BFS as a two-ended queue: free steps first
+      const front = [];
+      while (front.length || head < dq.length) {
+        const i = front.length ? front.pop() : dq[head++];
+        if (!reached[i] && open(i)) { goal = i; break; }
+        cb = (j) => {
+          if (!inArea[j]) return;
+          const w = open(j) ? 0 : 1, d = dist[i] + w;
+          if (dist[j] === -1 || d < dist[j]) { dist[j] = d; prev[j] = i; (w ? dq : front).push(j); }
+        };
+        // dig in straight steps only, so a dug way is never a squeeze between two corners
+        const x = i % cols;
+        for (const j of [i - cols, i + cols, x > 0 ? i - 1 : -1, x < cols - 1 ? i + 1 : -1]) if (j >= 0 && j < n) cb(j);
+      }
+      if (goal < 0) break;
+      for (let i = prev[goal]; i >= 0 && !reached[i]; i = prev[i]) if (!open(i)) t[i] = '.';
+      flood(goal);
+    }
+  }
+  return t.join('');
+}
+
+// cells where an object (not a wall) is in the way, for the GM's 🧱 view
+export function objectCells(tiles, cols, camp = false) {
+  const t = solid(tiles, cols, camp), out = [];
+  for (let i = 0; i < t.length; i++) if (BLOCK.has(t[i]) && !WALLS_ONLY.has(tiles[i])) out.push(i);
+  return out;
+}
 
 // The GM's own say on walls: `walls` maps "x,y" to 'b' (block: a wall) or
 // 'p' (pass: not a wall). Rules run on these effective tiles; the map still
-// draws the real ones.
-export function effective(tiles, cols, walls) {
-  if (!walls) return tiles;
+// draws the real ones. `camp`: the sector shows the Ark's ground (campGround).
+export function effective(tiles, cols, walls, camp = false) {
+  const base = solid(tiles, cols, camp);
+  if (!walls) return base;
   const ks = Object.keys(walls);
-  if (!ks.length) return tiles;
-  const t = tiles.split('');
+  if (!ks.length) return base;
+  const t = base.split('');
   for (const k of ks) {
     const [x, y] = k.split(',').map(Number);
     const i = y * cols + x;

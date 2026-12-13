@@ -9,7 +9,7 @@
 import { arena } from './public/camp.js';
 import { arkMap, residents, hatch } from './ark-map.js';
 import { blankSheet } from './sheet.js';
-import { checkMove, sight, openUp, reachable, effective, BLOCK, BREAKABLE } from './sector-rules.js';
+import { checkMove, sight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
 
 // The sector environments of the Zone (names as in the Brazilian edition's
 // "Criando a Zona" table). ruin/artifacts say what the environment usually has.
@@ -1107,7 +1107,7 @@ export const moveLimit = (s) => s.moveLimit ?? 4;
 export function sectorMove(s, tok, x, y, isGM) {
   if (isGM) return { ok: true };
   const n = moveLimit(s);
-  const r = checkMove(effective(s.tiles, s.cols, s.walls), s.cols, s.rows, tok, x, y, n);
+  const r = checkMove(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, s.rows, tok, x, y, n);
   return r.error ? { ...r, args: { n } } : r;
 }
 
@@ -1146,7 +1146,7 @@ export function currentLight(room, player) {
   if (player.isGM || !room.map.dynamicLight) return null;
   const { cols, rows, lightRadius = 5 } = room.map;
   const sector = activeSector(room);
-  const tiles = sector ? effective(sector.tiles, cols, sector.walls) : '';
+  const tiles = sector ? effective(sector.tiles, cols, sector.walls, campGround(sector)) : '';
   const cells = {};
   for (const token of Object.values(room.tokens)) {
     if (token.owner !== player.id || !tokenOnMap(room, token)) continue;
@@ -1225,7 +1225,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     if(room.table?.npc) delete room.table.npc[id];
   }
   function gatherArk(room,s,at) {
-    const cells=[...reachable(s.tiles,s.cols,s.rows,at,0).keys()].filter(k=>!Object.values(room.tokens)
+    const cells=[...reachable(effective(s.tiles,s.cols,s.walls,campGround(s)),s.cols,s.rows,at,0).keys()].filter(k=>!Object.values(room.tokens)
       .some(t=>t.sector===s.id && t.level===currentLevel(room) && k===t.x+','+t.y));
     for (const token of Object.values(room.tokens).filter(t=>t.owner||t.handler)) {
       if(!cells.length) break;
@@ -1287,7 +1287,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
   function explore(room, s, tok, p) {
     if (!room.map.dynamicLight && s.autoReveal && tok.owner) {
       // seen clearly (1) or barely (0.5); a glimpse never dims what was seen well
-      const v = sight(effective(s.tiles, s.cols, s.walls), s.cols, s.rows, tok, ...radii(s));
+      const v = sight(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, s.rows, tok, ...radii(s));
       for (const k of v.clear) room.map.revealed[k] = 1;
       for (const k of v.dim) room.map.revealed[k] ||= 0.5;
     }
@@ -1479,9 +1479,10 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     const s = activeSector(room);
     if (!s || !Array.isArray(cells) || !['b', 'p', 'clear'].includes(mode)) return { error: 'Cannot mark that.' };
     s.walls ||= {};
+    const base = effective(s.tiles, s.cols, null, campGround(s)); // what the map says without the GM's marks
     for (const c of cells.slice(0, 5000)) {
       const x = int(c[0], 0, s.cols - 1), y = int(c[1], 0, s.rows - 1), k = `${x},${y}`;
-      const natural = BLOCK.has(s.tiles[y * s.cols + x]) ? 'b' : 'p';
+      const natural = BLOCK.has(base[y * s.cols + x]) ? 'b' : 'p';
       if (mode === 'clear' || mode === natural) delete s.walls[k];
       else s.walls[k] = mode;
     }

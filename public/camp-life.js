@@ -1,4 +1,4 @@
-import { arena, camp } from './camp.js';
+import { arena, campDetails } from './camp.js';
 
 const ink = '#281e21',
   beam = '#623b29',
@@ -138,7 +138,8 @@ export function drawArena(brush, seeded) {
     target.drawImage(canvas, (arena.x + 0.5 - 9) * cell, (arena.y + 0.5 - 8.5) * cell, 18 * cell, 16 * cell);
 }
 
-// Small, non-blocking signs of daily life. Each patch is drawn once with the ground.
+// Small signs of daily life. Each patch is drawn once with the ground; which of
+// them block walking is decided in camp.js (campSolids).
 function courtyard({ rect, oval, line, r }, kind) {
   oval(1, 1, 13, 4, '#291e1c66');
   const barrel = (x, y, color) => {
@@ -265,36 +266,7 @@ function courtyard({ rect, oval, line, r }, kind) {
   }
 }
 export function dressCamp(ctx, tiles, cols, brush, seeded, hash) {
-  const occupied = new Set();
-  const reserve = (x, y, w, h) => {
-    for (let j = y - h; j <= y + h; j++) for (let i = x - w; i <= x + w; i++) occupied.add(j * cols + i);
-  };
-  for (const p of camp) reserve(p.x, p.y, p.kind === 'bus' ? 4 : 1, 1);
-  reserve(arena.x, arena.y, 9, 7);
-  reserve(43, 19, 1, 1);
-  const details = [];
-  const options = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 1, 2, 6, 11, 2, 10];
-  for (const tent of camp.filter((p) => p.kind === 'tent' || p.kind === 'fire')) {
-    if (tiles[tent.y * cols + tent.x] !== tent.tile) continue;
-    const rand = seeded(hash(tent.x, tent.y));
-    for (let n = 0; n < 4; n++) {
-      for (let i = 0; i < 18; i++) {
-        const a = rand() * Math.PI * 2,
-          d = 2.2 + rand() * (n < 2 ? 1.5 : 4.2);
-        const x = tent.x + Math.round(d * Math.cos(a)),
-          y = tent.y + Math.round(d * Math.sin(a)),
-          k = y * cols + x;
-        if (occupied.has(k) || ![k - 1, k, k + 1].every((j) => ',;sa'.includes(tiles[j]))) continue;
-        reserve(x, y, 2, 1);
-        const kind = options[Math.floor(rand() * options.length)];
-        const duplicate = details.some(
-          (p) => p.kind === kind && Math.hypot(p.x - x, p.y - y) < (kind === 8 || kind === 5 ? 16 : 6),
-        );
-        details.push({ x, y, kind: duplicate ? (n % 2 ? 2 : 6) : kind });
-        break;
-      }
-    }
-  }
+  const details = campDetails(tiles, cols);
   for (const { x, y, kind } of details) {
     ctx.save();
     ctx.translate(x * 16 + 8, y * 16 + 10);
