@@ -39,9 +39,17 @@ addPT({
   'At most {n} items.': 'No máximo {n} itens.',
   'El Tigre: prize and hands': 'El Tigre: prêmio e mãos', 'When a player wins': 'Quando um jogador ganha', 'Double the stake': 'Dobra a aposta',
   'Hands per player (0 = no limit)': 'Mãos por jogador (0 = sem limite)', Save: 'Salvar', Cancel: 'Cancelar', Gear: 'Equipamento', Scrap: 'Sucata',
+  Water: 'água', Grub: 'grude', Booze: 'birita', Bullets: 'balas', 'Resources (water, grub and booze up to 4; bullets as many as you like)': 'Recursos (água, grude e birita até 4; balas à vontade)',
+  'AH show-off, want to play for real? Then best of three it is': 'AH amostradinho, quer jogar sério? Então vamos jogar a melhor de três',
+  'Best of three · You {p} x {d} El Tigre': 'Melhor de três · Você {p} x {d} El Tigre', 'Next hand': 'Próxima mão', 'Hand {n}.': 'Mão {n}.',
+  'At most {n} of each.': 'No máximo {n} de cada.', 'You do not have that much.': 'Você não tem tudo isso.',
   'Saved.': 'Salvo.', 'Prize & hands': 'Prêmio e mãos', '{n} played': '{n} já jogaram',
 });
 const nm = (i) => (getLang() === 'pt' && i.pt) || i.name;
+const RES_CAP = { water: 4, grub: 4, booze: 4, bullets: Infinity };
+const RES_NAME = { water: 'Water', grub: 'Grub', booze: 'Booze', bullets: 'Bullets' };
+const resList = (res) => Object.entries(res || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${t(RES_NAME[k])}`);
+export const BULLETS_LINE = 'AH show-off, want to play for real? Then best of three it is';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
@@ -167,6 +175,11 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
 
   const MAX_STAKE = 5;
   let chosen = new Set();
+  let chosenRes = {};
+  const resSum = () => Object.values(chosenRes).reduce((a, b) => a + b, 0);
+  function score(bj) {
+    return bj.bo3 ? `<p class="bj-pick bj-bo3">${t('Best of three · You {p} x {d} El Tigre', { p: bj.bo3.p, d: bj.bo3.d })}</p>` : '';
+  }
   function offer(bj) {
     const prize = bj.prize ? t('Win and you also take: {item}.', { item: nm(bj.prize) }) : t('Win and I double what you bet.');
     return `<p class="bj-pick">${esc(prize)}${bj.left != null ? ` <small>${t('Hands left: {n}', { n: bj.left })}</small>` : ''}</p>`;
@@ -178,23 +191,31 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
         : `<button class="bj-btn blue" data-bj="yes">${t('Play')}</button><button class="bj-btn red" data-bj="no">${t('Not now')}</button>`);
     } else if (bj.phase === 'bet') {
       const S = getState();
-      const items = S?.sheets?.[S.me]?.items || [];
+      const sheet = S?.sheets?.[S.me];
+      const items = sheet?.items || [];
       chosen = new Set([...chosen].filter((id) => items.some((i) => i.id === id)));
-      a.innerHTML = offer(bj) + (items.length
-        ? `<p class="bj-pick">${t('What goes on the table? Up to {n} items.', { n: MAX_STAKE })}</p>
-          <div class="bj-bag">${items.map((i) => `<button class="bj-chip ${chosen.has(i.id) ? 'on' : ''}" data-stake="${esc(i.id)}">${esc(nm(i))}</button>`).join('')}</div>
-          <button class="bj-btn blue" data-bj="bet" ${chosen.size ? '' : 'disabled'}>${t('Bet')}${chosen.size ? ` (${chosen.size})` : ''}</button>`
-        : `<p class="bj-pick">${t('Your bag is empty. Come back with something to bet.')}</p>`) +
-        `<button class="bj-btn red" data-bj="leave">${t('Not now')}</button>`;
+      for (const k of Object.keys(RES_CAP)) chosenRes[k] = Math.min(chosenRes[k] || 0, RES_CAP[k], sheet?.res?.[k] || 0);
+      const n = chosen.size + resSum();
+      const res = Object.keys(RES_CAP).map((k) => `<span class="bj-res"><b>${t(RES_NAME[k])}</b>
+        <button class="bj-chip" data-res="${k}" data-d="-1" ${chosenRes[k] ? '' : 'disabled'}>−</button><i>${chosenRes[k]}</i>
+        <button class="bj-chip" data-res="${k}" data-d="1" ${chosenRes[k] < Math.min(RES_CAP[k], sheet?.res?.[k] || 0) ? '' : 'disabled'}>+</button></span>`).join('');
+      a.innerHTML = offer(bj) +
+        (items.length ? `<p class="bj-pick">${t('What goes on the table? Up to {n} items.', { n: MAX_STAKE })}</p>
+          <div class="bj-bag">${items.map((i) => `<button class="bj-chip ${chosen.has(i.id) ? 'on' : ''}" data-stake="${esc(i.id)}">${esc(nm(i))}</button>`).join('')}</div>` : '') +
+        `<p class="bj-pick"><small>${t('Resources (water, grub and booze up to 4; bullets as many as you like)')}</small></p><div class="bj-bag">${res}</div>
+        <button class="bj-btn blue" data-bj="bet" ${n ? '' : 'disabled'}>${t('Bet')}</button>
+        <button class="bj-btn red" data-bj="leave">${t('Not now')}</button>`;
     } else if (bj.phase === 'play') {
-      a.innerHTML = `<button class="bj-btn blue" data-bj="hit">${t('Hit')}</button><button class="bj-btn red" data-bj="stand">${t('Stand')}</button>
+      a.innerHTML = score(bj) + `<button class="bj-btn blue" data-bj="hit">${t('Hit')}</button><button class="bj-btn red" data-bj="stand">${t('Stand')}</button>
         <button class="bj-link" data-bj="leave">${t('Stand up (lose the hand)')}</button>`;
     } else if (bj.result === 'push') {
-      a.innerHTML = `<button class="bj-btn blue" data-bj="again">${t('Deal again')}</button>`;
+      a.innerHTML = score(bj) + `<button class="bj-btn blue" data-bj="again">${t('Deal again')}</button>`;
+    } else if (bj.phase === 'next') {
+      a.innerHTML = score(bj) + `<button class="bj-btn blue" data-bj="again">${t('Next hand')}</button>`;
     } else {
-      const won = bj.result === 'win' || bj.result === 'blackjack';
-      const list = (won ? bj.won : bj.stake).map(nm).join(', ');
-      a.innerHTML = (list ? `<p class="bj-pick">${esc(t(won ? 'You take: {items}' : 'He keeps: {items}', { items: list }))}</p>` : '') +
+      const won = bj.match ? bj.match === 'win' : bj.result === 'win' || bj.result === 'blackjack';
+      const list = [...(won ? bj.won : bj.stake).map(nm), ...resList(won ? bj.wonRes : bj.stakeRes)].join(', ');
+      a.innerHTML = score(bj) + (list ? `<p class="bj-pick">${esc(t(won ? 'You take: {items}' : 'He keeps: {items}', { items: list }))}</p>` : '') +
         `<button class="bj-btn red" data-bj="leave">${t('Stand up')}</button>`;
     }
   }
@@ -238,7 +259,10 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
         say('Pull up a crate, mutant. Fancy a hand of twenty-one?');
         await wait(900);
         el.classList.remove('intro');
-      } else say('Cards are cards. Even after the end of the world.');
+      } else if (bj.bo3 && bj.bo3.round === 1) {
+        say(BULLETS_LINE);
+        await wait(2600);
+      } else say(bj.bo3 ? t('Hand {n}.', { n: bj.bo3.round }) : 'Cards are cards. Even after the end of the world.');
       q('.bj-deck').classList.add('shuffle');
       flick(0.1); await wait(180); flick(0.1); await wait(180); flick(0.1);
       await wait(400);
@@ -261,7 +285,7 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
       b.textContent = t(BANNER[bj.result]);
       b.className = `bj-banner ${bj.result === 'win' || bj.result === 'blackjack' ? 'good' : bj.result === 'push' ? 'meh' : 'bad'}`;
       chime(bj.result === 'win' || bj.result === 'blackjack');
-      say(LINES[bj.result]);
+      say(bj.phase === 'next' ? (bj.result === 'win' || bj.result === 'blackjack' ? "That one's yours. Don't get used to it." : "That one's mine. Next.") : LINES[bj.result]);
       await wait(700);
     }
     actions(bj);
@@ -302,14 +326,21 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
       if (latest) actions(latest);
       return;
     }
+    const rs = e.target.closest('[data-res]');
+    if (rs) {
+      if (rs.disabled) return;
+      chosenRes[rs.dataset.res] = Math.max(0, (chosenRes[rs.dataset.res] || 0) + Number(rs.dataset.d));
+      if (latest) actions(latest);
+      return;
+    }
     const b = e.target.closest('[data-bj]');
     if (!b || b.disabled) return;
     el.querySelectorAll('.bj-actions button').forEach((x) => (x.disabled = true));
     const k = b.dataset.bj;
     const res = k === 'yes' || k === 'no' ? await send('bj:play', { yes: k === 'yes' })
-      : k === 'bet' ? await send('bj:bet', { items: [...chosen] })
+      : k === 'bet' ? await send('bj:bet', { items: [...chosen], res: chosenRes })
       : await send(`bj:${k}`, {});
-    if (k === 'bet' && !res?.error) chosen = new Set();
+    if (k === 'bet' && !res?.error) { chosen = new Set(); chosenRes = {}; }
     if (res?.error) el.querySelectorAll('.bj-actions button').forEach((x) => (x.disabled = false));
   });
   onLang(() => { if (open && latest) { scores(latest); actions(latest); if (line) say(line); } });

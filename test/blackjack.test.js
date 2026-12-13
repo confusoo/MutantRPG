@@ -58,6 +58,7 @@ const sync = (s) => new Promise((r) => { s.once('state', r); emit(s, 'chat', { t
 async function playOut(pl) {
   let st = await sync(pl);
   for (;;) {
+    if (st.bj.phase === 'next') { const w = nextState(pl, (s) => s.bj && s.bj.id !== st.bj.id); await emit(pl, 'bj:again', {}); st = await w; continue; }
     if (st.bj.phase === 'play') { const w = nextState(pl, (s) => s.bj?.phase !== 'play'); await emit(pl, 'bj:stand', {}); st = await w; continue; }
     if (st.bj.result === 'push') { const w = nextState(pl, (s) => s.bj && s.bj.id !== st.bj.id); await emit(pl, 'bj:again', {}); st = await w; continue; }
     return sync(pl); // the payout lands after the hand's first update
@@ -111,8 +112,10 @@ test('El Tigre asks first, takes a stake, and pays double or keeps it', async ()
   assert.ok((await emit(pl, 'bj:bet', { items: stake.map((i) => i.id) })).ok);
   st = await sync(pl);
   assert.equal(st.bj.stake.length, 2);
-  assert.equal(st.sheets[me.playerId].items.length, bag.length - 2, 'the stake leaves the bag');
-  if (st.bj.phase === 'play') assert.deepEqual(st.bj.d[1], { hidden: true }, 'his second card stays face down');
+  if (st.bj.phase === 'play') { // (a natural on the deal settles at once)
+    assert.equal(st.sheets[me.playerId].items.length, bag.length - 2, 'the stake leaves the bag');
+    assert.deepEqual(st.bj.d[1], { hidden: true }, 'his second card stays face down');
+  }
   st = await playOut(pl);
   assert.ok(!st.bj.d.some((c) => c.hidden), 'cards shown at the end');
   const won = st.bj.result === 'win' || st.bj.result === 'blackjack';
@@ -202,5 +205,70 @@ test('a player cannot drop their token on a square another token stands on', asy
   assert.ok((await emit(pl, 'token:move', { id: mine.id, x: 11, y: 5 })).ok, 'the square next to him is fine');
   const npc = st.tokens.find((t) => t.label === 'Chefão');
   assert.ok((await emit(gm, 'token:move', { id: npc.id, x: 11, y: 5 })).ok, 'the GM can still stack tokens');
+  gm.close(); pl.close();
+});
+
+test('resources go on the table too, and bullets make it best of three', async () => {
+  const gm = io(url), pl = io(url);
+  const room = await emit(gm, 'room:create', { name: 'Gus' });
+  await emit(gm, 'room:join', { code: room.code, playerId: room.playerId, key: room.key });
+  const me = await emit(pl, 'room:join', { code: room.code, name: 'Vanja' });
+  await emit(gm, 'map:settings', { fog: false });
+  await emit(gm, 'token:add', { label: 'Dealer', icon: 'dealer', x: 10, y: 5 });
+  let st = await sync(gm);
+  const dealer = st.tokens.find((t) => t.icon === 'dealer');
+  await emit(gm, 'bj:config', { id: dealer.id, limit: 0 });
+  await emit(gm, 'loot:res', { to: me.playerId, res: { water: 6, grub: 2, bullets: 10 } });
+  let wait = nextState(pl, (s) => s.tokens.some((t) => t.owner === me.playerId));
+  await emit(pl, 'token:add', { x: 6, y: 5 });
+  st = await wait;
+  const mine = st.tokens.find((t) => t.owner === me.playerId);
+  const sit = async () => {
+    await emit(pl, 'token:move', { id: mine.id, x: 9, y: 5 });
+    const w = nextState(pl, (s) => s.bj);
+    await emit(pl, 'talk:open', { id: dealer.id });
+    await w;
+    await emit(pl, 'bj:play', { yes: true });
+  };
+
+  // water, grub and booze: 4 at most; never more than you have
+  await sit();
+  assert.equal((await emit(pl, 'bj:bet', { res: { water: 5 } })).error, 'At most {n} of each.');
+  assert.equal((await emit(pl, 'bj:bet', { res: { grub: 3 } })).error, 'You do not have that much.');
+  assert.equal((await emit(pl, 'bj:bet', { res: { bullets: 11 } })).error, 'You do not have that much.');
+
+  // a plain resource bet: one hand, doubled on a win
+  assert.ok((await emit(pl, 'bj:bet', { res: { water: 4 } })).ok);
+  st = await sync(pl);
+  if (st.bj.phase === 'play') assert.equal(st.sheets[me.playerId].res.water, 2, 'the stake leaves the sheet');
+  assert.equal(st.bj.bo3, null);
+  st = await playOut(pl);
+  assert.equal(st.sheets[me.playerId].res.water, st.bj.match === 'win' ? 10 : 2);
+  await emit(pl, 'bj:leave', {});
+
+  // bullets on the table: best of three, he only pays once someone has two hands
+  await sit();
+  const water = (await sync(pl)).sheets[me.playerId].res.water;
+  assert.ok((await emit(pl, 'bj:bet', { res: { bullets: 10, water: 1 } })).ok);
+  st = await sync(pl);
+  assert.ok(st.bj.bo3, 'bullets make it best of three');
+  if (st.bj.phase === 'play') assert.deepEqual([st.bj.bo3.p, st.bj.bo3.d, st.sheets[me.playerId].res.bullets], [0, 0, 0]);
+  st = await playOut(pl);
+  const { p, d } = st.bj.bo3;
+  assert.ok(Math.max(p, d) === 2 && Math.min(p, d) <= 1, `a match ends at two hands: ${p} x ${d}`);
+  assert.equal(st.bj.match, p === 2 ? 'win' : 'lose');
+  assert.equal(st.sheets[me.playerId].res.bullets, p === 2 ? 20 : 0);
+  assert.equal(st.sheets[me.playerId].res.water, water - 1 + (p === 2 ? 2 : 0));
+  await emit(pl, 'bj:leave', {});
+
+  // walking out mid-match forfeits it
+  await sit();
+  await emit(gm, 'loot:res', { to: me.playerId, res: { bullets: 3 } });
+  const before = (await sync(pl)).sheets[me.playerId].res.bullets;
+  await emit(pl, 'bj:bet', { res: { bullets: 3 } });
+  await emit(pl, 'bj:leave', {});
+  st = await sync(pl);
+  assert.equal(st.bj, null);
+  assert.equal(st.sheets[me.playerId].res.bullets, before - 3);
   gm.close(); pl.close();
 });
