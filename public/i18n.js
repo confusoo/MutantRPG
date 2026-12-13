@@ -88,7 +88,7 @@ const PT = {
   ' · GM': ' · Mestre', ' · you': ' · você', Show: 'Mostrar', Hide: 'Esconder', '(hidden)': '(escondido)', 'Uploading map…': 'Enviando mapa…',
   'Remove {name} and their sheet?': 'Remover {name} e a ficha?', 'Clear the whole roll log?': 'Limpar todo o histórico?',
   'Leave this game on this device? You can rejoin with the code.': 'Sair do jogo neste aparelho? Você pode voltar com o código.',
-  'You already have a token.': 'Você já tem um token.', 'Not your token.': 'Esse token não é seu.', 'Image too big or not an image.': 'Imagem grande demais ou inválida.',
+  'You already have a token.': 'Você já tem um token.', 'Not your token.': 'Esse token não é seu.', 'That square is taken.': 'Esse espaço já está ocupado.', 'Image too big or not an image.': 'Imagem grande demais ou inválida.',
   'Cannot remove that player.': 'Não dá para remover esse jogador.', 'Only the GM can do that.': 'Só o Mestre pode fazer isso.',
   'Not in a game.': 'Fora de um jogo.', 'Something went wrong.': 'Algo deu errado.', 'Unknown phase.': 'Fase desconhecida.',
   Icon: 'Ícone', 'Token look': 'Aparência do token', 'Upload a picture': 'Enviar uma foto', 'Use role icon': 'Usar ícone do papel',

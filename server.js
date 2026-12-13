@@ -18,6 +18,7 @@ import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
 import { createAuth } from './auth.js';
 import { ensureSectors, activeSector, tokenOnMap, currentLevel, currentLight, sectorView, sectorMove, registerSectorHandlers } from './sectors.js';
+import { blockedBy } from './sector-rules.js';
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
 import { createAdmin } from './admin.js';
@@ -657,6 +658,10 @@ io.on('connection', (socket) => {
     if (rule.error) {
       broadcast(room); // put the token back where it was on every screen
       return rule;
+    }
+    if (!p.isGM && tokenOnMap(room, tok) && blockedBy(Object.values(room.tokens).filter((o) => tokenOnMap(room, o)), tok, nx, ny)) {
+      broadcast(room);
+      return { error: 'That square is taken.' };
     }
     try {
       if (tok.handler && !p.isGM && room.table?.fight)

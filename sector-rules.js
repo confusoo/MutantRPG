@@ -150,3 +150,12 @@ export function openUp(tiles, cols, rows, starts, minSize = 1) {
   }
   return s();
 }
+
+// the other token (if any) that would share a square with `tok` standing at x,y.
+// Players can't stack their token on someone else's: the one on top would catch
+// every click and theirs could no longer be dragged.
+export function blockedBy(tokens, tok, x, y) {
+  const size = tok.size || 1;
+  return tokens.find((o) => o.id !== tok.id && !o.hidden &&
+    x < o.x + (o.size || 1) && o.x < x + size && y < o.y + (o.size || 1) && o.y < y + size) || null;
+}

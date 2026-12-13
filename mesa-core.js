@@ -162,7 +162,9 @@ export function ensureTable(room) {
   ])
     m[k] ??= {};
   m.history ??= [];
-  m.tiger ??= !m.book;
+  // El Tigre is on in every room, modo Livro included, until the GM turns him off.
+  // Rooms saved while he defaulted to off in modo Livro get him back once.
+  if (!m.tigerOn) Object.assign(m, { tiger: true, tigerOn: true });
   m.autoLoot ??= !m.book;
   m.customScrap ??= !m.book;
   for (const [pid, s] of Object.entries(room.sheets)) {
