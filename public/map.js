@@ -52,6 +52,7 @@ export class MapView {
     const loop = (now) => {
       const flicker = this.night && !this.reducedMotion.matches && now - this.lastLight >= 100 && canvas.clientWidth;
       this.walker.tick(now);
+      this.chaseCam(now);
       if (this.glides.size) this.dirty = true;
       if (this.dirty || this.pings.length || this.impact || flicker) {
         this.draw();
@@ -108,23 +109,15 @@ export class MapView {
     const eye = light && state.tokens.find(t => t.owner === state.me);
     const position = eye && [eye.id, eye.x, eye.y].join(':');
     if (this.focusPending && this.focusOwn()) this.focusPending = false;
-    else if (eye && position !== this.lastEye) {
-      // Keep the new pool of light on screen without changing a player's zoom.
-      const unit = this.cam.z * this.g, w = this.c.clientWidth, h = this.c.clientHeight;
-      const x = (eye.x + eye.size / 2) * unit, y = (eye.y + eye.size / 2) * unit;
-      const u = x + this.cam.x, v = y + this.cam.y;
-      if (u < w*.23 || u > w*.77 || v < h*.23 || v > h*.66) {
-        this.cam.x = w*.5 - x;
-        this.cam.y = h*.43 - y;
-      }
-    }
+    // the pool of light moved: the camera glides after it (see chaseCam)
+    else if (eye && this.lastEye && position !== this.lastEye) this.chasing = true;
     this.lastEye = position;
     this.dirty = true;
   }
 
   // show a token walking from (fx, fy) to where it is now
-  glideFrom(id, fx, fy) {
-    const g = this.glides.get(id), now = performance.now();
+  glideFrom(id, fx, fy, now = performance.now()) {
+    const g = this.glides.get(id);
     // already walking: start the new step from where it is drawn now
     if (g) {
       const p = this.glidePos(id, now);
@@ -146,6 +139,37 @@ export class MapView {
       return null;
     }
     return { x: g.fx + (t.x - g.fx) * k, y: g.fy + (t.y - g.fy) * k, k, n: g.n };
+  }
+
+  // The camera follows the token being walked (and, with dynamic light, the
+  // player's own token) every frame, easing in so it never jumps a square.
+  chaseCam(now) {
+    const dt = Math.min(64, now - (this.lastChase || now));
+    this.lastChase = now;
+    const s = this.state;
+    if (!s || this.pinch || this.drag?.type === 'pan' || !this.c.clientWidth) return;
+    const walking = this.walker.cell && this.walker.token();
+    const t = walking || (!s.isGM && s.map.dynamicLight && s.tokens.find((x) => x.owner === s.me));
+    if (!t || !(walking || this.chasing || this.glides.has(t.id))) return;
+    const p = this.glidePos(t.id, now) || t;
+    const unit = this.cam.z * this.g, w = this.c.clientWidth, h = this.c.clientHeight;
+    const x = (p.x + t.size / 2) * unit + this.cam.x, y = (p.y + t.size / 2) * unit + this.cam.y;
+    let dx, dy;
+    if (!s.isGM && s.map.dynamicLight) [dx, dy] = [w * 0.5 - x, h * 0.43 - y];
+    else {
+      // no light to centre: only keep the walker inside the middle of the screen
+      const [x0, x1, y0, y1] = [w * 0.3, w * 0.7, h * 0.3, h * 0.62];
+      dx = x < x0 ? x0 - x : x > x1 ? x1 - x : 0;
+      dy = y < y0 ? y0 - y : y > y1 ? y1 - y : 0;
+    }
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+      if (!walking && !this.glides.size) this.chasing = false;
+      return;
+    }
+    const k = 1 - Math.exp(-dt / 120);
+    this.cam.x += dx * k;
+    this.cam.y += dy * k;
+    this.dirty = true;
   }
 
   // players on a big sector map: start zoomed in on their own token
@@ -278,6 +302,7 @@ export class MapView {
       this.c.style.cursor = 'grabbing';
     } else {
       const p = this.local(e);
+      this.chasing = false;
       this.drag = { type: 'pan', sx: p.x, sy: p.y, cx: this.cam.x, cy: this.cam.y };
     }
   }
@@ -447,18 +472,35 @@ export class MapView {
 
     // fog
     const light = map.dynamicLight && !isGM;
+    // while our token walks, its pool of light slides along with it instead of
+    // jumping a square when the server's new sight arrives
+    const eyeTok = light && tokens.filter((t) => t.owner === this.state.me).length === 1 && tokens.find((t) => t.owner === this.state.me);
+    const eyeAt = eyeTok && (this.glidePos(eyeTok.id) || eyeTok);
+    const seen = eyeTok && this.serverPos.get(eyeTok.id);
+    const ox = seen ? (eyeAt.x - seen.x) * g : 0, oy = seen ? (eyeAt.y - seen.y) * g : 0;
     if (light || (!map.dynamicLight && map.fog)) {
+      ctx.save();
+      ctx.translate(ox, oy);
       // one pixel per cell, scaled up smoothly so the edge of what is seen fades out
       ctx.imageSmoothingEnabled = !light;
       ctx.drawImage(this.fogImage(map, isGM), 0, 0, W, H);
       ctx.imageSmoothingEnabled = true;
+      ctx.restore();
+      if (ox || oy) {
+        // cover the strip the slide uncovers at the map's edge
+        ctx.fillStyle = '#0d0b08';
+        if (ox > 0) ctx.fillRect(0, 0, ox, H);
+        if (ox < 0) ctx.fillRect(W + ox, 0, -ox, H);
+        if (oy > 0) ctx.fillRect(0, 0, W, oy);
+        if (oy < 0) ctx.fillRect(0, H + oy, W, -oy);
+      }
     }
 
     if (light) {
       // Fade only the inside rim. Cells outside sight stay fully opaque.
       const eyes = tokens.filter(t => t.owner === this.state.me);
       if (eyes.length === 1) {
-        const eye=eyes[0], x=(eye.x+eye.size/2)*g, y=(eye.y+eye.size/2)*g;
+        const eye=eyes[0], x=(eyeAt.x+eye.size/2)*g, y=(eyeAt.y+eye.size/2)*g;
         const radius=Math.max(eye.size/2+.5,(map.lightRadius||5)+.45)*g;
         const shade=ctx.createRadialGradient(x,y,radius*.48,x,y,radius);
         shade.addColorStop(0,'rgba(13,11,8,0)');
@@ -571,6 +613,11 @@ export class MapView {
   fogImage(map, isGM) {
     const { cols, rows, revealed } = map;
     let f = this.fogCanvas;
+    // only rebuilt when the sight changes (or the GM paints fog), not every frame
+    const key = Object.keys(revealed).length + ':' + isGM;
+    if (f && f.width === cols && f.height === rows && this.fogFor === revealed && this.fogKey === key) return f;
+    this.fogFor = revealed;
+    this.fogKey = key;
     if (!f || f.width !== cols || f.height !== rows) {
       f = this.fogCanvas = document.createElement('canvas');
       f.width = cols;
