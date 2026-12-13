@@ -2,6 +2,7 @@
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
 import { nightLayer } from './night.js';
+import { softSight } from './soft-light.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
@@ -481,10 +482,24 @@ export class MapView {
     if (light || (!map.dynamicLight && map.fog)) {
       ctx.save();
       ctx.translate(ox, oy);
-      // one pixel per cell, scaled up smoothly so the edge of what is seen fades out
-      ctx.imageSmoothingEnabled = !light;
-      ctx.drawImage(this.fogImage(map, isGM), 0, 0, W, H);
+      // fog: one pixel per cell, scaled up smoothly so the edge of what is seen fades out.
+      // dynamic sight: a finer, blurred mask so the lit area has a soft, round rim.
       ctx.imageSmoothingEnabled = true;
+      if (!light) ctx.drawImage(this.fogImage(map, isGM), 0, 0, W, H);
+      else {
+        const m = this.sightImage(map);
+        ctx.fillStyle = 'rgb(13,11,8)';
+        if (!m) ctx.fillRect(0, 0, W, H);
+        else {
+          const bx = m.x * g, by = m.y * g, bw = m.cols * g, bh = m.rows * g;
+          // solid dark around the box, the soft mask inside it
+          ctx.fillRect(0, 0, W, by);
+          ctx.fillRect(0, by + bh, W, H - by - bh);
+          ctx.fillRect(0, by, bx, bh);
+          ctx.fillRect(bx + bw, by, W - bx - bw, bh);
+          ctx.drawImage(m.canvas, bx, by, bw, bh);
+        }
+      }
       ctx.restore();
       if (ox || oy) {
         // cover the strip the slide uncovers at the map's edge
@@ -501,10 +516,13 @@ export class MapView {
       const eyes = tokens.filter(t => t.owner === this.state.me);
       if (eyes.length === 1) {
         const eye=eyes[0], x=(eyeAt.x+eye.size/2)*g, y=(eyeAt.y+eye.size/2)*g;
-        const radius=Math.max(eye.size/2+.5,(map.lightRadius||5)+.45)*g;
-        const shade=ctx.createRadialGradient(x,y,radius*.48,x,y,radius);
+        // fully dark a little inside the outermost seen cells, so the rim is a circle, not their stair steps
+        const radius=Math.max(eye.size/2+.5,(map.lightRadius||5)-.1)*g;
+        const shade=ctx.createRadialGradient(x,y,radius*.35,x,y,radius);
         shade.addColorStop(0,'rgba(13,11,8,0)');
-        shade.addColorStop(.85,'rgba(13,11,8,.36)');
+        shade.addColorStop(.4,'rgba(13,11,8,.1)');
+        shade.addColorStop(.7,'rgba(13,11,8,.38)');
+        shade.addColorStop(.9,'rgba(13,11,8,.78)');
         shade.addColorStop(1,'rgba(13,11,8,1)');
         ctx.fillStyle=shade;
         ctx.fillRect(0,0,W,H);
@@ -607,6 +625,28 @@ export class MapView {
       }
       ctx.globalAlpha = 1;
     }
+  }
+
+  // dynamic sight as a soft mask, rebuilt only when what the player sees changes
+  sightImage(map) {
+    const { cols, rows, revealed } = map;
+    // drawn every frame while walking: skip the signature when the sight is the same object
+    if (this.sightFor === revealed && this.sightSig) return this.sight;
+    this.sightFor = revealed;
+    const sig = cols + 'x' + rows + ':' + Object.keys(revealed).filter((k) => revealed[k]).sort().join(';');
+    if (this.sightSig === sig) return this.sight;
+    this.sightSig = sig;
+    const s = softSight(cols, rows, revealed, 8, 2);
+    if (!s) return (this.sight = null);
+    const f = this.sight?.canvas || document.createElement('canvas');
+    if (f.width !== s.w || f.height !== s.h) { f.width = s.w; f.height = s.h; }
+    const fc = f.getContext('2d');
+    const img = fc.createImageData(s.w, s.h);
+    for (let i = 0, j = 0; i < s.alpha.length; i++, j += 4) {
+      img.data[j] = 13; img.data[j + 1] = 11; img.data[j + 2] = 8; img.data[j + 3] = s.alpha[i];
+    }
+    fc.putImageData(img, 0, 0);
+    return (this.sight = { canvas: f, x: s.x, y: s.y, cols: s.cols, rows: s.rows });
   }
 
   // fog as a tiny canvas: unseen cells dark, barely seen (0.5) cells half dark
