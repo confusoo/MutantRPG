@@ -107,6 +107,8 @@ socket.on('room:closed', () => {
 // ---------- map ----------
 const mapView = new MapView($('#map'), {
   moveToken: (id, x, y) => send('token:move', { id, x, y }),
+  // a keyboard/joystick step: the walker shows its own message if it is refused
+  walk: (step) => new Promise((resolve) => socket.emit('token:move', step, resolve)),
   ping: (x, y) => send('ping', { x, y }),
   paintFog: (cells, reveal) => send('fog:set', { cells, reveal }),
   notice: (msg, vars) => toast(msg, vars),

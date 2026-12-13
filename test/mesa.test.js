@@ -491,3 +491,18 @@ test('Arena announcements belong to the GM on the camp surface and leave a journ
   r.sectors.ark.floor = 1;
   assert.throws(() => gm('arenaStart', data));
 });
+test('walking square by square: one manoeuvre pays for two squares, two strides at most', () => {
+  const { r, start } = game();
+  start();
+  const id = r.table.fight.active, t = r.tokens[id], b = r.table.fight.turn[id];
+  const walk = () => { march(r, { id }, t, t.x + 1, t.y, true); t.x++; };
+  walk();
+  assert.equal(b.moves, 0);
+  assert.equal(b.action, true);
+  walk(); // second square of the same stride: free
+  assert.equal(b.action, true);
+  walk(); // a new stride takes the action
+  assert.equal(b.action, false);
+  walk();
+  assert.throws(walk, /Manobras/);
+});
