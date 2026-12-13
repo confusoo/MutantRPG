@@ -201,7 +201,9 @@ test(
     assert.ok((await emit(a, 'map:settings', settings)).error);
     for (const lightRadius of [0, 31, 1.5, '5'])
       assert.ok((await emit(gm, 'map:settings', { lightRadius })).error);
+    // the GM's ack can arrive before the player's own copy of that update
     await emit(gm, 'fog:set', { cells: [[23, 15]], reveal: true });
+    await emit(a, 'handout:get', {});
     let wait = nextState(a);
     await emit(gm, 'map:settings', settings);
     const empty = await wait;
@@ -210,6 +212,8 @@ test(
     await emit(a, 'token:add', { x: 3, y: 4 });
     await emit(b, 'token:add', { x: 15, y: 4 });
     await emit(gm, 'token:add', { x: 4, y: 4, label: 'Secret', hidden: true });
+    // a round trip on each socket: every earlier update has reached it
+    await Promise.all([a, b, gm].map((s) => emit(s, 'handout:get', {})));
     const snapshots = Promise.all([a, b, gm].map((s) => nextState(s)));
     await emit(gm, 'token:add', { x: 6, y: 4, label: 'Vigia' });
     const [one, two, all] = await snapshots;
