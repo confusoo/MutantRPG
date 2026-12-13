@@ -334,7 +334,8 @@ test(
     await emit(pl, 'token:add', { x: 0, y: 0 });
     const start = await wait;
     const id = start.tokens.find((t) => t.owner === seat.playerId).id;
-    assert.equal(start.sector.tiles[54 * 128 + 64], '?');
+    // the layout goes whole (darkness hides it) so the map doesn't redraw differently at each step
+    assert.ok(!start.sector.tiles.includes('?'));
     assert.ok(!start.tokens.some((t) => t.label === 'Mercante'));
     await emit(gm, 'token:move', { id, x: 59, y: 49 });
     await emit(gm, 'token:move', { id, x: 64, y: 56 });

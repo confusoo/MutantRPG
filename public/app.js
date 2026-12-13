@@ -420,7 +420,7 @@ function renderTable() {
     .filter((t) => S.isGM || t.owner === S.me || t.handler === S.me)
     .map((tk) => `<li><span class="tok-ic" style="--c:${tk.color}">${tk.img ? `<img src="${tk.img}" alt="">` : tk.icon ? iconSvg(tk.icon, 28) : ''}</span><span class="grow">${esc(tk.label)}${tk.hidden ? ' ' + t('(hidden)') : ''}</span>
       ${tk.handler ? '' : `<button class="btn" data-tok-look="${tk.id}">${t('Look')}</button>`}
-      ${S.isGM && tk.icon === 'dealer' ? `<button class="btn" data-tok-shuffle="${tk.id}" title="${esc(t('Deal to everyone again'))}">${t('Shuffle')}</button>` : ''}
+      ${S.isGM && tk.icon === 'dealer' ? `<button class="btn" data-tok-tiger="${tk.id}">${t('Prize & hands')}</button>` : ''}
       ${S.isGM ? `<button class="btn" data-tok-hide="${tk.id}">${tk.hidden ? t('Show') : t('Hide')}</button>` : ''}
       <button class="btn" data-tok-del="${tk.id}">✕</button></li>`)
     .join('');
@@ -526,7 +526,7 @@ $('#tok-list').addEventListener('click', (e) => {
   if (look) openLook(look);
   if (hide) send('token:update', { id: hide, hidden: !S.tokens.find((t) => t.id === hide).hidden });
   if (del) send('token:remove', { id: del });
-  if (e.target.dataset.tokShuffle) blackjack.reset(e.target.dataset.tokShuffle).then((r) => !r?.error && toast('Shuffle'));
+  if (e.target.dataset.tokTiger) blackjack.configure(e.target.dataset.tokTiger);
 });
 $('#players').addEventListener('click', (e) => {
   if (e.target.dataset.inv) return bag.showFor(e.target.dataset.inv);
@@ -628,6 +628,11 @@ $('#rules-open').onclick = () => rules.open();
 
 import { initMesa } from './mesa-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
+// the GM taps El Tigre on the map: set his prize and how many hands he deals
+{
+  const inspect = mapView.api.inspect;
+  mapView.api.inspect = (tk) => (S.isGM && tk?.icon === 'dealer' ? blackjack.configure(tk.id) : inspect?.(tk));
+}
 $('#mv-bench').onclick = () => mesa.show('bench');
 
 // Returning players see the current release before the creation dialog.

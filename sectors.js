@@ -1158,16 +1158,6 @@ export function currentLight(room, player) {
   return cells;
 }
 
-function litTiles(tiles, cols, light) {
-  const result = Array(tiles.length).fill('?');
-  for (const key in light) {
-    const [x,y] = key.split(',').map(Number);
-    const i = y * cols + x;
-    if (tiles[i]) result[i] = tiles[i];
-  }
-  return result.join('');
-}
-
 // What one player gets to see of the sector system.
 export function sectorView(room, p, light = currentLight(room, p)) {
   const s = activeSector(room);
@@ -1201,8 +1191,9 @@ export function sectorView(room, p, light = currentLight(room, p)) {
       const visible = ({x,y}) => light[x + ',' + y] === 1;
       area.items = area.items.filter(visible);
       area.labels = area.labels.filter(visible);
-      area.tiles = litTiles(s.tiles, s.cols, light);
-      if (area.below) area.below = litTiles(area.below, s.cols, light);
+      // The ground and its props go whole: the dark covers what is out of
+      // sight, and a map cut to the lit cells redrew its tents and crates
+      // differently at every step. Finds, labels, NPCs and wall marks stay hidden.
       area.walls = Object.fromEntries(Object.entries(area.walls).filter(([key]) => light[key]));
     }
   }

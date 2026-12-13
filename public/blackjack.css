@@ -139,3 +139,22 @@
   .bj-btn.big { width: 30%; min-width: 96px; }
   .bj-btn.big small { display: none; }
 }
+
+/* the stake: items from your bag, tap to put them on the table */
+.bj-pick small { display: block; font-size: 14px; color: #f3e6c8; }
+.bj-bag { width: 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-height: 26vh; overflow-y: auto; padding: 2px; }
+.bj-chip { font: 400 15px 'Pixelify Sans', monospace; color: #f3e6c8; background: #2a1f33; border: 2px solid #5b4470; border-radius: 4px; padding: 6px 10px; cursor: pointer; }
+.bj-chip.on { background: #ffbe3b; color: #1a1423; border-color: #fff1c4; }
+
+/* GM: El Tigre's prize and hand limit */
+.bj-cfg { position: fixed; inset: 0; z-index: 1200; background: rgba(10, 6, 14, .6); display: grid; place-items: center; }
+.bj-cfg.hidden { display: none; }
+.bj-cfg-box { width: min(420px, 92vw); background: var(--panel, #1f1a24); color: var(--text, #eee); border: 1px solid #5b4470; border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.bj-cfg-box h3 { margin: 0; }
+.bj-cfg-box label { display: grid; gap: 4px; font-size: 14px; }
+.bj-cfg-box select, .bj-cfg-box input { width: 100%; }
+.bj-cfg-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* before the deal there are no cards yet: the desk makes room for the question and the bag */
+.bj.asking .bj-desk { display: none; }
+.bj.asking .bj-actions { margin-top: 12px; gap: 10px; }
+.bj-btn[disabled] { opacity: .5; cursor: default; }
