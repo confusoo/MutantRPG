@@ -50,6 +50,8 @@ export class MapView {
 
   setState(state) {
     const prevSector = this.state?.sector?.id;
+    const floorChange = state.sector?.env === 'arca' &&
+      this.state?.sector?.floors[this.state.sector.floor]?.level !== state.sector.floors[state.sector.floor].level;
     const last = state.table?.fight?.last;
     const target = last && state.tokens.find((t) => t.id === last.to);
     if (
@@ -70,6 +72,7 @@ export class MapView {
       if (sec?.id !== prevSector && this.fitted) this.fit();
       this.focusPending = !!sec && !state.isGM;
     }
+    if (floorChange && !state.isGM) this.focusPending = true;
     if (!this.fitted && this.c.clientWidth) { this.fit(); this.fitted = true; }
     if (this.focusPending && this.focusOwn()) this.focusPending = false;
     this.dirty = true;
@@ -504,13 +507,14 @@ export class MapView {
     }
     ctx.globalAlpha = 1;
     ctx.imageSmoothingEnabled = true;
-    // GM-only notes naming the key places of a special sector
-    if (isGM && this.state.sector.labels?.length) {
+    // Only labels permitted for this seat arrive from the server.
+    if (this.state.sector.labels?.length) {
       const fs = Math.max(g * 0.32, 13 / this.cam.z); // stays readable when zoomed out
       ctx.font = `600 ${fs}px "Barlow Condensed", sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       for (const l of this.state.sector.labels) {
+        if (this.state.sector.env === 'arca' && g * this.cam.z < 7 && !l.secret) continue;
         const w = ctx.measureText(l.text).width + fs * 0.6;
         const x = l.x * g, y = l.y * g + g / 2;
         ctx.fillStyle = 'rgba(20,17,13,0.82)';

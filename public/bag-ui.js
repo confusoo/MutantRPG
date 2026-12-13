@@ -1,3 +1,5 @@
+import { vitals } from './vitals.js';
+import { protectionLayers } from './combat-stats.js';
 // Desktop backpack window: one column per player with their picture, what they
 // wear and hold, and a grid of item icons. Click an icon for a small card with
 // the item's details and actions. Drag an icon onto a slot to equip it, or onto
@@ -59,8 +61,7 @@ export function initBag({ $, esc, send, toast, getState, items }) {
     const sheet = S().sheets[p.id];
     const { used, max } = load(sheet);
     const ed = canEdit(p.id);
-    const worn = sheet.items.filter((i) => i.slot);
-    const prot = worn.filter((i) => i.kind === 'armor').reduce((n, i) => n + (i.prot || 0), 0);
+    const prot = protectionLayers(sheet).reduce((n, i) => n + (i.prot || 0), 0);
     const weapon = sheet.items.find((i) => i.slot === 'main');
     const loose = sheet.items.filter((i) => !i.slot);
     const cells = loose.map((i) => {
@@ -107,7 +108,7 @@ export function initBag({ $, esc, send, toast, getState, items }) {
       return `<button class="cell${broken ? ' broken' : ''}${i.understood ? '' : ' mystery'}${i.src === 'artifact' ? ' art' : ''}" data-item="${i.id}" data-owner="${me}" draggable="true" title="${esc(L(i))}">${itemIconSvg(i, 40)}${badge}</button>`;
     });
     while (cells.length < Math.max(24, Math.ceil(loose.length / 8) * 8)) cells.push('<span class="cell empty"></span>');
-    const prot = sheet.items.filter((i) => i.slot && i.kind === 'armor').reduce((n, i) => n + (i.prot || 0), 0);
+    const prot = protectionLayers(sheet).reduce((n, i) => n + (i.prot || 0), 0);
     const weapon = sheet.items.find((i) => i.slot === 'main');
     const owner = S().players.find((p) => p.id === me);
     hud.innerHTML = `<header class="hud-grip" title="${esc(t('Drag to move'))}"><span class="grip">⠿</span><b>${esc(sheet.name || owner?.name || '')}</b>
@@ -116,6 +117,7 @@ export function initBag({ $, esc, send, toast, getState, items }) {
         <button class="hud-btn" data-hud="min" title="${esc(t(hudMin ? 'Show' : 'Hide'))}">${hudMin ? '▴' : '▾'}</button>
         <button class="hud-btn" data-hud="big" title="${esc(t('Bigger'))}">⤢</button>
         ${S().isGM ? `<button class="hud-btn" data-hud="x" title="${esc(t('Close'))}">✕</button>` : ''}</header>
+      ${vitals(S(), me)}
       ${hudMin ? '' : `<div class="hud-body"><div class="hud-doll" data-owner="${me}">
         <div class="doll-side">${slotHtml(me, sheet, 'head')}${slotHtml(me, sheet, 'body')}${slotHtml(me, sheet, 'main')}</div>
         <div class="doll-pic">${avatarHtml(sheet, 'av-lg')}<div class="hud-stats"><span title="${esc(t('Protection'))}">🛡 <b>${prot}</b></span><span title="${esc(t('Damage'))}">⚔ <b>${weapon?.dmg || 0}</b></span></div></div>
@@ -133,7 +135,7 @@ export function initBag({ $, esc, send, toast, getState, items }) {
     let pos = null;
     try { pos = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch { pos = null; }
     if (!pos) {
-      if (!fresh && hud.style.left) return clampHud();
+      if (moving) return;
       const mw = $('#mapwrap')?.getBoundingClientRect();
       const left = (mw?.left || 0) + 64;
       hud.style.left = left + 'px';
@@ -152,7 +154,9 @@ export function initBag({ $, esc, send, toast, getState, items }) {
     hud.style.left = x + 'px';
     hud.style.top = y + 'px';
   }
-  addEventListener('resize', () => { if (!hud.classList.contains('hidden')) clampHud(); });
+  const fitHud = () => { if (!hud.classList.contains('hidden') && !moving) placeHud(); };
+  addEventListener('resize', fitHud);
+  new ResizeObserver(fitHud).observe(hud);
   let moving = null;
   hud.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !e.target.closest('.hud-grip') || e.target.closest('button')) return;

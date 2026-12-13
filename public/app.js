@@ -444,7 +444,10 @@ $('#my-dog').onclick = () => {
   const { x, y } = S.tokens.find(t => t.owner === S.me) || viewCenterCell();
   send('token:add', { icon: 'companion', x, y });
 };
-$('#my-token').onclick = () => send('token:add', { icon: ROLE_ICON[S.sheets[S.me]?.role] || 'arkmutant', ...viewCenterCell() });
+$('#my-token').onclick = async () => {
+  const result = await send('token:add', { icon: ROLE_ICON[S.sheets[S.me]?.role] || 'arkmutant', ...viewCenterCell() });
+  if (result?.ok && S.sector?.env === 'arca') mapView.focusOwn();
+};
 $('#tok-icons').addEventListener('click', (e) => {
   const id = e.target.closest('[data-icon]')?.dataset.icon;
   if (!id) return;
@@ -607,7 +610,7 @@ const rules = initRules({ $, $$, esc, toast, showTab, openBook: (p) => campaign.
 $('#rules-open').onclick = () => rules.open();
 
 import { initMesa } from './mesa-ui.js';
-const mesa = initMesa({ $, esc, send, toast, showTab, mapView });
+const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
 $('#mv-bench').onclick = () => mesa.show('bench');
 
 // Returning players see the current release before the creation dialog.

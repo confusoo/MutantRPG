@@ -44,6 +44,15 @@ const clothes = {
   nomad: 'lyh',
   exile: 'vzZ',
   arkmutant: 'gsh',
+  merchant: 'coy',
+  medic: 'gsw',
+  mechanic: 'roy',
+  chief: 'rRy',
+  archivist: 'vZs',
+  scribe: 'bjJ',
+  elder: 'maf',
+  oracle: 'zZy',
+  novice: 'vzu',
   trader: 'jJs',
   dealer: 'roy',
 };
@@ -76,8 +85,18 @@ export function pixels(id) {
   const human = Object.hasOwn(clothes, id) && clothes[id];
   if (human) {
     const [shade, mid, lit] = human;
-    const wide = ['boss', 'enforcer', 'cannibal', 'helldriver'].includes(id) ? 2 : 0;
-    const hood = ['stalker', 'doghandler', 'cultist', 'nomad', 'exile', 'ghoul'].includes(id);
+    const wide = ['chief', 'boss', 'enforcer', 'cannibal', 'helldriver'].includes(id) ? 2 : 0;
+    const hood = [
+      'oracle',
+      'novice',
+      'scribe',
+      'stalker',
+      'doghandler',
+      'cultist',
+      'nomad',
+      'exile',
+      'ghoul',
+    ].includes(id);
     const skin =
       id === 'ghoul' ? 'a' : id === 'morlock' ? 'g' : ['boss', 'fixer', 'arkmutant'].includes(id) ? 't' : 'p';
     // Backpack and layered boots
@@ -205,6 +224,58 @@ export function pixels(id) {
         for (let j = 0; j < 4; j++) stamp(5 + (j % 2), 21 + j * 2, 'sgg/g.b/bbb');
         rect(14, 16, 5, 4, 't');
         line(12, 15, 20, 20, 's', 2);
+        break;
+      case 'merchant':
+        stamp(8, 2, '..yyyyyyyyyy/.yyoolllloooy/yyoyyyyyyyyoyy/cccccccccccccc/yyccyyccyyccyy');
+        stamp(9, 11, '..cccccccccccc/..cppccccppcc/...ccccyyccc');
+        stamp(19, 17, '..yy../.yllly/lyyyyll/lywyyll/..lll');
+        break;
+      case 'medic':
+        stamp(9, 2, '..ssssssssss/.swwwwRRwwwws/swwwwRRRRwwwws/swwwwwRRwwwwws/ggssssssssssgg');
+        rect(12, 11, 11, 3, 'J');
+        rect(14, 12, 7, 1, 'i');
+        stamp(18, 18, '..gggg../.swwwws./swwwRRwws/swwRRRRws/swwwRRwws/sgggggggs');
+        break;
+      case 'mechanic':
+        stamp(
+          9,
+          1,
+          '...oRRRRRo/...yyyyyyy/..yooyoyoyy/.oyyyyyyyyyo/oyyyyyyyyyyyyo/kkggggkkggggkk/.kiJJjkkJiJjk/.kkkkkkkkkkkk',
+        );
+        line(6, 23, 4, 10, 'b', 3);
+        line(6, 22, 4, 10, 's');
+        stamp(2, 7, 'gg...gg/wg...sg/ws...sg/.wsssg/.gssgg/..ggg');
+        break;
+      case 'chief':
+        stamp(8, 1, 'y......y......y/yy....yyy....yy/yyyyyyyyyyyyyyy/yooyyyoRoyyyoyy/ccccccccccccccc');
+        rect(11, 10, 12, 1, 'k');
+        rect(19, 9, 3, 3, 'k');
+        for (const x of [4, 21]) stamp(x, 13, '..wwww/.wwwwwss/ssyysssg/.lyyyll');
+        stamp(13, 17, '..yy/.ywwy/yyRRyy/.yyyy');
+        break;
+      case 'archivist':
+      case 'scribe':
+        stamp(11, 8, 'gggggg.gggggg/gwiiggggwiigg/gJJjg..gJJjg/.ggg....ggg');
+        stamp(17, 16, 'ccccccccc/cwwwwwwhc/cwllllwhc/cwwwwwwhc/cwllllwhc/cwwwwwwhc/ccccccccc');
+        if (id === 'scribe') {
+          line(7, 22, 4, 11, 'l');
+          stamp(2, 7, '...w/..ww/.www/www/.w');
+        } else {
+          rect(10, 4, 13, 2, 'Z');
+          rect(9, 5, 3, 9, 'z');
+        }
+        break;
+      case 'elder':
+        stamp(10, 2, '....ssssss/..swwwwwwsss/.swssssswwsss/.ss.......sss/.gs........ss');
+        stamp(10, 11, 'ss...ssss...ss/ssssswwwwsssss/.sswwsswwwwss/..sswwwsswws/...gswwwwws/....gsswws/......sss');
+        line(5, 12, 5, 29, 'l', 2);
+        block(4, 9, 4, 4, 'J');
+        break;
+      case 'oracle':
+      case 'novice':
+        block(10, 6, 13, 8, 'k');
+        stamp(12, 8, '...zzz.../..zZZZz../.zZiwiZz./..zZZZz../...zzz...');
+        if (id === 'oracle') for (let x = 6; x < 26; x += 4) line(16, 6, x, 1, 'y');
         break;
       case 'dealer':
         stamp(

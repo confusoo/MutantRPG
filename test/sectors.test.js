@@ -216,3 +216,62 @@ test('GM switches sectors; players only see finds they walk up to', async () => 
   assert.equal(g.map.cols, 24);
   gm.close(); pl.close();
 });
+
+test('Arca districts cover every project, with connected NPCs and hidden chambers',async()=>{
+ const {districts,hatch,residents}=await import('../ark-map.js');
+ const {projects}=await import('../public/livro.js');
+ const {iconById}=await import('../public/tokens.js');
+ const mapped=districts.flatMap(d=>d[3].split('|'));
+ assert.deepEqual(mapped.sort(),[...projects.map(x=>x.name),'Expedição à Zona'].sort());
+ const s=generateSector({env:'arca',seed:42});
+ assert.deepEqual([s.cols,s.rows,s.rot],[128,96,0]);
+ const index=hatch.y*s.cols+hatch.x;
+ assert.equal(s.tiles[index],'e');
+ assert.equal(s.floors[1].tiles[index],'H');
+ const surface=reachable(s.tiles,s.cols,s.rows,s.start,0);
+ const lower=reachable(s.floors[1].tiles,s.cols,s.rows,hatch,0);
+ for(const [x,y,label,icon,l] of residents){
+   assert.ok(iconById[icon]);
+   assert.ok((l?lower:surface).has(x+','+y),label);
+ }
+ for(const [x,y,title] of districts)assert.ok(surface.has(x+','+y),title);
+ assert.ok(surface.has(hatch.x+','+hatch.y));
+});
+test('Arca is playable with concealed lower level, discovery, visits, return and regeneration', {timeout:10000},async t=>{
+ const gm=io('http://localhost:'+PORT),pl=io('http://localhost:'+PORT);
+ t.after(()=>{gm.close();pl.close()});
+ const room=await emit(gm,'room:create',{name:'GM',book:true});
+ await emit(gm,'room:join',room);
+ const seat=await emit(pl,'room:join',{code:room.code,name:'João'});
+ await emit(pl,'token:add',{icon:'stalker',x:1,y:1});
+ let wait=nextState(pl,st=>st.sector?.env==='arca');
+ const {id}=await emit(gm,'sector:generate',{env:'arca',open:true});
+ const surface=await wait;
+ assert.equal(surface.sector.floors.length,1);
+ assert.equal(surface.tokens.length,12);
+ assert.doesNotMatch(JSON.stringify(surface),/Nova Sect|Oráculo Nova|Passagem sob|Iniciado/);
+ const player=surface.tokens.find(x=>x.owner===seat.playerId);
+ const merchant=surface.tokens.find(x=>x.label==='Mercante');
+ assert.ok((await emit(pl,'merchant:open',{id:player.id})).error);
+ assert.ok((await emit(pl,'merchant:open',{id:merchant.id})).ok);
+ const {hatch}=await import('../ark-map.js');
+ wait=nextState(pl,st=>st.sector.tiles[hatch.y*128+hatch.x]==='H');
+ await emit(gm,'token:move',{id:player.id,...hatch});
+ await wait;
+ assert.ok((await emit(pl,'sector:floor',{op:'switch',index:1})).error);
+ wait=nextState(pl,st=>st.sector.floors[0].level===-1);
+ await emit(gm,'sector:floor',{op:'switch',index:1});
+ const below=await wait;
+ assert.equal(below.map.fog,true);
+ assert.equal(below.table.merchant,null);
+ assert.ok((await emit(pl,'merchant:open',{id:merchant.id})).error);
+ assert.equal(below.tokens.find(x=>x.id===player.id).x,hatch.x);
+ wait=nextState(pl,st=>st.sector.floors[0].level===0);
+ await emit(gm,'sector:floor',{op:'switch',index:0});
+ assert.equal((await wait).tokens.length,12);
+ wait=nextState(gm,st=>st.sector?.tiles[hatch.y*128+hatch.x]==='e');
+ await emit(gm,'sector:reroll',{id,seed:9});
+ const fresh=await wait;
+ assert.equal(fresh.tokens.length,12);
+ assert.equal(Object.keys(fresh.table.npc).length,14);
+});

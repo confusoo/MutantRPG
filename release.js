@@ -6,14 +6,18 @@ import path from 'node:path';
 // a distinct build ID and a summary of the areas changed since the last visit.
 const notes = [
   [
-    'Criação guiada',
-    'Escolha um dos oito papéis, distribua pontos e descubra sua mutação. A mesa rola os recursos e preenche sua ficha.',
+    'Arca do Povo',
+    'Explore 19 bairros. Em Ações → Arca, localize os projetos. Toque nos moradores para acessar os serviços.',
   ],
   [
-    'Tokens da Zona',
-    'Cada papel tem seu próprio sprite. O Adestrador também pode nomear e colocar seu cão no mapa.',
+    'Feira do Mercante',
+    'Na Arca, clique ou toque no Mercante no mapa para comprar. O mestre pode colocá-lo em Ações → Estoque.',
   ],
-  ['Mesa assistida', 'Em Ações, encontre a Feira, a Bancada, as trocas e o combate por turnos.'],
+  [
+    'Combate ao vivo',
+    'Acompanhe os atributos, os dados de ataque, a proteção e os recursos no canto inferior esquerdo. No conflito, veja também a ação e a manobra restantes.',
+  ],
+  ['Primeira vez na Arca?', 'O guia de criação ajuda a distribuir pontos, sortear mutações e montar sua mochila.'],
 ];
 const hash = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12);
 const categories = [

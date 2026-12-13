@@ -70,7 +70,7 @@ export const SPECIALS = [
   ['esp_estacao', 'A Estação Pura'], ['esp_outra_arca', 'A Outra Arca'], ['esp_culto_nova', 'O Culto Nova'],
   ['esp_helldrivers', 'Os Helldrivers'], ['esp_castelo', 'Castelo da Ferrugem'],
 ];
-const ENV_NAME = Object.fromEntries([...ENVS, ...SPECIALS]);
+const ENV_NAME = Object.fromEntries([...ENVS, ...SPECIALS, ['arca','Arca do Povo']]);
 // fixed seeds for the ready-made pack, so every table gets the same Zone
 const PACK_SEEDS = { campo: 1101, cratera: 1202, deserto: 1303, fabricas: 1404, mata_densa: 1505, mata_morta: 1606, matagal: 1707, pantano: 1808, povoado: 1909, ruinas_desabando: 2010, ruinas_deterioradas: 2111, ruinas_encobertas: 2212, ruinas_intactas: 2313 };
 const KINDS = [['artifact', 'Artifact'], ['scrap', 'Scrap'], ['grub', 'Grub'], ['water', 'Water'], ['bullets', 'Bullets'], ['threat', 'Threat'], ['note', 'Marker']];
@@ -124,7 +124,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   card.innerHTML = `
     <h3>${t('Zone sectors')}</h3>
     <div class="grid2">
-      <label>${t('Environment')}<select id="sg-env"><optgroup label="${t('Zone environments')}">${ENVS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</optgroup>
+      <label>${t('Environment')}<select id="sg-env"><option value="arca">Arca do Povo · 128×96</option><optgroup label="${t('Zone environments')}">${ENVS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</optgroup>
         <optgroup label="${t('Special Zone Sectors')}">${SPECIALS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</optgroup></select></label>
       <label>${t('Size')}<select id="sg-size">
         <option value="p">${t('Small')} 32×24</option><option value="m">${t('Medium')} 48×36</option>
@@ -150,6 +150,13 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     });
     if (res?.ok) { toast(t('Sector made.')); $('#sg-name').value = ''; $('#sg-seed').value = ''; }
   };
+  $('#sg-size').insertAdjacentHTML('beforeend','<option value="ark" disabled>128×96</option>');
+  $('#sg-env').onchange=()=>{
+    const ark=$('#sg-env').value==='arca';
+    $('#sg-size').disabled=ark;
+    $('#sg-size').value=ark?'ark':'g';
+  };
+  $('#sg-env').onchange();
   $('#sg-gen').onclick = () => gen(false);
   $('#sg-open').onclick = () => gen(true);
   $('#sg-pack').onclick = async () => {
@@ -320,6 +327,11 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
       <h4>${t('Brush')}</h4>
       <p class="muted">${t('Pick a tile, then use the 🖌 tool and drag on the map.')}</p>
       <div class="palette">${TILE_INFO.map(([ch, n]) => `<button class="sw ${ch === mapView.brush ? 'on' : ''}" data-sg="tile" data-tile="${esc(ch)}" title="${esc(t(n === 'Brush' ? 'Brush ' : n))}"><img src="${swatch(ch)}" alt="${esc(n)}" class="px" /></button>`).join('')}</div>`;
+    if(sec.env==='arca') {
+      cur.querySelector('[data-sg=fl-up]').parentElement.nextElementSibling.remove();
+      cur.querySelector('[data-sg=fl-up]').parentElement.remove();
+      cur.querySelectorAll('[data-sg=fl-del]').forEach(x=>x.remove());
+    }
     const sel = cur.querySelector('.find-list .sel');
     if (sel && scrolledTo !== selectedItem) { sel.scrollIntoView({ block: 'nearest' }); scrolledTo = selectedItem; }
   }

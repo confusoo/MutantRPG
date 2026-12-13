@@ -1,11 +1,12 @@
 // Zone Table: real-time virtual table server (Express + Socket.IO).
 // All game state lives in memory and is saved to a JSON file so a campaign
 // survives restarts. The server is authoritative for dice and permissions.
+import { hatch } from './ark-map.js';
 import { releaseInfo } from './release.js';
 import { ensureTable, rot } from './mesa-core.js';
 import { dispatch, mesaView, cancelUndo } from './mesa.js';
 import { initiative, march } from './conflict.js';
-import { specialist } from './public/livro.js';
+import { specialist, isMerchant } from './public/livro.js';
 import express from 'express';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
@@ -132,10 +133,29 @@ function tokenVisible(room, tok, p) {
   return false;
 }
 
-function view(room, p) {
+// A visit belongs to a single connected seat and ends when the NPC leaves view.
+function visiting(room, player, socket) {
+  const token = room.tokens[socket.data.merchant];
+  if (!room.table.book || room.table.fight || !['ark', 'home'].includes(room.campaign.phase) ||
+      !isMerchant(token) || !tokenOnMap(room, token) || !tokenVisible(room, token, player)) {
+    delete socket.data.merchant;
+    return null;
+  }
+  return token.id;
+}
+
+function view(room, p, socket) {
   ensureSectors(room);
   ensureCampaign(room);
   const table = mesaView(room, p);
+  if (!p.isGM) {
+    table.merchant = visiting(room, p, socket);
+    if (!table.merchant) table.stock = {};
+    for (const id of Object.keys(table.npc)) {
+      const t = room.tokens[id];
+      if (!t || !tokenOnMap(room,t) || !tokenVisible(room,t,p)) delete table.npc[id];
+    }
+  }
   const sectorData = sectorView(room, p);
   const camp = campaignView(ensureCampaign(room).campaign, p);
   if (!p.isGM && table.book) {
@@ -205,7 +225,7 @@ export const giveLoot = items.giveLoot;
 function broadcast(room) {
   for (const s of live.get(room.code) || []) {
     const p = room.players[s.data.pid];
-    if (p) s.emit('state', view(room, p));
+    if (p) s.emit('state', view(room, p, s));
   }
   save();
 }
@@ -363,7 +383,7 @@ io.on('connection', (socket) => {
             if (m.jobs[payload?.playerId] && /^(item:|sheet:update)/.test(event))
               return cb?.({ error: 'Resolva a rolagem em andamento.' });
           }
-          if (!['ping', 'handout:get', 'chat'].includes(event)) cancelUndo(c.room);
+          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close'].includes(event)) cancelUndo(c.room);
         }
         const res = fn(c.room, c.p, payload || {});
         if (typeof cb === 'function') cb(res || { ok: true });
@@ -515,6 +535,7 @@ io.on('connection', (socket) => {
       res: old.res || sanitizeSheet({}).res,
       avatar: old.avatar || null,
     };
+    if (Object.keys(old.attrs).every(k=>room.sheets[playerId].attrs[k]>room.sheets[playerId].dmg[k])) delete room.sheets[playerId].doctorTried;
     if (room.sheets[playerId].role !== 'Dog Handler') {
       for (const t of Object.values(room.tokens)) if (t.handler === playerId) delete room.tokens[t.id];
     }
@@ -530,7 +551,21 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  on('merchant:open', {}, (room, p, { id }) => {
+    if (p.isGM || typeof id !== 'string') return { error: 'Selecione o Mercante.' };
+    socket.data.merchant = id;
+    if (!visiting(room, p, socket)) return { error: 'O Mercante só atende na Arca, fora de combate.' };
+    socket.emit('state', view(room, p, socket));
+  });
+  on('merchant:close', {}, (room, p) => {
+    delete socket.data.merchant;
+    socket.emit('state', view(room, p, socket));
+  });
+
   on('mesa', {}, (room, p, z) => {
+    if (z.op === 'clinic' && (!room.tokens[z.id] || !tokenVisible(room,room.tokens[z.id],p))) return {error:'Médico indisponível.'};
+    if ((z.op === 'order' || (z.op === 'check' && z.kind === 'deal')) && !visiting(room, p, socket))
+      return { error: 'Toque no Mercante no mapa para abrir a Feira.' };
     try {
       const msg = dispatch(room, p, z);
       addLog(room, { type: 'system', text: msg });
@@ -562,12 +597,18 @@ io.on('connection', (socket) => {
       icon: /^[a-z]{2,20}$/.test(t.icon) ? t.icon : null,
       img: isImage(t.img) && t.img.length <= MAX_TOKEN_IMG ? t.img : null,
     };
+    const ark = activeSector(room);
+    if (!p.isGM && !dog && ark?.env === 'arca') {
+      const entry = currentLevel(room) === 0 ? ark.start : hatch;
+      tok.x = entry.x;
+      tok.y = entry.y;
+    }
     if (dog) Object.assign(tok, { owner: null, handler: p.id, img: null, label: room.sheets[p.id].dogName || 'Cão' });
     // GM tokens (NPCs, threats) live in the sector they were placed in
     if (!tok.owner && !tok.handler && room.map.sectorId) { tok.sector = room.map.sectorId; tok.level = currentLevel(room); }
     // don't stack on top of another token: walk outward to the nearest free cell
     const taken = (x, y) => Object.values(room.tokens).some((o) => tokenOnMap(room, o) && x < o.x + o.size && x + size > o.x && y < o.y + o.size && y + size > o.y);
-    const sector = dog && activeSector(room);
+    const sector = (dog || (!p.isGM && ark?.env === 'arca')) && ark;
     let placed = false;
     search: for (let r = 0; r < 12; r++)
       for (let dx = -r; dx <= r; dx++)
@@ -578,9 +619,11 @@ io.on('connection', (socket) => {
           tok.x = x; tok.y = y; placed = true;
           break search;
         }
-    if (dog && !placed) return { error: 'Não há espaço livre por perto para o cão.' };
+    if (sector && !placed) return { error: 'Não há espaço livre por perto.' };
+    if (isMerchant(tok) && !tok.icon && !tok.img) tok.icon = 'merchant';
     isDealer(tok); // a token named after the Dealer gets his look and his cards
     room.tokens[tok.id] = tok;
+    if (ark?.env === 'arca' && tok.owner) sectors.explore(room,ark,tok,p);
     broadcast(room);
   });
 
@@ -630,6 +673,7 @@ io.on('connection', (socket) => {
   on('token:remove', {}, (room, p, { id }) => {
     if (!canTouch(p, room.tokens[id])) return { error: 'Not your token.' };
     delete room.tokens[id];
+    if (room.table?.npc) delete room.table.npc[id];
     broadcast(room);
   });
 
@@ -742,7 +786,7 @@ io.on('connection', (socket) => {
       culture: int(a.culture, 0, 99),
       tech: int(a.tech, 0, 99),
       war: int(a.war, 0, 99),
-      projects: (Array.isArray(a.projects) ? a.projects : []).slice(0, 40).map((x) => ({
+      projects: (Array.isArray(a.projects) ? a.projects : []).slice(0, 100).map((x) => ({
         id: str(x.id, 14) || uid(),
         name: str(x.name, 60),
         progress: int(x.progress, 0, 99),

@@ -1,3 +1,4 @@
+import { vitals } from './vitals.js';
 import { initCharacter } from './character.js';
 import { RECIPES, RES, load, slotFits } from '/shared/items.js';
 import { itemIconSvg as art } from './item-icons.js';
@@ -5,6 +6,7 @@ import { avatarHtml } from './portraits.js';
 import { iconSvg } from './tokens.js';
 import {
   canCreate,
+  isMerchant,
   dev,
   resources,
   projects,
@@ -24,7 +26,7 @@ import {
   completed,
 } from './livro.js';
 
-export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
+export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterCell }) {
   let S,
     m,
     a,
@@ -187,10 +189,13 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
         .join('')
     );
   }
-  const guide = initCharacter({send,esc:e,showTab,closeMesa:close});
+  const guide = initCharacter({ send, esc: e, showTab, closeMesa: close });
   function creator() {
-    return box('Seu primeiro mutante', b('Criar personagem passo a passo','guide',{},'hot'),
-      'Escolha o papel, distribua pontos e role seus recursos. Você pode pausar e voltar nesta aba.');
+    return box(
+      'Seu primeiro mutante',
+      b('Criar personagem passo a passo', 'guide', {}, 'hot'),
+      'Escolha o papel, distribua pontos e role seus recursos. Você pode pausar e voltar nesta aba.',
+    );
   }
   function start() {
     const t = coords(selected),
@@ -227,27 +232,32 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
       ? [
           ['fight', 'ghoul', 'Conflito', 'Iniciativa e PNJs'],
           ['session', 'radio', 'Sessão', 'Tempo, recursos e XP'],
-          ['shop', 'bullets', 'Feira', 'Estoque e acordos'],
+          ['shop', 'bullets', 'Estoque', 'Ofertas do Mercante'],
           ['ark', 'toolbox', 'Assembleia', 'Projetos do Povo'],
         ]
       : [
           ['fight', 'shield', 'Conflito', 'Turnos e façanhas'],
           ['checks', 'map', 'Testes', 'Ações e exploração'],
-          ['shop', 'bullets', 'Feira', 'Lotes e serviços'],
           ['trade', 'hubcap', 'Trocas', 'Entre jogadores'],
           ['bench', 'toolbox', 'Bancada', 'Gambiarras e reparos'],
           ['cards', 'diary', 'Mutante', 'Poderes e talentos'],
         ];
-    const fresh = canCreate(s,m);
+    const fresh = canCreate(s, m);
     return (
+      resident(t) +
       (fresh ? creator() : personal) +
+      (gm && S.sector?.env !== 'arca' ? row(b('Abrir Arca do Povo', 'openArk')) : '') +
+      (!gm && !m.fight && ['ark', 'home'].includes(S.campaign.phase)
+        ? note('Para comprar, toque no personagem Mercante no mapa da Arca.')
+        : '') +
       focus +
       help +
       (!gm && !S.tokens.some((x) => x.owner === me)
         ? row(b('Colocar meu token', 'place', {}, 'hot'), tab('Configurar ficha', 'sheet'))
         : '') +
-      (!gm && s?.role === 'Dog Handler' && !S.tokens.some(x => x.handler === me)
-        ? row(b('Colocar meu cão', 'placeDog', {}, 'hot')) : '') +
+      (!gm && s?.role === 'Dog Handler' && !S.tokens.some((x) => x.handler === me)
+        ? row(b('Colocar meu cão', 'placeDog', {}, 'hot'))
+        : '') +
       `<div class="mv-tiles">${shortcuts.map(([k, img, n, desc]) => go((k === 'fight' ? iconSvg('ghoul', 42) : ico(img)) + `<b>${n}</b><small>${desc}</small>`, k)).join('')}</div>` +
       (gm && x
         ? box(
@@ -311,7 +321,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
       t = coords(k),
       own = (x) => gm || coords(x)?.owner === me,
       turn = f.turn[k];
-    let h = `<div class="mv-track">${track()}</div>`;
+    let h = (gm ? '' : vitals(S, me)) + `<div class="mv-track">${track()}</div>`;
     const pair = (x, y) => `<div class="mv-duel">${face(x)}<b>${title(x)} → ${title(y)}</b>${face(y)}</div>`;
     if (q) {
       const guard = q.step === 'guard',
@@ -458,6 +468,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
   }
   function shop() {
     const list = goods(a);
+    if (!gm && !m.merchant) return '';
     if (!['ark', 'home'].includes(S.campaign.phase) && !gm)
       return box(
         'Feira fechada',
@@ -465,6 +476,9 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
         'As compras voltam a ficar disponíveis na Arca.',
       );
     return (
+      (gm
+        ? row(b('Colocar Mercante no mapa', 'addMerchant', {}, 'hot'))
+        : group(iconSvg('merchant', 44), '<b>Mercante</b>', 'Escolha o que levar. O pagamento é em balas.')) +
       (s ? wallet(s) : '') +
       (s?.services?.length ? box('Serviços contratados', s.services.map((v) => note(e(v))).join('')) : '') +
       note(
@@ -729,6 +743,189 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
       pack(bin, true)
     );
   }
+  function settlement() {
+    const sec = S.sector;
+    if (sec?.env !== 'arca' || sec.floors[sec.floor].level !== 0)
+      return gm
+        ? box(
+            'Arca do Povo',
+            b('Abrir Arca · 128 × 96', 'openArk', {}, 'hot'),
+            'Abre a Arca existente ou cria a primeira com moradores e bairros. Para criar outra, use a aba Zona.',
+          )
+        : '';
+    return box(
+      'Mapa dos bairros',
+      '<details><summary>Localizar moradores</summary>' +
+        S.tokens
+          .filter((t) => t.resident && !t.hidden)
+          .map((t) => b(e(t.label), 'locate', { x: t.x, y: t.y }))
+          .join('') +
+        '</details>' +
+        '<details><summary>Localizar um bairro e seus projetos</summary>' +
+        sec.labels
+          .filter((l) => l.projects)
+          .map((l) =>
+            group(
+              row('<b>' + e(l.text) + '</b>', b('Ver no mapa', 'locate', { x: l.cx, y: l.cy })),
+              note(l.projects.map((n) => e(n) + (completed(a, n) ? ' ✓' : '')).join(' · ')),
+            ),
+          )
+          .join('') +
+        '</details>',
+      'Os locais reservam espaço para os projetos. Só os concluídos dão benefícios.',
+    );
+  }
+  function expeditions() {
+    const active = (m.expeditions || [])
+      .map((t) =>
+        group(
+          '<b>' + e(t.ruin) + ' · ' + dev[t.stat] + '</b>',
+          note(
+            e(t.origin) +
+              ' → ' +
+              t.distance +
+              ' setores · ' +
+              (t.players ? 'Com jogadores' : 'Só PNJs · próxima rolagem na sessão ' + t.next),
+          ),
+          !gm || m.ended
+            ? ''
+            : t.players
+              ? row(
+                  b('Voltaram com espólios', 'returnParty', { id: t.id, outcome: 'success' }),
+                  b('Sem espólios', 'returnParty', { id: t.id, outcome: 'empty' }),
+                )
+              : m.session < t.next
+                ? ''
+                : sel(
+                    'alternate',
+                    'Se sair 5, aumentar',
+                    Object.fromEntries(Object.entries(dev).filter(([k]) => k !== t.stat)),
+                  ) + b('Rolar retorno', 'returnParty', { id: t.id }),
+        ),
+      )
+      .join('');
+    return box(
+      'Expedição à Zona',
+      active +
+        (gm && !m.ended && m.lastLaunch !== m.session
+          ? '<details><summary>Organizar expedição</summary>' +
+            group(
+              sel('stat', 'Objetivo', dev),
+              input('origin', 'Setor explorado de partida'),
+              input('ruin', 'Ruína procurada'),
+              cb('participate', 1, 'Com jogadores'),
+              cb('approved', 1, 'Maioria favorável'),
+              b('Rolar distância e partir', 'expedition'),
+            ) +
+            '</details>'
+          : ''),
+      'Após rolar 2D6, escolham o setor alvo nessa distância em linha reta. Com jogadores, explorem a Zona e confirmem os espólios ao voltar.',
+    );
+  }
+  function defenses() {
+    const battle = m.siege;
+    const pool = (side, title) => {
+      const values = battle[side];
+      return group(
+        '<b>' + title + '</b>',
+        '<div class="mv-dice">' +
+          values.map((n) => '<i class="base ' + (n === 6 ? 'six' : '') + '">' + n + '</i>').join('') +
+          '</div>',
+        note(
+          values.filter((n) => n === 6).length +
+            ' sucessos · ' +
+            values.filter((n) => n === 1).length +
+            ' perdas de nível',
+        ),
+        gm && values.some((n) => n !== 1 && n !== 6) ? b('Forçar • ' + title, 'siegePush', { side }) : '',
+      );
+    };
+    const last = m.lastSiege;
+    const level = Math.max(0, Math.ceil(a.war / 10) - (m.fatigue || 0));
+    return box(
+      'Defesa da Arca',
+      (battle
+        ? pool('ark', 'Arca') +
+          pool('enemy', 'Invasores') +
+          (gm ? b('Resolver batalha', 'siegeEnd', {}, 'danger') : '')
+        : (last
+            ? note(
+                'Última batalha · saldo ' +
+                  last.net +
+                  ' · baixas ' +
+                  (last.losses.join(' + ') || 0) +
+                  ' = ' +
+                  last.dead,
+              )
+            : '') +
+          (gm && !m.ruins
+            ? group(
+                number('enemy', 'Nível dos invasores', 2, 1, 30),
+                cb('alert', 1, 'Arca em alerta (+1)'),
+                b('Iniciar batalha', 'siege'),
+              )
+            : '')) +
+        (m.ruins
+          ? note('Projetos a perder · ' + m.ruins) +
+            (gm
+              ? a.projects.map((x) => b('Remover ' + e(x.name), 'ruinProject', { id: x.id }, 'danger')).join('')
+              : '')
+          : ''),
+      'Guerra ' +
+        a.war +
+        ' · nível ' +
+        level +
+        ' · desgaste ' +
+        (m.fatigue || 0) +
+        '. Recupera 1 nível por dia. O mestre rola pelos dois lados, conforme as decisões do grupo. Páginas 118–119.',
+    );
+  }
+  function resident(t) {
+    if (!t?.resident || gm || m.fight) return '';
+    const actions = {
+      medic: [
+        'Enfermaria',
+        'O médico pode tentar reerguer você ou tratar ferimentos graves.',
+        go('Descansar', 'rest'),
+      ],
+      mechanic: [
+        'Oficina',
+        'Traga sucata para a bancada. O Engenhoqueiro pode criar, reparar ou melhorar itens.',
+        go('Abrir bancada', 'bench', 'hot'),
+      ],
+      chief: [
+        'Assembleia',
+        'Decida os próximos projetos e acompanhe a defesa.',
+        go('Reunir o Povo', 'ark', 'hot'),
+      ],
+      archivist: [
+        'Cofre da Aurora',
+        'Na mochila, selecione um artefato e escolha doá-lo à Arca. A doação é permanente.',
+        tab('Ver artefatos', 'items'),
+      ],
+      scribe: ['Arquivo', 'Consulte o registro das decisões da mesa.', go('Ler diário', 'history', 'hot')],
+      elder: [
+        'Casa do Ancião',
+        'Veja a população e os quatro níveis de desenvolvimento.',
+        go('Estado da Arca', 'ark'),
+      ],
+      arkmutant: ['Tocas', 'Guarde seus pertences ou acesse o depósito coletivo.', go('Abrir toca', 'store')],
+      enforcer: ['Vigia', 'As defesas dependem do nível de Guerra.', go('Defesa da Arca', 'ark')],
+      stalker: ['Cais', 'Prepare a exploração e os testes do grupo.', go('Testes', 'checks')],
+      nomad: ['Hortas', 'Confira o suprimento de comida e os projetos de cultivo.', go('Projetos', 'ark')],
+    };
+    const action = actions[t.icon];
+    if (!action) return '';
+    let options = action[2];
+    if (t.icon === 'medic') {
+      if (Object.keys(names).some((k) => s.dmg[k] >= s.attrs[k]) && !s.doctorTried)
+        options += b('Pedir para me reerguer', 'clinic', { id: t.id }, 'hot');
+      for (const w of s.wounds || [])
+        if (!w.doctor && w.limit !== 'imediato' && (w.days || w.limit))
+          options += b('Tratar ' + e(w.name), 'clinic', { id: t.id, wound: w.id }, 'hot');
+    }
+    return box(action[0], row(iconSvg(t.icon, 58), '<b>' + title(t.id) + '</b>') + note(action[1]) + row(options));
+  }
   function ark() {
     const tiles = Object.entries(dev).map(([k, n]) => `<span class="mv-stat">${n} <b>${a[k]}</b></span>`);
     const active = a.projects
@@ -780,6 +977,9 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
       });
     return (
       row(...tiles) +
+      settlement() +
+      expeditions() +
+      defenses() +
       note('1 bala ≈ ' + foodRate(a) + ' grude • ' + m.population + ' habitantes') +
       active +
       box(
@@ -1019,7 +1219,14 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
 
   const screens = { start, fight, shop, trade, checks, bench, store, ark, cards, rest, session, history };
   const mobile = () => matchMedia('(max-width:820px)').matches;
+  function leaveShop() {
+    if (!gm && screen === 'shop') {
+      screen = 'start';
+      if (m.merchant) send('merchant:close', {});
+    }
+  }
   function close() {
+    leaveShop();
     open = false;
     root.hidden = true;
     $('#game').classList.remove('mv-open');
@@ -1027,6 +1234,8 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
   }
   function show(key = screen) {
     if (!S) return;
+    if (key === 'shop' && !gm && !m.merchant) return;
+    if (key !== 'shop') leaveShop();
     screen = key;
     open = true;
     root.hidden = false;
@@ -1049,13 +1258,18 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
           focus === x,
         ]);
     const latest = m.history[0];
-    $('#mv-label').textContent = m.book ? nav[screen] : 'Regras da mesa';
+    $('#mv-label').textContent = m.book
+      ? gm && screen === 'shop'
+        ? 'Estoque do Mercante'
+        : nav[screen]
+      : 'Regras da mesa';
     $('#mv-sub').textContent =
       'SESSÃO ' + m.session + '   /   DIA ' + m.day + '   /   ' + String(m.hour).padStart(2, '0') + 'H';
     $('#mv-nav').innerHTML = m.book
       ? Object.entries(nav)
+          .filter(([k]) => gm || k !== 'shop')
           .filter(([k]) => !gm || !['trade', 'bench', 'store', 'cards', 'rest'].includes(k))
-          .map(([k, v]) => go(v, k, k === screen ? 'chosen' : ''))
+          .map(([k, v]) => go(k === 'shop' ? 'Estoque' : v, k, k === screen ? 'chosen' : ''))
           .join('')
       : '';
     const jobs = Object.entries(m.jobs)
@@ -1133,6 +1347,10 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
       S.tokens.map((t) => [t.id, t.label]),
       m.path,
     ]);
+    if (!gm && screen === 'shop' && !m.merchant) {
+      screen = 'start';
+      paint(true);
+    }
     if (first && m.book && !mobile()) show();
     else if (f && (!was || (mine && (q?.step !== was?.pending?.step || f.active !== was?.active)))) show('fight');
     else if (!f && was) show('start');
@@ -1142,8 +1360,13 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
     was = f;
     guide.update(S);
   }
-  function quick(t) {
+  async function quick(t) {
     if (!m?.book || !t) return;
+    if (!gm && isMerchant(t) && !m.fight) {
+      const result = await send('merchant:open', { id: t.id });
+      if (result?.ok && m.merchant === t.id) show('shop');
+      return;
+    }
     selected = t.id;
     if (t.owner && t.owner !== me) target = t.owner;
     show(m.fight ? 'fight' : 'start');
@@ -1195,6 +1418,39 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
     const btn = ev.target.closest('[data-cmd]');
     if (!btn || busy) return;
     const z = JSON.parse(btn.dataset.cmd);
+    if (z.op === 'openArk' && gm) {
+      const currentArk = S.sectors.find((x) => x.env === 'arca');
+      const result = currentArk
+        ? await send('sector:switch', { id: currentArk.id })
+        : await send('sector:generate', { env: 'arca', open: true });
+      if (result?.ok) {
+        close();
+        mapView.fit();
+      }
+      return;
+    }
+    if (z.op === 'locate') {
+      close();
+      const c = mapView.c;
+      const zoom = Math.min(c.clientWidth / 18, c.clientHeight / 17);
+      mapView.cam = {
+        x: c.clientWidth / 2 - (z.x + 0.5) * zoom,
+        y: c.clientHeight * 0.44 - (z.y + 0.5) * zoom,
+        z: zoom / mapView.g,
+      };
+      mapView.dirty = true;
+      return;
+    }
+    if (z.op === 'addMerchant' && gm) {
+      const result = await send('token:add', {
+        label: 'Mercante',
+        icon: 'merchant',
+        color: '#58cabb',
+        ...viewCenterCell(),
+      });
+      if (result?.ok) toast('Mercante colocado. Revele a área para os jogadores.');
+      return;
+    }
     if (z.op === 'guide') return guide.open();
     if (z.op === 'go') return show(z.key);
     if (z.op === 'tab') {
@@ -1221,6 +1477,9 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
       return close();
     }
     const single = [
+      'expedition',
+      'returnParty',
+      'siege',
       'price',
       'order',
       'store',
@@ -1273,7 +1532,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
         z[k] = x.type === 'checkbox' ? x.checked : x.value;
       }
     if (
-      ['create', 'evolve', 'undo', 'endSession', 'end', 'tune'].includes(z.op) &&
+      ['create', 'evolve', 'undo', 'endSession', 'end', 'tune', 'siegeEnd', 'ruinProject'].includes(z.op) &&
       !confirm(z.op === 'undo' ? 'Desfazer a última ação assistida?' : 'Confirmar esta decisão?')
     )
       return;

@@ -1,3 +1,4 @@
+import { arkCommand } from './ark-rules.js';
 import { ROLE_ICON } from './public/tokens.js';
 import {
   ensureTable,
@@ -160,6 +161,9 @@ function command(r, p, z) {
     return 'Opções da mesa atualizadas';
   }
   fail(m.book, 'Ative o modo Livro.');
+  if (['clinic', 'expedition', 'returnParty', 'siege', 'siegePush', 'siegeEnd', 'ruinProject'].includes(z.op))
+    return arkCommand(r, p, z);
+  if (m.siege) fail(!['begin', 'endSession', 'clock'].includes(z.op), 'Conclua a defesa da Arca.');
   if (conflictOps.includes(z.op)) {
     const msg = conflict(r, p, z);
     if (z.op === 'next' || z.op === 'end') for (const u of Object.values(m.used)) u.blocked = false;
@@ -522,6 +526,7 @@ export function dispatch(room, p, z) {
   const old = Object.fromEntries(keys.map((k) => [k, room[k]]));
   const draft = { ...room, ...structuredClone(old) };
   const message = command(draft, p, z);
+  for (const sheet of Object.values(draft.sheets)) if (!down(sheet)) delete sheet.doctorTried;
   const m = ensureTable(draft);
   m.seq++;
   const line = (room.sheets[p.id]?.name || p.name) + ' · ' + message;

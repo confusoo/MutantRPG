@@ -8,12 +8,22 @@ Uma sala nova criada pelo navegador abre no modo Livro. Em mesas antigas, o Mest
 
 1. Cada jogador entra com o código. Antes de iniciar a sessão, abra **Ações → Criar personagem passo a passo** ou use o botão em **Ficha**. O guia abre automaticamente para fichas novas. O rascunho fica na aba do navegador. A primeira mutação fica reservada na mesa, inclusive depois de recarregar. Os recursos só são rolados ao confirmar. Clique em **Ir para o mapa** para colocar a peça e, se for Adestrador, o cão.
 2. Em **Ações → Sessão**, o Mestre inicia a partida e administra os recursos. Os dados mecânicos das fichas ficam protegidos após o início. O Mestre pode ajustar exceções. O diário permite desfazer a última ação assistida enquanto outra mudança não tiver invalidado a cópia em memória.
-3. Na **Feira**, o Mestre publica preço, vendedor e estoque em lotes. Compras disponíveis são automáticas. Serviços, pedidos especiais e ofertas sem estoque publicado passam por aprovação. Em **Trocas**, os dois inventários são conferidos novamente ao aceitar.
+3. Em **Ações → Estoque**, o Mestre publica os lotes e pode adicionar o **Mercante** em mapas sem esse NPC. Na Arca, fora de combate, clique ou toque no Mercante para abrir a Feira. Fechar a janela, trocar de tela, perder o NPC de vista ou iniciar um conflito encerra o atendimento. Compras disponíveis são automáticas. Serviços, pedidos especiais e ofertas sem estoque publicado passam por aprovação. Em **Trocas**, os dois inventários são conferidos novamente ao aceitar.
 4. Na **Bancada**, selecione sucata e um dispositivo. Resolva os dados, force se quiser e gaste sucessos extras. Um dispositivo de uso único precisa da façanha Durável para sobreviver ao primeiro uso. O Mestre decide se as peças, a descrição e o tempo são plausíveis.
 5. O Mestre pode abrir um setor na aba Zona. Em **Testes**, o Batedor procura o caminho. A pista marca onde investigar. Em **Conflito**, selecione as peças e role iniciativa. Uma manobra normal cobre dois quadrados. Declare a defesa antes dos dados, resolva as façanhas e encerre o turno. O Mestre pode assumir uma decisão pendente.
 6. Voltem à Arca para negociar, trabalhar nos projetos, recuperar traumas e avaliar as perguntas de experiência. O relógio coletivo avança por decisão do Mestre. A virada do dia consome provisões.
 
-O painel lateral no desktop mantém o mapa à vista. No celular, toque em **Ações** ou numa peça e deslize a lista de abas. Feche o painel para mover no mapa.
+O painel inferior esquerdo acompanha trauma e recuperação, dados de Lutar e Atirar antes dos ajustes de distância, proteção, balas e PM. Ação, manobra, mira e cobertura acompanham o turno. No celular, esses dados também aparecem em Conflito. O painel lateral no desktop mantém o mapa à vista. No celular, toque em **Ações** ou numa peça e deslize a lista de abas. Feche o painel para mover no mapa.
+
+### Arca do Povo
+
+Em **Ações → Início → Abrir Arca do Povo**, o Mestre cria ou reabre a Arca de 128 × 96 casas. Em **Ações → Arca → Mapa dos bairros**, localize um morador ou um projeto. Toque na peça para interagir. Os 19 bairros reservam espaço para os projetos e seus benefícios continuam dependendo da conclusão das obras.
+
+O Mestre confirma a maioria da Assembleia para a Expedição à Zona. Definam juntos o setor a partir da distância sorteada. Com jogadores, o Mestre confirma o retorno com os espólios. Sem jogadores, role o retorno a partir da sessão seguinte. Na defesa, o Mestre controla as duas forças, aplica a decisão do grupo de forçar os dados e seleciona os projetos perdidos.
+
+Aproxime a peça de um jogador da passagem indicada ao Mestre para revelar o acesso. O Mestre muda o andar de todo o grupo pela barra do mapa. O subsolo começa com névoa.
+
+No canto inferior esquerdo, acompanhe os atributos atuais e máximos, os dados de Lutar e Atirar, proteção, balas e PM. Modificadores circunstanciais entram na resolução do teste. Em combate, o painel também mostra ação, manobra e condições.
 
 ### Limites da automação
 

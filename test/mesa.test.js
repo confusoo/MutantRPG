@@ -379,3 +379,95 @@ test('guided creation reserves cards, validates point pools and commits individu
   assert.throws(() => send('a', 'create', opts));
   assert.throws(() => send('a', 'drawOrigin'));
 });
+
+test('live player stats follow combat, trauma, recovery and armor depletion', async () => {
+  const { combatStats } = await import('../public/combat-stats.js');
+  const { protect } = await import('../conflict.js');
+  const { r, start, gm } = game();
+  const active = start()[0];
+  const stats = () => combatStats(r.sheets[active], Object.values(r.tokens), r.table.fight, active);
+  assert.equal(stats().turn.moves, 1);
+  assert.equal(stats().active, true);
+  gm('maneuver', { kind: 'cover', n: 3 });
+  assert.equal(stats().turn.cover, 3);
+  assert.equal(stats().turn.moves, 0);
+  const s = r.sheets[active];
+  s.items.push({ key: 'coat', kind: 'armor', slot: 'body', prot: 3, understood: true });
+  s.items.push({ key: 'shield', kind: 'armor', slot: 'off', prot: 1, understood: true });
+  assert.equal(stats().protection, 4);
+  protect(s, stats().turn, 2, true, () => 1);
+  assert.equal(stats().turn.cover, 0);
+  assert.equal(stats().protection, 0);
+  const pool = stats().fight;
+  s.dmg.str = 2;
+  assert.equal(stats().current.str, 1);
+  assert.equal(stats().fight, pool - 2);
+  s.dmg.str = 0;
+  assert.equal(stats().fight, pool);
+  s.dmg.wit = 3;
+  assert.equal(stats().down, true);
+  gm('end');
+  assert.equal(stats().turn, undefined);
+});
+
+test('Ark battles lock ones and sixes, apply the casualty table and recover a level daily', async () => {
+  const { battleResult } = await import('../ark-rules.js');
+  for (const n of [-2, -1, 0, 1, 2]) {
+    const result = battleResult(Array(2 + n).fill(6), [6, 6], () => 3);
+    assert.equal(result.dead, (2 - n) * 3);
+    assert.equal(result.destroyed, n === -2 ? 3 : n === -1 ? 1 : 0);
+  }
+  const { r, send, gm } = game();
+  r.campaign.ark.war = 13;
+  assert.throws(() => send('a', 'siege', { enemy: 2 }));
+  gm('siege', { enemy: 2, alert: true });
+  assert.equal(r.table.siege.ark.length, 3);
+  r.table.siege.ark = [1, 6, 3];
+  gm('siegePush', { side: 'ark' });
+  assert.deepEqual(r.table.siege.ark.slice(0, 2), [1, 6]);
+  r.table.siege.ark = [1, 6, 6];
+  r.table.siege.enemy = [2, 2];
+  gm('siegeEnd');
+  assert.equal(r.table.population, 200);
+  assert.equal(r.table.fatigue, 1);
+  gm('clock', { hours: 24 });
+  assert.equal(r.table.fatigue, 0);
+});
+
+test('Expeditions require a majority and a return before granting DEV', () => {
+  const { r, gm, send } = game();
+  const data = { origin: 'A1', ruin: 'Biblioteca', stat: 'culture', participate: true };
+  assert.throws(() => gm('expedition', data));
+  data.approved = true;
+  assert.throws(() => send('a', 'expedition', data));
+  gm('expedition', data);
+  const [t] = r.table.expeditions;
+  assert.ok(t.distance >= 2 && t.distance <= 12);
+  const before = r.campaign.ark.culture;
+  gm('returnParty', { id: t.id, outcome: 'success' });
+  assert.ok(r.campaign.ark.culture >= before + 2);
+  assert.throws(() => gm('returnParty', { id: t.id, outcome: 'success' }));
+  assert.throws(() => gm('expedition', data));
+  r.table.session++;
+  gm('expedition', { ...data, participate: false });
+  const message = { id: r.table.expeditions[0].id, alternate: 'food' };
+  assert.throws(() => gm('returnParty', message));
+  r.table.session++;
+  gm('returnParty', message);
+  assert.throws(() => gm('returnParty', message));
+});
+
+test('Clinic checks the doctor and prevents repeat treatment of the same injury', () => {
+  const { r, send } = game();
+  r.tokens.doc = { id: 'doc', icon: 'medic', resident: true, hidden: true };
+  r.table.npc.doc = blankSheet('Médico');
+  r.table.npc.doc.skills.heal = 3;
+  r.sheets.a.wounds = [{ id: 'cut', days: 6, limit: '' }];
+  const visit = { id: 'doc', wound: 'cut' };
+  assert.throws(() => send('a', 'clinic', visit));
+  r.tokens.doc.hidden = false;
+  assert.throws(() => send('b', 'clinic', visit));
+  send('a', 'clinic', visit);
+  assert.ok([3, 6].includes(r.sheets.a.wounds[0].days));
+  assert.throws(() => send('a', 'clinic', visit));
+});

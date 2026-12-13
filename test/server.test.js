@@ -121,6 +121,22 @@ test('book room prevents duplicate orders and stale edits, and restores the same
   assert.ok((await emit(gm, 'mesa', { seq: 0, op: 'grant', who, bullets: 5 })).ok);
   await emit(gm, 'mesa', { seq: 1, op: 'price', key: 'water', price: 1, left: 1 });
   const buy = () => emit(pl, 'mesa', { seq: 2, op: 'order', key: 'water', cost: 1 });
+  assert.match((await buy()).error, /Mercante/);
+  const added = nextState(gm, st => st.tokens.some(t => t.label === 'Mercante'));
+  await emit(gm, 'token:add', { label:'Mercante', x:3, y:3 });
+  const merchant = (await added).tokens.find(t => t.label === 'Mercante');
+  assert.equal(merchant.icon, 'merchant');
+  const visit = () => emit(pl, 'merchant:open', {id:merchant.id});
+  assert.ok((await visit()).error); // fog
+  await emit(gm, 'fog:set', {cells:[[3,3]], reveal:true});
+  assert.ok((await visit()).ok);
+  await emit(pl, 'merchant:close');
+  assert.ok((await buy()).error);
+  assert.ok((await visit()).ok);
+  await emit(gm, 'token:update', {id:merchant.id,hidden:true});
+  await emit(gm, 'token:update', {id:merchant.id,hidden:false});
+  assert.ok((await buy()).error);
+  assert.ok((await visit()).ok);
   const orders = await Promise.all([buy(), buy()]);
   assert.equal(orders.filter((x) => x.ok).length, 1);
   await emit(gm, 'mesa', { seq: 3, op: 'start' });
@@ -135,7 +151,11 @@ test('book room prevents duplicate orders and stale edits, and restores the same
   assert.equal(state.sheets[who].mp, 0);
   assert.equal(state.sheets[who].res.water, 2);
   assert.equal(state.sheets[who].res.bullets, 4);
-  assert.equal(state.table.stock.water.left, 0);
+  assert.deepEqual(state.table.stock, {});
+  assert.equal(state.table.merchant, null);
+  const opened = nextState(again, st => st.table.merchant === merchant.id);
+  await emit(again,'merchant:open',{id:merchant.id});
+  assert.equal((await opened).table.stock.water.left, 0);
 });
 
 test('Dog Handler can place one separate dog and move it without granting access to another player', {timeout: 6000}, async (t) => {

@@ -6,11 +6,14 @@
 // Tiles are one character per cell, row by row. The client draws each
 // character with its own original pixel-art tile (public/tiles.js).
 
+import { arkMap, residents, hatch } from './ark-map.js';
+import { blankSheet } from './sheet.js';
 import { checkMove, sight, openUp, reachable, effective, BLOCK, BREAKABLE } from './sector-rules.js';
 
 // The sector environments of the Zone (names as in the Brazilian edition's
 // "Criando a Zona" table). ruin/artifacts say what the environment usually has.
 export const ENVIRONMENTS = {
+  arca: { name: 'Arca do Povo', ruin: false, artifacts: false },
   campo: { name: 'Campo', ruin: false, artifacts: false },
   cratera: { name: 'Cratera Enorme', ruin: false, artifacts: false },
   deserto: { name: 'Deserto de Cinzas', ruin: false, artifacts: false },
@@ -214,6 +217,7 @@ function city(g, r, opt) {
 
 // ---------- the environments ----------
 const GEN = {
+  arca: arkMap,
   campo(g, r) {
     const n = noise(r.int(1, 1e9), 6);
     g.each((x, y) => { const v = n(x, y); g.set(x, y, v < 0.25 ? ';' : v > 0.75 ? '"' : ','); });
@@ -821,6 +825,7 @@ function place(g, r, kind, taken, ok = () => true) {
 export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, grub, water, rot, cols, rows } = {}) {
   if (!GEN[env]) env = 'ruinas_deterioradas';
   [cols, rows] = cols && rows ? [cols, rows] : SIZES[size] || SIZES.g;
+  if (env === 'arca') [cols, rows] = [128,96];
   if (ENVIRONMENTS[env].special) [cols, rows] = SIZES.g; // hand-laid layouts
   seed = Number.isFinite(seed) && seed > 0 ? seed >>> 0 : Math.floor(Math.random() * 2 ** 31) + 1;
   const r = rng(seed);
@@ -851,7 +856,7 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
     taken.add(`${it.x},${it.y}`);
     items.push({ id: `${seed.toString(36)}${items.length}`, name: ITEM_KINDS[it.kind], found: false, auto: it.kind !== 'threat' && it.kind !== 'note', ...it });
   }
-  if (spec.items) Object.assign(counts, { artifact: 0, bullets: 0, grub: 0, water: 0, scrap: r.int(3, 5) });
+  if (spec.items) Object.assign(counts, { artifact: 0, bullets: 0, grub: 0, water: 0, scrap: env === 'arca' ? 0 : r.int(3, 5) });
   for (const [kind, n] of Object.entries(counts))
     for (let i = 0; i < Math.min(30, n); i++) {
       const at = place(g, r, kind, taken, nearWalk);
@@ -872,7 +877,7 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
     cols,
     rows,
     seed,
-    rot: rot ?? (r.chance(0.12) ? 0 : r.chance(0.85) ? 1 : 2),
+    rot: env === 'arca' ? 0 : rot ?? (r.chance(0.12) ? 0 : r.chance(0.85) ? 1 : 2),
     tiles: g.toString(),
     items,
     revealed: {},
@@ -881,7 +886,7 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
     autoReveal: true,
     sight: 5, // seen clearly
     glimpse: 10, // barely seen
-    moveLimit: 4, // squares per drag for players (0 = no limit)
+    moveLimit: env === 'arca' ? 12 : 4, // squares per drag for players (0 = no limit)
     floors, // floors[floor] mirrors the live tiles/items/labels above; the others are stored here
     floor: floors.findIndex((f) => f.level === 0),
   };
@@ -1070,6 +1075,12 @@ export function sectorView(room, p) {
     };
     // on an upper floor, the ground shows dimly through the open air
     const lvl = s.floors[s.floor].level;
+    if (s.env === 'arca' && !p.isGM) {
+      // Do not send unexplored floors or GM annotations to the player.
+      out.sector.floors = [out.sector.floors[s.floor]];
+      out.sector.floor = 0;
+      out.sector.labels = (s.labels || []).filter(l => !l.secret && (!room.map.fog || room.map.revealed[l.x+','+l.y] === 1));
+    }
     if (lvl > 0) out.sector.below = s.floors.find((f) => f.level === 0)?.tiles || '';
   }
   if (p.isGM)
@@ -1081,6 +1092,33 @@ export function sectorView(room, p) {
 
 // Socket handlers. ctx gives the server helpers this module needs.
 export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, io, onFind }) {
+  function populate(room,s) {
+    if (s.env !== 'arca') return;
+    for (const [x,y,label,icon,level=0] of residents) {
+      const id=uid();
+      room.tokens[id]={id,x,y,label,icon,level,sector:s.id,resident:true,owner:null,size:1,hidden:false,
+        color:level<0?'#ab69cf':'#54c5bb'};
+      if (room.table?.npc) {
+        const npc=blankSheet(label);
+        if (icon==='medic') npc.skills.heal=3;
+        if (level<0) npc.skills.fight=2;
+        room.table.npc[id]=npc;
+      }
+    }
+  }
+  function removeNPC(room,id) {
+    delete room.tokens[id];
+    if(room.table?.npc) delete room.table.npc[id];
+  }
+  function gatherArk(room,s,at) {
+    const cells=[...reachable(s.tiles,s.cols,s.rows,at,0).keys()].filter(k=>!Object.values(room.tokens)
+      .some(t=>t.sector===s.id && t.level===currentLevel(room) && k===t.x+','+t.y));
+    for (const token of Object.values(room.tokens).filter(t=>t.owner||t.handler)) {
+      if(!cells.length) break;
+      [token.x,token.y]=cells.shift().split(',').map(Number);
+      explore(room,s,token,null);
+    }
+  }
   const clampTokens = (room) => {
     for (const t of Object.values(room.tokens)) {
       if (!tokenOnMap(room, t)) continue;
@@ -1095,12 +1133,22 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     if (cur) cur.revealed = room.map.revealed;
     else room.map.classic = { cols: room.map.cols, rows: room.map.rows, revealed: room.map.revealed };
     const next = id ? room.sectors[id] : null;
+    if (cur?.env === 'arca') {
+      room.map.fog = room.map.beforeArkFog ?? true;
+      delete room.map.beforeArkFog;
+    }
     room.map.sectorId = next ? next.id : null;
     if (next) {
       room.map.cols = next.cols;
       room.map.rows = next.rows;
       room.map.revealed = next.revealed || {};
-      if (gather) {
+      if (next.env === 'arca') {
+        room.map.beforeArkFog = room.map.fog;
+        const below = currentLevel(room) !== 0;
+        room.map.fog = below;
+        if (room.campaign) room.campaign.phase = 'ark';
+        gatherArk(room,next,below ? hatch : next.start);
+      } else if (gather) {
         // the group arrives together at the sector's entry
         const pcs = Object.values(room.tokens).filter((t) => t.owner || t.handler);
         pcs.forEach((t, i) => {
@@ -1129,6 +1177,12 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
       for (const k of v.dim) room.map.revealed[k] ||= 0.5;
     }
     if (!tok.owner) return;
+    if (s.env==='arca' && currentLevel(room)===0 && !s.discovered &&
+      Math.max(Math.abs(tok.x-hatch.x),Math.abs(tok.y-hatch.y))<=1) {
+      s.discovered=true;
+      s.tiles=s.tiles.slice(0,hatch.y*s.cols+hatch.x)+'H'+s.tiles.slice(hatch.y*s.cols+hatch.x+1);
+      addLog(room,{type:'system',text:'Sob o armário da Vigia, uma escotilha. O mestre pode conduzir a descida.'});
+    }
     const finder = room.players[tok.owner];
     for (const it of findsNear(s, tok)) {
       if (room.table?.book && !room.table.autoLoot && it.kind === 'artifact') {
@@ -1173,6 +1227,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     s.id = uid();
     s.order = Date.now();
     room.sectors[s.id] = s;
+    populate(room,s);
     if (o.open) switchTo(room, s.id);
     broadcast(room);
     return { ok: true, id: s.id };
@@ -1184,7 +1239,9 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     if (!s) return { error: 'No such sector.' };
     const n = generateSector({ env: s.env, cols: s.cols, rows: s.rows, seed: Number(seed) || undefined, name: s.name, rot: s.rot });
     Object.assign(s, { tiles: n.tiles, items: n.items, seed: n.seed, start: n.start, labels: n.labels, floors: n.floors, floor: n.floor, walls: {}, revealed: {} });
-    for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === s.id && (t.level ?? 0) !== 0) delete room.tokens[tid];
+    for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === s.id && (t.resident || (t.level ?? 0) !== 0)) removeNPC(room,tid);
+    delete s.discovered;
+    populate(room,s);
     if (room.map.sectorId === s.id) { room.map.revealed = {}; switchTo(room, s.id); }
     broadcast(room);
   });
@@ -1216,7 +1273,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     if (!getSector(room, id)) return { error: 'No such sector.' };
     if (room.map.sectorId === id) switchTo(room, null, { gather: false });
     delete room.sectors[id];
-    for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === id) delete room.tokens[tid];
+    for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === id) removeNPC(room,tid);
     broadcast(room);
   });
 
@@ -1239,8 +1296,13 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
       if (idx === s.floor) return;
       const from = s.floors[s.floor].name;
       room.map.revealed = swapFloor(s, idx, room.map.revealed);
-      for (const t of Object.values(room.tokens)) if (t.owner) explore(room, s, t, null);
-      addLog(room, { type: 'system', text: '🪜 {from} → {to}.', args: { from, to: s.floors[idx].name } });
+      if (s.env === 'arca') {
+        room.map.fog = currentLevel(room)!==0;
+        gatherArk(room,s,hatch);
+      } else for (const t of Object.values(room.tokens)) if (t.owner) explore(room, s, t, null);
+      addLog(room, s.env==='arca'?{type:'system',text:'O grupo mudou de andar.'}:{ type: 'system', text: '🪜 {from} → {to}.', args: { from, to: s.floors[idx].name } });
+    } else if (s.env==='arca' && ['add','remove'].includes(o.op)) {
+      return {error:'A Arca tem dois pisos fixos.'};
     } else if (o.op === 'add') {
       if (s.floors.length >= 8) return { error: 'Eight floors is the limit.' };
       const res = generateFloor(s, o.dir === 'down' ? 'down' : 'up', Number(o.seed) || undefined);
@@ -1256,7 +1318,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
       const live = s.floors[s.floor];
       s.floors.splice(idx, 1);
       s.floor = s.floors.indexOf(live);
-      for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === s.id && (t.level ?? 0) === f.level) delete room.tokens[tid];
+      for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === s.id && (t.level ?? 0) === f.level) removeNPC(room,tid);
     }
     broadcast(room);
   });

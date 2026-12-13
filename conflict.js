@@ -23,7 +23,7 @@ import {
   take,
 } from './mesa-core.js';
 import { gap } from './blackjack.js';
-const shields = ['shield', 'signshield'];
+import { weapon, protectionLayers } from './public/combat-stats.js';
 export function initiative(r, entries) {
   const groups = new Map();
   for (const x of entries) {
@@ -90,12 +90,6 @@ function startRound(r, entries) {
   r.campaign.init.turn = 0;
   f.active = entries[0].id;
 }
-function weapon(s, kind) {
-  return s.items.find(
-    (i) =>
-      ['main', 'off'].includes(i.slot) && i.skill === kind && i.understood && !i.spent && (!i.bonusMax || i.bonus),
-  );
-}
 function attackRoll(s, q, def = false) {
   const key = def ? 'fight' : q.kind;
   const tool = q.hold ? null : weapon(s, key);
@@ -110,17 +104,8 @@ export function protect(s, b, amount, ranged, die = d6) {
   const report = [];
   const layers = [
     ...(ranged && b.cover ? [{ pt: 'Cobertura', prot: b.cover, cover: true }] : []),
-    s.items.find((i) => i.slot && shields.includes(i.key) && i.understood),
-    s.items.find(
-      (i) =>
-        i.slot === 'body' &&
-        i.kind === 'armor' &&
-        !shields.includes(i.key) &&
-        i.understood &&
-        i.key !== 'suit' &&
-        i.key !== 'hazmat',
-    ),
-  ].filter(Boolean);
+    ...protectionLayers(s),
+  ];
   for (const i of layers) {
     if (!amount || !i.prot) continue;
     const dice = Array.from({ length: i.prot }, die),

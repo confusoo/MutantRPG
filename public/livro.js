@@ -331,3 +331,7 @@ export function canCreate(s, m) {
     !Object.values(s.res).some(Boolean)
   );
 }
+
+export function isMerchant(t) {
+  return !!t && !t.owner && !t.handler && !t.hidden && t.label?.trim().toLowerCase() === 'mercante';
+}

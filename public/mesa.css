@@ -555,3 +555,41 @@ body.gm #game.mv-book .it-add {
 #game:not(.mv-book) #mv-bench {
   display: none;
 }
+
+/* Live readout stays on the map while the desktop action drawer is open. */
+.vitals { font: 13px/1.35 system-ui,sans-serif; color:#d5c9b1; font-variant-numeric:tabular-nums; }
+.vitals-bars { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.vital { display:flex; flex-wrap:wrap; justify-content:space-between; color:#f0dfc0; }
+.vital > i { flex-basis:100%; background:#443b32; height:6px; border-radius:3px; margin-top:4px; overflow:hidden; }
+.vital i i { display:block; height:100%; background:#9cca69; }
+.vital.hurt i i { background:#ffab51; }
+.vital.hurt b { color:#ffbb70; }
+.vital.empty { color:#ff8776; }
+.vital.empty > i { background:repeating-linear-gradient(120deg,#a53221 0 4px,#4c231b 4px 8px); }
+.vitals-line { display:flex; flex-wrap:wrap; gap:4px 10px; justify-content:space-between; margin-top:6px; }
+.vitals-line b { color:#fff1cd; }
+.vitals-turn { background:#382e1b; padding:5px 8px; border-radius:5px; }
+.vitals-turn > b { color:#ffd773; }
+.vitals-turn strong { color:#ffa77a; }
+#game.mv-book .hud.min { width:300px; }
+#game .hud.min .vitals-line:not(.vitals-turn) { display:none; }
+#game .hud.min .vital { flex-direction:column; }
+#game .hud.min .vital > i { flex-basis:4px; }
+#mv-body > .vitals { display:none; }
+@media (min-width:821px) {
+  #game.mv-book.mv-open #hud:not(.hidden) { display:flex !important; max-width:calc(100vw - clamp(416px,34vw,580px) - 80px); }
+  #game.mv-book.mv-open .hud-body { display:none; }
+  #game.mv-book .hud:not(.min) { width:min(590px,calc(100vw - 470px)); }
+}
+@media (max-width:820px) {
+  #game.mv-book:not(.mv-open) #hud:not(.hidden) {
+    display:block !important; position:absolute; left:8px !important; top:auto !important;
+    bottom:8px; width:min(420px,calc(100% - 16px)); pointer-events:none; padding:7px;
+  }
+  #game.mv-book #hud header, #game.mv-book #hud .hud-body {display:none}
+  #mv-body > .vitals {display:block; margin-bottom:8px}
+  .vitals {font-size:12px}
+  .vitals-bars {gap:6px}
+  .vitals-line {gap:3px 6px}
+}
+#game.mv-book .floor-bar { top:82px; z-index:5; }

@@ -207,6 +207,7 @@ export function tick(r, hours) {
     if (midnight) {
       m.hour = 0;
       m.day++;
+      if (m.fatigue) m.fatigue--;
     }
     for (const s of Object.values(r.sheets)) {
       if (midnight) {
