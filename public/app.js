@@ -124,6 +124,10 @@ $('#fit').onclick = () => mapView.fit();
 socket.on('state', (state) => {
   const first = !S;
   S = state;
+  // Older saves and untyped tokens get a sprite without rewriting the saved token.
+  for (const token of S.tokens) {
+    if (!token.img && !iconById[token.icon]) token.icon = ROLE_ICON[S.sheets[token.owner]?.role] || 'arkmutant';
+  }
   document.body.classList.toggle('gm', S.isGM);
   mapView.setState(S);
   renderWho();
@@ -409,14 +413,15 @@ function renderTable() {
   ownerSel.innerHTML = `<option value="">${t('No owner')}</option>` + S.players.filter((p) => !p.isGM).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
   ownerSel.value = cur;
   $('#tok-list').innerHTML = S.tokens
-    .filter((t) => S.isGM || t.owner === S.me)
+    .filter((t) => S.isGM || t.owner === S.me || t.handler === S.me)
     .map((tk) => `<li><span class="tok-ic" style="--c:${tk.color}">${tk.img ? `<img src="${tk.img}" alt="">` : tk.icon ? iconSvg(tk.icon, 28) : ''}</span><span class="grow">${esc(tk.label)}${tk.hidden ? ' ' + t('(hidden)') : ''}</span>
-      <button class="btn" data-tok-look="${tk.id}">${t('Look')}</button>
+      ${tk.handler ? '' : `<button class="btn" data-tok-look="${tk.id}">${t('Look')}</button>`}
       ${S.isGM && tk.icon === 'dealer' ? `<button class="btn" data-tok-shuffle="${tk.id}" title="${esc(t('Deal to everyone again'))}">${t('Shuffle')}</button>` : ''}
       ${S.isGM ? `<button class="btn" data-tok-hide="${tk.id}">${tk.hidden ? t('Show') : t('Hide')}</button>` : ''}
       <button class="btn" data-tok-del="${tk.id}">✕</button></li>`)
     .join('');
   if (S.isGM && !$('#tok-icons').childElementCount) $('#tok-icons').innerHTML = iconGrid();
+  $('#my-dog').hidden = S.sheets[S.me]?.role !== 'Dog Handler' || S.tokens.some(t => t.handler === S.me);
   $('#my-token').disabled = S.tokens.some((t) => t.owner === S.me);
   if (S.isGM) {
     for (const [id, k] of [['#m-grid', 'grid'], ['#m-cols', 'cols'], ['#m-rows', 'rows']]) if (document.activeElement !== $(id)) $(id).value = S.map[k];
@@ -431,9 +436,13 @@ function viewCenterCell() {
 }
 function iconGrid(sel) {
   const groups = { role: 'Roles', threat: 'Zone threats', people: 'People', phenomenon: 'Phenomena', marker: 'Markers' };
-  return Object.entries(groups).map(([g, label]) => `<div class="ig-group"><span class="muted">${t(label)}</span><div class="ig-row">${ICONS.filter((i) => i.group === g)
+  return Object.entries(groups).map(([g, label]) => `<div class="ig-group"><span class="muted">${t(label)}</span><div class="ig-row">${ICONS.filter((i) => i.group === g && (S.isGM || i.id !== 'companion'))
     .map((i) => `<button type="button" class="ig ${i.id === sel ? 'on' : ''}" data-icon="${i.id}" title="${esc(t(i.name))}" style="--c:${i.color}">${iconSvg(i.id, 34)}</button>`).join('')}</div></div>`).join('');
 }
+$('#my-dog').onclick = () => {
+  const { x, y } = S.tokens.find(t => t.owner === S.me) || viewCenterCell();
+  send('token:add', { icon: 'companion', x, y });
+};
 $('#my-token').onclick = () => send('token:add', { icon: ROLE_ICON[S.sheets[S.me]?.role] || 'arkmutant', ...viewCenterCell() });
 $('#tok-icons').addEventListener('click', (e) => {
   const id = e.target.closest('[data-icon]')?.dataset.icon;

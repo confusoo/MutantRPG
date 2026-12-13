@@ -76,6 +76,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
   const coords = (id) => S.tokens.find((x) => x.id === id);
   const face = (k) => {
     const t = coords(k);
+    if (t?.icon && !t.img) return iconSvg(t.icon, 40);
     return t?.owner && S.sheets[t.owner]
       ? avatarHtml(S.sheets[t.owner], 'mv-face')
       : iconSvg(t?.icon || 'ghoul', 40);
@@ -306,6 +307,8 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
       (!gm && !S.tokens.some((x) => x.owner === me)
         ? row(b('Colocar meu token', 'place', {}, 'hot'), tab('Configurar ficha', 'sheet'))
         : '') +
+      (!gm && s?.role === 'Dog Handler' && !S.tokens.some(x => x.handler === me)
+        ? row(b('Colocar meu cão', 'placeDog', {}, 'hot')) : '') +
       `<div class="mv-tiles">${shortcuts.map(([k, img, n, desc]) => go((k === 'fight' ? iconSvg('ghoul', 42) : ico(img)) + `<b>${n}</b><small>${desc}</small>`, k)).join('')}</div>` +
       (gm && x
         ? box(
@@ -1258,9 +1261,9 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView }) {
       close();
       return showTab(z.key);
     }
-    if (z.op === 'place') {
+    if (z.op === 'place' || z.op === 'placeDog') {
       close();
-      return $('#my-token').click();
+      return $(z.op === 'placeDog' ? '#my-dog' : '#my-token').click();
     }
     if (z.op === 'manage') {
       current = z.id;

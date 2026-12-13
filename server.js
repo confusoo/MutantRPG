@@ -119,7 +119,7 @@ function onlineIds(code) {
 }
 
 function tokenVisible(room, tok, p) {
-  if (p.isGM || tok.owner === p.id) return true;
+  if (p.isGM || tok.owner === p.id || tok.handler === p.id) return true;
   if (tok.hidden) return false;
   if (!room.map.fog) return true;
   for (let dx = 0; dx < tok.size; dx++)
@@ -512,6 +512,9 @@ io.on('connection', (socket) => {
       res: old.res || sanitizeSheet({}).res,
       avatar: old.avatar || null,
     };
+    if (room.sheets[playerId].role !== 'Dog Handler') {
+      for (const t of Object.values(room.tokens)) if (t.handler === playerId) delete room.tokens[t.id];
+    }
     broadcast(room);
   });
 
@@ -539,8 +542,11 @@ io.on('connection', (socket) => {
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {
-    if (!p.isGM && Object.values(room.tokens).some((x) => x.owner === p.id)) return { error: 'You already have a token.' };
-    const size = int(t.size || 1, 1, 4);
+    const dog = !p.isGM && t.icon === 'companion';
+    if (dog && room.sheets[p.id]?.role !== 'Dog Handler') return { error: 'Apenas o Adestrador pode colocar seu cão.' };
+    if (!p.isGM && Object.values(room.tokens).some((x) => dog ? x.handler === p.id : x.owner === p.id))
+      return { error: dog ? 'Seu cão já está no mapa.' : 'You already have a token.' };
+    const size = dog ? 1 : int(t.size || 1, 1, 4);
     const tok = {
       id: uid(),
       label: str(t.label, 24) || (p.isGM ? 'Threat' : p.name),
@@ -553,23 +559,29 @@ io.on('connection', (socket) => {
       icon: /^[a-z]{2,20}$/.test(t.icon) ? t.icon : null,
       img: isImage(t.img) && t.img.length <= MAX_TOKEN_IMG ? t.img : null,
     };
+    if (dog) Object.assign(tok, { owner: null, handler: p.id, img: null, label: 'Cão' });
     // GM tokens (NPCs, threats) live in the sector they were placed in
-    if (!tok.owner && room.map.sectorId) { tok.sector = room.map.sectorId; tok.level = currentLevel(room); }
+    if (!tok.owner && !tok.handler && room.map.sectorId) { tok.sector = room.map.sectorId; tok.level = currentLevel(room); }
     // don't stack on top of another token: walk outward to the nearest free cell
     const taken = (x, y) => Object.values(room.tokens).some((o) => tokenOnMap(room, o) && x < o.x + o.size && x + size > o.x && y < o.y + o.size && y + size > o.y);
+    const sector = dog && activeSector(room);
+    let placed = false;
     search: for (let r = 0; r < 12; r++)
       for (let dx = -r; dx <= r; dx++)
         for (let dy = -r; dy <= r; dy++) {
           const x = tok.x + dx, y = tok.y + dy;
           if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 0 || y < 0 || x > room.map.cols - size || y > room.map.rows - size) continue;
-          if (!taken(x, y)) { tok.x = x; tok.y = y; break search; }
+          if (taken(x, y) || (sector && sectorMove(sector, tok, x, y, false).error)) continue;
+          tok.x = x; tok.y = y; placed = true;
+          break search;
         }
+    if (dog && !placed) return { error: 'Não há espaço livre por perto para o cão.' };
     isDealer(tok); // a token named after the Dealer gets his look and his cards
     room.tokens[tok.id] = tok;
     broadcast(room);
   });
 
-  const canTouch = (p, tok) => tok && (p.isGM || tok.owner === p.id);
+  const canTouch = (p, tok) => tok && (p.isGM || tok.owner === p.id || tok.handler === p.id);
 
   on('token:move', {}, (room, p, { id, x, y }) => {
     const tok = room.tokens[id];
@@ -583,6 +595,8 @@ io.on('connection', (socket) => {
       return rule;
     }
     try {
+      if (tok.handler && !p.isGM && room.table?.fight)
+        throw new Error('Em combate, peça ao mestre para mover o cão.');
       march(room, p, tok, nx, ny);
     } catch (err) {
       broadcast(room);
@@ -600,12 +614,12 @@ io.on('connection', (socket) => {
     if (!canTouch(p, tok)) return { error: 'Not your token.' };
     if (t.label !== undefined) tok.label = str(t.label, 24) || tok.label;
     if (/^#[0-9a-f]{6}$/i.test(t.color)) tok.color = t.color;
-    if (t.icon !== undefined) tok.icon = /^[a-z]{2,20}$/.test(t.icon) ? t.icon : null;
-    if (t.img !== undefined) tok.img = isImage(t.img) && t.img.length <= MAX_TOKEN_IMG ? t.img : null;
+    if (!tok.handler && t.icon !== undefined && (p.isGM || t.icon !== 'companion')) tok.icon = /^[a-z]{2,20}$/.test(t.icon) ? t.icon : null;
+    if (!tok.handler && t.img !== undefined) tok.img = isImage(t.img) && t.img.length <= MAX_TOKEN_IMG ? t.img : null;
     if (p.isGM) {
       if (t.hidden !== undefined) tok.hidden = !!t.hidden;
       if (t.size !== undefined) tok.size = int(t.size, 1, 4);
-      if (t.owner !== undefined) tok.owner = room.players[t.owner] ? t.owner : null;
+      if (!tok.handler && t.owner !== undefined) tok.owner = room.players[t.owner] ? t.owner : null;
     }
     broadcast(room);
   });
@@ -693,6 +707,7 @@ io.on('connection', (socket) => {
     for (const key of ['orders', 'offers', 'jobs', 'used', 'requests', 'approvals', 'buffs']) delete table[key][playerId];
     for (const [key, v] of Object.entries(table.offers)) if (v.fromId === playerId) delete table.offers[key];
     for (const v of Object.values(table.requests)) v.help = v.help.filter((id) => id !== playerId);
+    for (const t of Object.values(room.tokens)) if (t.handler === playerId) delete room.tokens[t.id];
     delete room.players[playerId];
     delete room.sheets[playerId];
     for (const t of Object.values(room.tokens)) if (t.owner === playerId) t.owner = null;

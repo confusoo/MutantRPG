@@ -148,7 +148,7 @@ export class MapView {
     return null;
   }
 
-  canMove(t) { return this.state.isGM || t.owner === this.state.me; }
+  canMove(t) { return this.state.isGM || t.owner === this.state.me || t.handler === this.state.me; }
 
   down(e) {
     this.inspectStart = null;
@@ -533,61 +533,79 @@ export class MapView {
     const redraw = () => (this.dirty = true);
     ctx.save();
     if (t.hidden) ctx.globalAlpha = 0.5;
-    ctx.shadowColor = 'rgba(0,0,0,0.7)';
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    const ic = t.icon && iconById[t.icon];
-    if (ic || t.img) {
-      const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.4, r * 0.1, cx, cy, r);
-      g.addColorStop(0, ic ? ic.color : '#333');
-      g.addColorStop(1, '#0d0b08');
-      ctx.fillStyle = g;
-    } else ctx.fillStyle = t.color;
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    if (t.img) {
-      const im = photoImage(t.img, redraw);
-      if (im.complete && im.naturalWidth) {
-        ctx.save();
-        ctx.clip();
-        const k = Math.max((2 * r) / im.naturalWidth, (2 * r) / im.naturalHeight);
-        ctx.drawImage(im, cx - (im.naturalWidth * k) / 2, cy - (im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
-        ctx.restore();
-      }
-    } else if (ic) {
+    if (!t.img && iconById[t.icon]) {
       const im = iconImage(t.icon, redraw);
-      if (im.complete && im.naturalWidth) ctx.drawImage(im, cx - r * 0.72, cy - r * 0.72, r * 1.44, r * 1.44);
+      const active = this.state.table?.fight?.active === t.id;
+      const mine = t.owner === this.state.me || t.handler === this.state.me;
+      ctx.beginPath();
+      ctx.ellipse(cx, y + s * 0.85, s * 0.39, s * 0.11, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.fill();
+      if (t.hidden) ctx.setLineDash([6, 4]);
+      if (active || mine) {
+        ctx.lineWidth = Math.max(5, s * 0.085);
+        ctx.strokeStyle = active ? '#ffca58' : '#fff4e0';
+        ctx.stroke();
+      }
+      ctx.strokeStyle = t.color;
+      ctx.lineWidth = Math.max(2, s * 0.035);
+      ctx.stroke();
+      ctx.imageSmoothingEnabled = false;
+      if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05, s, s);
     } else {
-      const initials = t.label.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-      ctx.fillStyle = '#120f0b';
-      ctx.font = `700 ${Math.round(r * 0.8)}px "Barlow Condensed", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(initials, cx, cy + 1);
-    }
-    if (this.state.table?.fight?.active === t.id) {
+      ctx.shadowColor = 'rgba(0,0,0,0.7)';
+      ctx.shadowBlur = 8;
       ctx.beginPath();
-      ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
-      ctx.strokeStyle = '#ffca58';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-    // ring in the token's colour (players' own token gets a bright inner ring)
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.lineWidth = Math.max(3, s * 0.05);
-    ctx.strokeStyle = ic || t.img ? t.color : '#120f0b';
-    if (t.hidden) ctx.setLineDash([6, 4]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (t.owner === this.state.me) {
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      if (t.img) {
+        const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.4, r * 0.1, cx, cy, r);
+        g.addColorStop(0, '#333');
+        g.addColorStop(1, '#0d0b08');
+        ctx.fillStyle = g;
+      } else ctx.fillStyle = t.color;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      if (t.img) {
+        const im = photoImage(t.img, redraw);
+        if (im.complete && im.naturalWidth) {
+          ctx.save();
+          ctx.clip();
+          const k = Math.max((2 * r) / im.naturalWidth, (2 * r) / im.naturalHeight);
+          ctx.drawImage(im, cx - (im.naturalWidth * k) / 2, cy - (im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
+          ctx.restore();
+        }
+      } else {
+        const initials = t.label.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+        ctx.fillStyle = '#120f0b';
+        ctx.font = `700 ${Math.round(r * 0.8)}px "Barlow Condensed", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(initials, cx, cy + 1);
+      }
+      if (this.state.table?.fight?.active === t.id) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffca58';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      // ring in the token's colour (players' own token gets a bright inner ring)
       ctx.beginPath();
-      ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#fff4e0';
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.lineWidth = Math.max(3, s * 0.05);
+      ctx.strokeStyle = t.img ? t.color : '#120f0b';
+      if (t.hidden) ctx.setLineDash([6, 4]);
       ctx.stroke();
+      ctx.setLineDash([]);
+      if (t.owner === this.state.me) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r + 3, 0, Math.PI * 2);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fff4e0';
+        ctx.stroke();
+      }
     }
+    if (!t.label) { ctx.restore(); return; }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `600 ${Math.max(12, Math.round(s * 0.18))}px "Barlow Condensed", sans-serif`;

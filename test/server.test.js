@@ -137,3 +137,30 @@ test('book room prevents duplicate orders and stale edits, and restores the same
   assert.equal(state.sheets[who].res.bullets, 4);
   assert.equal(state.table.stock.water.left, 0);
 });
+
+test('Dog Handler can place one separate dog and move it without granting access to another player', {timeout: 6000}, async (t) => {
+  const gm = io(url), pl = io(url), other = io(url);
+  t.after(() => [gm, pl, other].forEach(s => s.close()));
+  const room = await emit(gm, 'room:create', { name: 'GM' });
+  await emit(gm, 'room:join', room);
+  const { playerId } = await emit(pl, 'room:join', { code: room.code, name: 'Sol' });
+  await emit(other, 'room:join', { code: room.code, name: 'Eco' });
+  const dog = { icon: 'companion', x: 2, y: 2 };
+  assert.ok((await emit(pl, 'token:add', dog)).error);
+  assert.ok((await emit(pl, 'sheet:update', { playerId, sheet: { role:'Dog Handler' } })).ok);
+  await emit(pl, 'token:add', { ...dog, icon: 'doghandler' });
+  const state = nextState(pl, st => st.tokens.length === 2);
+  assert.ok((await emit(pl, 'token:add', dog)).ok);
+  const tokens = (await state).tokens;
+  const pet = tokens.find(x => x.handler === playerId);
+  assert.equal(pet.icon, 'companion');
+  assert.equal(pet.owner, null);
+  assert.ok(pet.x !== 2 || pet.y !== 2);
+  assert.ok((await emit(pl, 'token:add', dog)).error);
+  const move = { id: pet.id, x: 4, y: 3 };
+  assert.ok((await emit(other, 'token:move', move)).error);
+  assert.ok((await emit(pl, 'token:move', move)).ok);
+  const after = nextState(pl, st => st.tokens.length === 1);
+  await emit(pl, 'sheet:update', { playerId, sheet: { role: 'Boss' } });
+  assert.equal((await after).tokens[0].owner, playerId);
+});

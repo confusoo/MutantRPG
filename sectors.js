@@ -1047,7 +1047,7 @@ export const activeSector = (room) => (room.map.sectorId && room.sectors?.[room.
 // a token belongs to the map on the table: player tokens follow the group,
 // GM tokens (NPCs, threats) stay in the sector where they were placed
 export const tokenOnMap = (room, tok) => {
-  if (tok.owner) return true;
+  if (tok.owner || tok.handler) return true;
   if ((tok.sector ?? null) !== (room.map.sectorId ?? null)) return false;
   return (tok.level ?? 0) === currentLevel(room);
 };
@@ -1102,7 +1102,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
       room.map.revealed = next.revealed || {};
       if (gather) {
         // the group arrives together at the sector's entry
-        const pcs = Object.values(room.tokens).filter((t) => t.owner);
+        const pcs = Object.values(room.tokens).filter((t) => t.owner || t.handler);
         pcs.forEach((t, i) => {
           t.x = Math.max(0, Math.min(next.cols - t.size, next.start.x + (i % 2)));
           t.y = Math.max(0, Math.min(next.rows - t.size, next.start.y + Math.floor(i / 2) - 1));
