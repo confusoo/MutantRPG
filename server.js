@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
 import { createAuth } from './auth.js';
-import { ensureSectors, activeSector, tokenOnMap, currentLevel, sectorView, sectorMove, registerSectorHandlers } from './sectors.js';
+import { ensureSectors, activeSector, tokenOnMap, currentLevel, currentLight, sectorView, sectorMove, registerSectorHandlers } from './sectors.js';
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
 import { createAdmin } from './admin.js';
@@ -75,7 +75,7 @@ function makeRoom(code) {
     sheets: {},
     tokens: {},
     log: [],
-    map: { bg: null, bgVersion: 0, grid: 70, cols: 24, rows: 16, fog: true, revealed: {}, sectorId: null },
+    map: { bg: null, bgVersion: 0, grid: 70, cols: 24, rows: 16, fog: true, dynamicLight: false, lightRadius: 5, revealed: {}, sectorId: null },
     sectors: {},
     handout: null,
     campaign: blankCampaign(),
@@ -120,24 +120,34 @@ function onlineIds(code) {
   return ids;
 }
 
-function tokenVisible(room, tok, p) {
-  if (p.isGM || tok.owner === p.id || tok.handler === p.id) return true;
+function ping(room, marker) {
+  const key = Math.floor(marker.x) + ',' + Math.floor(marker.y);
+  for (const socket of live.get(room.code) || []) {
+    const player = room.players[socket.data.pid];
+    if (!player) continue;
+    const light = currentLight(room, player);
+    if (!light || light[key]) socket.emit('ping', marker);
+  }
+}
+
+function tokenVisible(room, tok, p, light = currentLight(room,p)) {
+  if (p.isGM || tok.owner === p.id || (!light && tok.handler === p.id)) return true;
   if (tok.hidden) return false;
-  if (!room.map.fog) return true;
+  if (!light && !room.map.fog) return true;
   for (let dx = 0; dx < tok.size; dx++)
     for (let dy = 0; dy < tok.size; dy++) {
       // a cell barely seen (0.5) shows the group's own tokens but hides NPCs and threats
-      const v = room.map.revealed[`${tok.x + dx},${tok.y + dy}`];
+      const v = (light || room.map.revealed)[`${tok.x + dx},${tok.y + dy}`];
       if (tok.owner ? v : v === 1) return true;
     }
   return false;
 }
 
 // A visit belongs to a single connected seat and ends when the NPC leaves view.
-function visiting(room, player, socket) {
+function visiting(room, player, socket, light = currentLight(room,player)) {
   const token = room.tokens[socket.data.merchant];
   if (!room.table.book || room.table.fight || !['ark', 'home'].includes(room.campaign.phase) ||
-      !isMerchant(token) || !tokenOnMap(room, token) || !tokenVisible(room, token, player)) {
+      !isMerchant(token) || !tokenOnMap(room, token) || !tokenVisible(room, token, player, light)) {
     delete socket.data.merchant;
     return null;
   }
@@ -148,15 +158,18 @@ function view(room, p, socket) {
   ensureSectors(room);
   ensureCampaign(room);
   const table = mesaView(room, p);
+  const light = currentLight(room, p);
+  if (light && table.path?.hint && !light[table.path.hint.join(',')])
+    table.path = { ...table.path, hint: undefined };
   if (!p.isGM) {
-    table.merchant = visiting(room, p, socket);
+    table.merchant = visiting(room, p, socket, light);
     if (!table.merchant) table.stock = {};
     for (const id of Object.keys(table.npc)) {
       const t = room.tokens[id];
-      if (!t || !tokenOnMap(room,t) || !tokenVisible(room,t,p)) delete table.npc[id];
+      if (!t || !tokenOnMap(room,t) || !tokenVisible(room,t,p,light)) delete table.npc[id];
     }
   }
-  const sectorData = sectorView(room, p);
+  const sectorData = sectorView(room, p, light);
   const camp = campaignView(ensureCampaign(room).campaign, p);
   if (!p.isGM && table.book) {
     camp.sector = { ...camp.sector, notes: '', rot: sectorData.sector ? (table.path?.rot ?? '?') : camp.sector.rot };
@@ -164,6 +177,10 @@ function view(room, p, socket) {
   }
   const online = onlineIds(room.code);
   const { bg, classic, ...map } = room.map;
+  if (light) {
+    map.fog = true;
+    map.revealed = light;
+  }
   return {
     code: room.code,
     me: p.id,
@@ -171,7 +188,8 @@ function view(room, p, socket) {
     players: Object.values(room.players).map(({ id, name, color, isGM }) => ({ id, name, color, isGM, online: online.has(id) })),
     table,
     sheets: table.book && !p.isGM ? publicSheets(room, p) : room.sheets,
-    tokens: Object.values(room.tokens).filter((t) => tokenOnMap(room, t) && tokenVisible(room, t, p)),
+    hasDog: Object.values(room.tokens).some(t => t.handler === p.id),
+    tokens: Object.values(room.tokens).filter((t) => tokenOnMap(room, t) && tokenVisible(room, t, p, light)),
     log: room.log.filter((e) => !e.secret || p.isGM || e.by === p.id),
     map: { ...map, hasBg: !!bg },
     handoutTs: room.handout?.ts || null,
@@ -687,7 +705,7 @@ io.on('connection', (socket) => {
       it.key = r.item.understood ? r.item.key : '';
     } else if (['grub', 'water', 'bullets'].includes(it.kind)) items.giveLoot(room, pid, 'scrap', it.kind);
   };
-  const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, io, onFind });
+  const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind });
 
   // ----- map -----
   on('map:bg', { gm: true }, (room, _p, { dataUrl, width, height }) => {
@@ -706,6 +724,14 @@ io.on('connection', (socket) => {
   });
 
   on('map:settings', { gm: true }, (room, _p, s) => {
+    if (s.arkNight !== undefined && typeof s.arkNight !== 'boolean') return {error:'Modo de noite inválido.'};
+    if (s.dynamicLight !== undefined && typeof s.dynamicLight !== 'boolean')
+      return { error: 'Modo de iluminação inválido.' };
+    if (s.lightRadius !== undefined && (!Number.isInteger(s.lightRadius) || s.lightRadius < 1 || s.lightRadius > 30))
+      return { error: 'Escolha um alcance de 1 a 30 casas.' };
+    if (s.arkNight !== undefined) room.map.arkNight = s.arkNight;
+    if (s.dynamicLight !== undefined) room.map.dynamicLight = s.dynamicLight;
+    if (s.lightRadius !== undefined) room.map.lightRadius = s.lightRadius;
     if (s.grid !== undefined) room.map.grid = int(s.grid, 20, 300);
     // a sector's size comes from its tiles
     if (s.cols !== undefined && !room.map.sectorId) room.map.cols = int(s.cols, 4, 120);
@@ -731,7 +757,7 @@ io.on('connection', (socket) => {
   });
 
   on('ping', {}, (room, p, { x, y }) => {
-    io.to(room.code).emit('ping', { x: Number(x) || 0, y: Number(y) || 0, color: p.color, name: p.name });
+    ping(room, { x: Number(x) || 0, y: Number(y) || 0, color: p.color, name: p.name });
   });
 
   // ----- handouts (show an image to everyone) -----

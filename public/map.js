@@ -1,6 +1,7 @@
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
+import { nightLayer } from './night.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { reachable, checkMove, effective, BLOCK } from '/shared/sector-rules.js';
@@ -40,8 +41,14 @@ export class MapView {
       const p = this.local(e);
       this.zoomAt(p.x, p.y, Math.exp(-e.deltaY * 0.0015));
     }, { passive: false });
-    const loop = () => {
-      if (this.dirty || this.pings.length || this.impact) this.draw();
+    this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    this.lastLight = 0;
+    const loop = (now) => {
+      const flicker = this.night && !this.reducedMotion.matches && now - this.lastLight >= 100 && canvas.clientWidth;
+      if (this.dirty || this.pings.length || this.impact || flicker) {
+        this.draw();
+        this.lastLight = now;
+      }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -51,6 +58,8 @@ export class MapView {
 
   setState(state) {
     const prevSector = this.state?.sector?.id;
+    const light = !state.isGM && state.map.dynamicLight;
+    const lightStarted = light && !this.state?.map.dynamicLight;
     const floorChange = state.sector?.env === 'arca' &&
       this.state?.sector?.floors[this.state.sector.floor]?.level !== state.sector.floors[state.sector.floor].level;
     const last = state.table?.fight?.last;
@@ -66,17 +75,32 @@ export class MapView {
     }
     this.state = state;
     const sec = state.sector;
-    const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below ? 'b' : ''}` : '';
+    const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below || ''}` : '';
+    if (!sec?.camp || !state.map.arkNight) this.night = null;
+    else if (!this.night || key !== this.groundKey) this.night = nightLayer(sec.tiles,state.map.cols,state.map.rows);
     if (key !== this.groundKey) {
       this.groundKey = key;
       this.layers = [];
       this.ground = sec ? renderSector({ layers: this.layers, camp: sec.camp, tiles: sec.tiles, cols: state.map.cols, rows: state.map.rows, below: sec.below }) : null;
       if (sec?.id !== prevSector && this.fitted) this.fit();
-      this.focusPending = !!sec && !state.isGM;
+      if (!light || prevSector !== sec?.id) this.focusPending = !!sec && !state.isGM;
     }
-    if (floorChange && !state.isGM) this.focusPending = true;
+    if ((floorChange || lightStarted) && !state.isGM) this.focusPending = true;
     if (!this.fitted && this.c.clientWidth) { this.fit(); this.fitted = true; }
+    const eye = light && state.tokens.find(t => t.owner === state.me);
+    const position = eye && [eye.id, eye.x, eye.y].join(':');
     if (this.focusPending && this.focusOwn()) this.focusPending = false;
+    else if (eye && position !== this.lastEye) {
+      // Keep the new pool of light on screen without changing a player's zoom.
+      const unit = this.cam.z * this.g, w = this.c.clientWidth, h = this.c.clientHeight;
+      const x = (eye.x + eye.size / 2) * unit, y = (eye.y + eye.size / 2) * unit;
+      const u = x + this.cam.x, v = y + this.cam.y;
+      if (u < w*.23 || u > w*.77 || v < h*.23 || v > h*.66) {
+        this.cam.x = w*.5 - x;
+        this.cam.y = h*.43 - y;
+      }
+    }
+    this.lastEye = position;
     this.dirty = true;
   }
 
@@ -85,8 +109,9 @@ export class MapView {
     const t = this.state?.tokens.find((x) => x.owner === this.state.me);
     const cw = this.c.clientWidth, ch = this.c.clientHeight;
     if (!t || !cw || !ch) return false;
-    const z = Math.max(0.35, Math.min(1.2, Math.min(cw, ch) / (11 * this.g)));
-    this.cam = { z, x: cw / 2 - (t.x + t.size / 2) * this.g * z, y: ch / 2 - (t.y + t.size / 2) * this.g * z };
+    const span = this.state.map.dynamicLight ? Math.min(22,Math.max(9,(this.state.map.lightRadius || 5)*2+2)) : 11;
+    const z = Math.max(0.2, Math.min(1.2, Math.min(cw, ch) / (span * this.g)));
+    this.cam = { z, x: cw / 2 - (t.x + t.size / 2) * this.g * z, y: ch * (this.state.map.dynamicLight ? .43 : .5) - (t.y + t.size / 2) * this.g * z };
     this.dirty = true;
     return true;
   }
@@ -327,6 +352,8 @@ export class MapView {
         for (let y = 0; y < map.rows; y++) if ((x * 7 + y * 13) % 5 === 0) ctx.fillRect(x * g + 6, y * g + 9, g * 0.4, g * 0.25);
     }
 
+    if (this.night) this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now());
+
     // tiles being painted (preview until the server confirms)
     if (this.paint?.tile) {
       ctx.fillStyle = 'rgba(242,193,78,0.35)';
@@ -372,16 +399,34 @@ export class MapView {
     ctx.stroke();
 
     // fog
-    if (map.fog) {
+    const light = map.dynamicLight && !isGM;
+    if (light || (!map.dynamicLight && map.fog)) {
       // one pixel per cell, scaled up smoothly so the edge of what is seen fades out
-      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingEnabled = !light;
       ctx.drawImage(this.fogImage(map, isGM), 0, 0, W, H);
+      ctx.imageSmoothingEnabled = true;
+    }
+
+    if (light) {
+      // Fade only the inside rim. Cells outside sight stay fully opaque.
+      const eyes = tokens.filter(t => t.owner === this.state.me);
+      if (eyes.length === 1) {
+        const eye=eyes[0], x=(eye.x+eye.size/2)*g, y=(eye.y+eye.size/2)*g;
+        const radius=Math.max(eye.size/2+.5,(map.lightRadius||5)+.45)*g;
+        const shade=ctx.createRadialGradient(x,y,radius*.48,x,y,radius);
+        shade.addColorStop(0,'rgba(13,11,8,0)');
+        shade.addColorStop(.85,'rgba(13,11,8,.36)');
+        shade.addColorStop(1,'rgba(13,11,8,1)');
+        ctx.fillStyle=shade;
+        ctx.fillRect(0,0,W,H);
+      }
     }
 
     // where a dragged token can go this move
     if (this.drag?.type === 'token' && this.drag.reach) {
       ctx.fillStyle = 'rgba(242,193,78,0.16)';
       for (const k of this.drag.reach.keys()) {
+        if (light && !map.revealed[k]) continue;
         const [x, y] = k.split(',');
         ctx.fillRect(x * g + 2, y * g + 2, g - 4, g - 4);
       }
@@ -455,6 +500,7 @@ export class MapView {
     // pings
     this.pings = this.pings.filter((p) => now - p.t < 1800);
     for (const p of this.pings) {
+      if (light && !map.revealed[Math.floor(p.x)+','+Math.floor(p.y)]) continue;
       const k = (now - p.t) / 1800;
       ctx.strokeStyle = p.color;
       ctx.globalAlpha = 1 - k;

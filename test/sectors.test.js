@@ -309,3 +309,63 @@ test('Camp props use one-cell humans as reference across all size variants', asy
   assert.ok(Math.max(...widths('tent')) * 2 < Math.min(...widths('bus')));
   assert.ok(Math.max(...widths('fire')) < Math.min(...widths('tent')));
 });
+
+test(
+  'Light follows walls, hides old finds and closes merchant access outside sight',
+  { timeout: 10000 },
+  async (t) => {
+    const gm = io('http://localhost:' + PORT),
+      pl = io('http://localhost:' + PORT);
+    t.after(() => {
+      gm.close();
+      pl.close();
+    });
+    const room = await emit(gm, 'room:create', { name: 'GM', book: true });
+    await emit(gm, 'room:join', room);
+    const seat = await emit(pl, 'room:join', { code: room.code, name: 'João' });
+    await emit(gm, 'sector:generate', { env: 'arca', seed: 42, open: true });
+    await emit(gm, 'map:settings', { dynamicLight: true, lightRadius: 5, arkNight: true });
+    let wait = nextState(pl);
+    await emit(pl, 'token:add', { x: 0, y: 0 });
+    const start = await wait;
+    const id = start.tokens.find((t) => t.owner === seat.playerId).id;
+    assert.equal(start.sector.tiles[54 * 128 + 64], '?');
+    assert.ok(!start.tokens.some((t) => t.label === 'Mercante'));
+    await emit(gm, 'token:move', { id, x: 59, y: 49 });
+    await emit(gm, 'token:move', { id, x: 64, y: 56 });
+    wait = nextState(pl);
+    await emit(gm, 'sector:walls', { cells: [[64, 55]], mode: 'b' });
+    const wall = await wait;
+    assert.equal(wall.map.revealed['64,55'], 1);
+    assert.ok(!wall.map.revealed['64,54']);
+    assert.ok(!wall.sector.items.some((i) => i.story));
+    wait = nextState(pl);
+    await emit(gm, 'sector:walls', { cells: [[64, 55]], mode: 'p' });
+    const merchant = (await wait).tokens.find((t) => t.label === 'Mercante');
+    assert.ok(merchant);
+    assert.ok((await emit(pl, 'merchant:open', { id: merchant.id })).ok);
+    wait = nextState(pl, (st) => !st.sector.camp);
+    await emit(gm, 'sector:floor', { op: 'switch', index: 1 });
+    const below = await wait;
+    assert.equal(below.table.merchant, null);
+    assert.ok(!below.map.revealed['64,54']);
+    assert.ok(below.map.revealed['43,19']);
+    assert.ok(!below.sector.labels.some((l) => l.text === 'Feira'));
+    assert.ok((await emit(pl, 'merchant:open', { id: merchant.id })).error);
+    wait = nextState(pl);
+    await emit(gm, 'map:settings', { dynamicLight: false });
+    assert.deepEqual((await wait).map.revealed, {});
+  },
+);
+
+test('Night sources track painted fires and cover the stage and the stands', async () => {
+  const { campLights } = await import('../public/night.js');
+  const s = generateSector({ env: 'arca', seed: 42 });
+  const lights = campLights(s.tiles, s.cols);
+  assert.ok(lights.filter((l) => l.kind === 'torch').length > 35);
+  assert.ok(lights.filter((l) => l.kind === 'lamp').length >= 10);
+  assert.ok(lights.some((l) => l.kind === 'arena' && l.radius >= 10));
+  assert.ok(lights.filter((l) => l.kind === 'fire').length >= 10);
+  const extra = campLights('F' + s.tiles.slice(1), s.cols);
+  assert.ok(extra.some((l) => l.kind === 'fire' && l.x === 0.5 && l.y < 1));
+});

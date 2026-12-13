@@ -184,3 +184,56 @@ test('Dog Handler can place one separate dog and move it without granting access
   await emit(pl, 'sheet:update', { playerId, sheet: { role: 'Boss' } });
   assert.equal((await after).tokens[0].owner, playerId);
 });
+
+test(
+  'Dynamic sight isolates seats, follows movement and restores the original fog',
+  { timeout: 10000 },
+  async (t) => {
+    const gm = io(url),
+      a = io(url),
+      b = io(url);
+    t.after(() => [gm, a, b].forEach((s) => s.close()));
+    const room = await emit(gm, 'room:create', { name: 'GM' });
+    await emit(gm, 'room:join', room);
+    const seat = await emit(a, 'room:join', { code: room.code, name: 'João' });
+    await emit(b, 'room:join', { code: room.code, name: 'Hudson' });
+    const settings = { dynamicLight: true, lightRadius: 3, arkNight: true };
+    assert.ok((await emit(a, 'map:settings', settings)).error);
+    for (const lightRadius of [0, 31, 1.5, '5'])
+      assert.ok((await emit(gm, 'map:settings', { lightRadius })).error);
+    await emit(gm, 'fog:set', { cells: [[23, 15]], reveal: true });
+    let wait = nextState(a);
+    await emit(gm, 'map:settings', settings);
+    const empty = await wait;
+    assert.deepEqual(empty.map.revealed, {});
+    assert.equal(empty.map.arkNight, true);
+    await emit(a, 'token:add', { x: 3, y: 4 });
+    await emit(b, 'token:add', { x: 15, y: 4 });
+    await emit(gm, 'token:add', { x: 4, y: 4, label: 'Secret', hidden: true });
+    const snapshots = Promise.all([a, b, gm].map((s) => nextState(s)));
+    await emit(gm, 'token:add', { x: 6, y: 4, label: 'Vigia' });
+    const [one, two, all] = await snapshots;
+    assert.deepEqual(one.tokens.map((x) => x.label).sort(), ['João', 'Vigia']);
+    assert.deepEqual(
+      two.tokens.map((x) => x.label),
+      ['Hudson'],
+    );
+    assert.equal(all.tokens.length, 4);
+    assert.equal(one.map.revealed['6,4'], 1);
+    assert.equal(one.map.revealed['7,4'], undefined);
+    assert.equal(two.map.revealed['3,4'], undefined);
+    wait = nextState(a);
+    await emit(gm, 'map:settings', { lightRadius: 2 });
+    assert.equal((await wait).tokens.length, 1);
+    const id = one.tokens.find((x) => x.owner === seat.playerId).id;
+    wait = nextState(a);
+    await emit(a, 'token:move', { id, x: 14, y: 4 });
+    const moved = await wait;
+    assert.equal(moved.map.revealed['3,4'], undefined);
+    assert.equal(moved.map.revealed['14,4'], 1);
+    assert.equal(moved.tokens.length, 2);
+    wait = nextState(a);
+    await emit(gm, 'map:settings', { dynamicLight: false });
+    assert.deepEqual((await wait).map.revealed, { '23,15': 1 });
+  },
+);

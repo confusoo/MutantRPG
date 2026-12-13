@@ -256,7 +256,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       (!gm && !S.tokens.some((x) => x.owner === me)
         ? row(b('Colocar meu token', 'place', {}, 'hot'), tab('Configurar ficha', 'sheet'))
         : '') +
-      (!gm && s?.role === 'Dog Handler' && !S.tokens.some((x) => x.handler === me)
+      (!gm && s?.role === 'Dog Handler' && !S.hasDog
         ? row(b('Colocar meu cão', 'placeDog', {}, 'hot'))
         : '') +
       `<div class="mv-tiles">${shortcuts.map(([k, img, n, desc]) => go((k === 'fight' ? iconSvg('ghoul', 42) : ico(img)) + `<b>${n}</b><small>${desc}</small>`, k)).join('')}</div>` +
@@ -755,7 +755,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
           )
         : '';
     const event = m.arena?.sector === sec.id ? m.arena : null;
-    const arenaBox = sec.camp
+    const arenaBox = sec.camp && (gm || !S.map.dynamicLight || S.map.revealed[arena.x+','+arena.y] || event)
       ? box(
           arena.name,
           row(
@@ -1366,6 +1366,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     const sig = JSON.stringify([
       S.sector?.id,
       S.sector?.floor,
+      S.map.dynamicLight && S.sector?.labels,
       m.seq,
       m.canUndo,
       current,

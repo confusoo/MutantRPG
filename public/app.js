@@ -422,11 +422,18 @@ function renderTable() {
       <button class="btn" data-tok-del="${tk.id}">✕</button></li>`)
     .join('');
   if (S.isGM && !$('#tok-icons').childElementCount) $('#tok-icons').innerHTML = iconGrid();
-  $('#my-dog').hidden = S.sheets[S.me]?.role !== 'Dog Handler' || S.tokens.some(t => t.handler === S.me);
+  $('#my-dog').hidden = S.sheets[S.me]?.role !== 'Dog Handler' || S.hasDog;
   $('#my-token').disabled = S.tokens.some((t) => t.owner === S.me);
   if (S.isGM) {
     for (const [id, k] of [['#m-grid', 'grid'], ['#m-cols', 'cols'], ['#m-rows', 'rows']]) if (document.activeElement !== $(id)) $(id).value = S.map[k];
     $('#m-fog').checked = S.map.fog;
+    const lit = !!S.map.dynamicLight;
+    $('#m-light').checked = lit;
+    $('#m-night').checked = !!S.map.arkNight;
+    if (document.activeElement !== $('#m-radius')) $('#m-radius').value = S.map.lightRadius ?? 5;
+    for (const control of $$('#m-fog,#fog-reveal,#fog-cover,[data-tool="reveal"],[data-tool="hide"]'))
+      control.disabled = lit;
+    if (lit && ['reveal','hide'].includes(mapView.tool)) setTool('move');
   }
 }
 
@@ -543,6 +550,13 @@ $('#map-file').onchange = async (e) => {
 $('#map-clear').onclick = () => send('map:bg', { dataUrl: null });
 for (const [id, k] of [['#m-grid', 'grid'], ['#m-cols', 'cols'], ['#m-rows', 'rows']])
   $(id).onchange = (e) => send('map:settings', { [k]: Number(e.target.value) });
+$('#m-night').onchange = e => send('map:settings', { arkNight: e.target.checked });
+$('#m-light').onchange = e => send('map:settings', { dynamicLight: e.target.checked });
+$('#m-radius').onchange = e => {
+  const radius = Math.max(1, Math.min(30, Math.round(Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : S.map.lightRadius || 5)));
+  e.target.value = radius;
+  send('map:settings', { lightRadius: radius });
+};
 $('#m-fog').onchange = (e) => send('map:settings', { fog: e.target.checked });
 $('#fog-reveal').onclick = () => send('fog:all', { reveal: true });
 $('#fog-cover').onclick = () => send('fog:all', { reveal: false });

@@ -15,6 +15,13 @@ Uma sala nova criada pelo navegador abre no modo Livro. Em mesas antigas, o Mest
 
 O painel inferior esquerdo acompanha trauma e recuperação, dados de Lutar e Atirar antes dos ajustes de distância, proteção, balas e PM. Ação, manobra, mira e cobertura acompanham o turno. No celular, esses dados também aparecem em Conflito. O painel lateral no desktop mantém o mapa à vista. No celular, toque em **Ações** ou numa peça e deslize a lista de abas. Feche o painel para mover no mapa.
 
+### Visão e noite
+
+Em **Mesa → Mapa**, o mestre pode ligar as duas opções separadamente. Ambas começam desligadas e ficam salvas na sala.
+
+- **Iluminação dinâmica** limita cada jogador ao campo de visão da própria peça. O raio inicial é de 5 casas, ajustável de 1 a 30. Coloque a peça para começar a enxergar. Paredes e cercas dos setores bloqueiam a visão. Um mapa livre com imagem usa apenas a distância. O cão não amplia o alcance. O mestre continua vendo o mapa inteiro. Ao desligar, a névoa anterior volta sem registrar o percurso feito nesse modo.
+- **Noite na Arca** ilumina o acampamento com tochas, fogueiras, tendas e refletores. As luzes não ampliam o raio de visão e não afetam o subsolo. O brilho fica estático quando o dispositivo pede menos movimento.
+
 ### Arca do Povo
 
 Em **Ações → Início → Abrir Arca do Povo**, o Mestre cria ou reabre a Arca de 128 × 96 casas. Em **Ações → Arca → Mapa do assentamento**, localize um morador ou um projeto. Toque na peça para interagir. As 19 áreas reservam espaço para os projetos e seus benefícios continuam dependendo da conclusão das obras.

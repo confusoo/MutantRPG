@@ -287,6 +287,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     if (!sec) { cur.innerHTML = ''; return; }
     // keep typing focus while state updates arrive
     if (cur.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    const persistent = st.map.dynamicLight ? 'disabled' : '';
     const found = sec.items.filter((i) => i.found).length;
     cur.innerHTML = `
       <h4>${esc(sec.name)}</h4>
@@ -295,9 +296,9 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
         <label>${t('Rot level')}<select data-sf="rot">${['Rot 0 · oasis', 'Rot 1 · weak', 'Rot 2 · strong', 'Rot 3 · hotspot'].map((n, i) => `<option value="${i}" ${i === sec.rot ? 'selected' : ''}>${t(n)}</option>`).join('')}</select></label>
       </div>
       <div class="row">
-        <label class="check"><input type="checkbox" data-sf="autoReveal" ${sec.autoReveal ? 'checked' : ''} /> ${t('Reveal fog as player tokens walk')}</label>
-        <label>${t('Clear sight (cells)')}<input data-sf="sight" type="number" min="1" max="12" value="${sec.sight || 5}" style="width:60px" /></label>
-        <label>${t('Dim sight (cells)')}<input data-sf="glimpse" type="number" min="0" max="20" value="${sec.glimpse ?? 10}" style="width:60px" /></label>
+        <label class="check"><input type="checkbox" data-sf="autoReveal" ${persistent} ${sec.autoReveal ? 'checked' : ''} /> ${t('Reveal fog as player tokens walk')}</label>
+        <label>${t('Clear sight (cells)')}<input data-sf="sight" ${persistent} type="number" min="1" max="12" value="${sec.sight || 5}" style="width:60px" /></label>
+        <label>${t('Dim sight (cells)')}<input data-sf="glimpse" ${persistent} type="number" min="0" max="20" value="${sec.glimpse ?? 10}" style="width:60px" /></label>
         <label>${t('Move per drag (0 = free)')}<input data-sf="moveLimit" type="number" min="0" max="30" value="${sec.moveLimit ?? 4}" style="width:60px" /></label>
         <p class="muted">${t('Walls, fences and bedrock block both walking and sight. Players only see past a wall once they go through a door or gap.')}</p>
         <p class="muted">${t('Use 🔨 on a wall block when a player breaks through it (e.g. a Force roll). It turns into rubble that can be walked and seen through.')}</p>

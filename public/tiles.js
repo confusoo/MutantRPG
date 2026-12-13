@@ -366,6 +366,7 @@ export function renderSector({ tiles, cols, rows, below, camp, layers }) {
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++) {
       const ch = at(x, y);
+      if (ch === '?') continue;
       const row = index[ch] ?? index['.'];
       const v = hash(x, y) % VARIANTS;
       ctx.drawImage(a, v * T, row * T, T, T, x * T, y * T, T, T);

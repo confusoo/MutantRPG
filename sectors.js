@@ -1063,8 +1063,36 @@ export function currentLevel(room) {
   return s?.floors?.[s.floor]?.level ?? 0;
 }
 
+// Rebuild the footprint from the current character positions. Never merge it
+// into the room's persistent exploration, even on a map with fog turned off.
+export function currentLight(room, player) {
+  if (player.isGM || !room.map.dynamicLight) return null;
+  const { cols, rows, lightRadius = 5 } = room.map;
+  const sector = activeSector(room);
+  const tiles = sector ? effective(sector.tiles, cols, sector.walls) : '';
+  const cells = {};
+  for (const token of Object.values(room.tokens)) {
+    if (token.owner !== player.id || !tokenOnMap(room, token)) continue;
+    const { clear } = sight(tiles, cols, rows, token, lightRadius, lightRadius);
+    for (const key of clear) cells[key] = 1;
+    for (let x = token.x; x < token.x + token.size; x++)
+      for (let y = token.y; y < token.y + token.size; y++) cells[x + ',' + y] = 1;
+  }
+  return cells;
+}
+
+function litTiles(tiles, cols, light) {
+  const result = Array(tiles.length).fill('?');
+  for (const key in light) {
+    const [x,y] = key.split(',').map(Number);
+    const i = y * cols + x;
+    if (tiles[i]) result[i] = tiles[i];
+  }
+  return result.join('');
+}
+
 // What one player gets to see of the sector system.
-export function sectorView(room, p) {
+export function sectorView(room, p, light = currentLight(room, p)) {
   const s = activeSector(room);
   const out = {};
   if (s) {
@@ -1081,16 +1109,25 @@ export function sectorView(room, p) {
       // Do not send unexplored floors or GM annotations to the player.
       out.sector.floors = [out.sector.floors[s.floor]];
       out.sector.floor = 0;
-      out.sector.labels = (s.labels || []).filter(l => !l.secret && (!room.map.fog || room.map.revealed[l.x+','+l.y] === 1));
+      out.sector.labels = (s.labels || []).filter(l => !l.secret && (light || !room.map.fog || room.map.revealed[l.x+','+l.y] === 1));
     }
     if (out.sector.camp) {
       // Keep old settlements compatible without rewriting the saved labels.
-      const visible = (x,y) => p.isGM || !room.map.fog || room.map.revealed[x+','+y] === 1;
+      const visible = (x,y) => p.isGM || !!light || !room.map.fog || room.map.revealed[x+','+y] === 1;
       out.sector.labels = out.sector.labels.flatMap(l =>
         l.text === 'Feira' ? (visible(61,54) ? [{ ...l,x:61,y:54,cx:64,cy:55 }] : []) : [l]);
       if (visible(arena.x,arena.y)) out.sector.labels.push({x:61,y:34,text:arena.name});
     }
     if (lvl > 0) out.sector.below = s.floors.find((f) => f.level === 0)?.tiles || '';
+    if (light) {
+      const area = out.sector;
+      const visible = ({x,y}) => light[x + ',' + y] === 1;
+      area.items = area.items.filter(visible);
+      area.labels = area.labels.filter(visible);
+      area.tiles = litTiles(s.tiles, s.cols, light);
+      if (area.below) area.below = litTiles(area.below, s.cols, light);
+      area.walls = Object.fromEntries(Object.entries(area.walls).filter(([key]) => light[key]));
+    }
   }
   if (p.isGM)
     out.sectors = Object.values(room.sectors || {})
@@ -1100,7 +1137,7 @@ export function sectorView(room, p) {
 }
 
 // Socket handlers. ctx gives the server helpers this module needs.
-export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, io, onFind }) {
+export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind }) {
   function populate(room,s) {
     if (s.env !== 'arca') return;
     for (const [x,y,label,icon,level=0] of residents) {
@@ -1180,14 +1217,16 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
 
   // reveal around a token and pick up anything hidden next to it
   function explore(room, s, tok, p) {
-    if (s.autoReveal && tok.owner) {
+    if (!room.map.dynamicLight && s.autoReveal && tok.owner) {
       // seen clearly (1) or barely (0.5); a glimpse never dims what was seen well
       const v = sight(effective(s.tiles, s.cols, s.walls), s.cols, s.rows, tok, ...radii(s));
       for (const k of v.clear) room.map.revealed[k] = 1;
       for (const k of v.dim) room.map.revealed[k] ||= 0.5;
     }
     if (!tok.owner) return;
-    if (s.env==='arca' && currentLevel(room)===0 && !s.discovered &&
+    const light = currentLight(room, room.players[tok.owner] || {id:tok.owner});
+    const visible = (point) => !light || light[point.x + ',' + point.y];
+    if (visible(hatch) && s.env==='arca' && currentLevel(room)===0 && !s.discovered &&
       Math.max(Math.abs(tok.x-hatch.x),Math.abs(tok.y-hatch.y))<=1) {
       s.discovered=true;
       s.tiles=s.tiles.slice(0,hatch.y*s.cols+hatch.x)+'H'+s.tiles.slice(hatch.y*s.cols+hatch.x+1);
@@ -1195,6 +1234,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     }
     const finder = room.players[tok.owner];
     for (const it of findsNear(s, tok)) {
+      if (!visible(it)) continue;
       if (room.table?.book && !room.table.autoLoot && it.kind === 'artifact') {
         const hint = room.table.paths[s.id + '_' + s.floor]?.hint;
         if (!hint || it.x !== hint[0] || it.y !== hint[1]) continue;
@@ -1213,7 +1253,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
         tr: ['item'],
       });
       if (it.story) addLog(room,{type:'system',text:'✦ {story}',args:{story:it.story}});
-      io.to(room.code).emit('ping', { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
+      ping(room, { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
     }
   }
 
@@ -1360,7 +1400,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     if (s.walls) delete s.walls[`${x},${y}`];
     for (const tok of Object.values(room.tokens)) if (tok.owner) explore(room, s, tok, null);
     addLog(room, { type: 'system', text: '🔨 The wall gives way: there is a breach now.' });
-    io.to(room.code).emit('ping', { x: x + 0.5, y: y + 0.5, color: '#c8743a' });
+    ping(room, { x: x + 0.5, y: y + 0.5, color: '#c8743a' });
     broadcast(room);
     return { ok: true };
   });
@@ -1410,7 +1450,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
         it.found = !!o.found;
         if (it.found && !was) {
           addLog(room, { type: 'system', text: '🔎 Found: {item}.', args: { item: it.name }, tr: ['item'] });
-          io.to(room.code).emit('ping', { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
+          ping(room, { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
         }
       }
     }
