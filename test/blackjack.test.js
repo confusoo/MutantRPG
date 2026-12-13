@@ -79,23 +79,26 @@ test('El Tigre asks first, takes a stake, and pays double or keeps it', async ()
   const dealer = st.tokens.find((t) => t.icon === 'dealer');
   assert.equal(st.bj, null);
 
-  // two squares away: nothing; one square away: he asks, no cards yet
+  // two squares away: tapping him does nothing; one square away: walking up alone
+  // does nothing either, the tap is what makes him ask (no cards yet)
   await emit(pl, 'token:move', { id: mine.id, x: 8, y: 5 });
-  wait = nextState(pl, (s) => s.bj);
+  assert.match((await emit(pl, 'talk:open', { id: dealer.id })).error, /Walk up/);
   await emit(pl, 'token:move', { id: mine.id, x: 9, y: 6 });
+  assert.equal((await sync(pl)).bj, null, 'no automatic trigger');
+  wait = nextState(pl, (s) => s.bj);
+  assert.ok((await emit(pl, 'talk:open', { id: dealer.id })).dealer);
   st = await wait;
   assert.equal(st.bj.phase, 'ask');
   assert.deepEqual(st.bj.p, []);
   assert.equal(st.bj.left, 1, 'one hand each by default');
   assert.equal((await sync(gm)).bj, null, 'the GM sees no hand of their own');
 
-  // no thanks: he lets you be until you walk away and come back
+  // no thanks: he lets you be until you tap him again
   await emit(pl, 'bj:play', { yes: false });
   await emit(pl, 'token:move', { id: mine.id, x: 9, y: 4 });
   assert.equal((await sync(pl)).bj, null);
-  await emit(pl, 'token:move', { id: mine.id, x: 7, y: 4 });
   wait = nextState(pl, (s) => s.bj);
-  await emit(pl, 'token:move', { id: mine.id, x: 9, y: 4 });
+  await emit(pl, 'talk:open', { id: dealer.id });
   st = await wait;
 
   // yes: the bet, then the deal
@@ -119,9 +122,9 @@ test('El Tigre asks first, takes a stake, and pays double or keeps it', async ()
   await wait;
 
   // one hand only: back at his table he says no more
-  await emit(pl, 'token:move', { id: mine.id, x: 6, y: 4 });
-  wait = nextState(pl, (s) => s.bj);
   await emit(pl, 'token:move', { id: mine.id, x: 9, y: 5 });
+  wait = nextState(pl, (s) => s.bj);
+  await emit(pl, 'talk:open', { id: dealer.id });
   st = await wait;
   assert.equal(st.bj.left, 0);
   assert.equal((await emit(pl, 'bj:play', { yes: true })).error, "El Tigre won't deal to you again.");
@@ -132,9 +135,8 @@ test('El Tigre asks first, takes a stake, and pays double or keeps it', async ()
   assert.ok((await emit(gm, 'bj:config', { id: dealer.id, prize: 'gear:nope' })).error);
   await emit(gm, 'bj:config', { id: dealer.id, prize: 'gear:chain', limit: 3 });
   await emit(gm, 'bj:reset', { id: dealer.id });
-  await emit(pl, 'token:move', { id: mine.id, x: 6, y: 5 });
   wait = nextState(pl, (s) => s.bj);
-  await emit(pl, 'token:move', { id: mine.id, x: 9, y: 5 });
+  await emit(pl, 'talk:open', { id: dealer.id });
   st = await wait;
   assert.equal(st.bj.left, 3);
   assert.equal(st.bj.prize.key, 'chain');
@@ -152,8 +154,10 @@ test('El Tigre asks first, takes a stake, and pays double or keeps it', async ()
   for (const t of st.tokens.filter((t) => t.icon === 'dealer')) await emit(gm, 'token:remove', { id: t.id });
   await emit(gm, 'token:add', { label: 'El Tigre (vinte-e-um)', x: 14, y: 5 });
   await emit(pl, 'token:move', { id: mine.id, x: 11, y: 5 });
-  wait = nextState(pl, (s) => s.bj);
   await emit(pl, 'token:move', { id: mine.id, x: 13, y: 5 });
+  st = await sync(pl);
+  wait = nextState(pl, (s) => s.bj);
+  await emit(pl, 'talk:open', { id: st.tokens.find((t) => t.label.startsWith('El Tigre')).id });
   st = await wait;
   assert.equal(st.tokens.find((t) => t.label.startsWith('El Tigre')).icon, 'dealer');
   gm.close(); pl.close();
@@ -171,8 +175,9 @@ test('El Tigre deals in a room opened in modo Livro too', async () => {
   const st = await wait;
   assert.equal(st.table.tiger, true, 'on by default');
   const mine = st.tokens.find((t) => t.owner === me.playerId);
-  wait = nextState(pl, (s) => s.bj);
   await emit(pl, 'token:move', { id: mine.id, x: 9, y: 5 });
+  wait = nextState(pl, (s) => s.bj);
+  await emit(pl, 'talk:open', { id: st.tokens.find((t) => t.icon === 'dealer').id });
   assert.ok((await wait).bj);
   gm.close(); pl.close();
 });
