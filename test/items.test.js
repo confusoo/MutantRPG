@@ -33,7 +33,7 @@ test('artifact table covers 111-642 and honors switched-off entries', () => {
 
 test('load counts heavy, light and rations', () => {
   const items = [sanitizeItem({ weight: 2 }), sanitizeItem({ weight: 0.5 }), sanitizeItem({ weight: 0 })];
-  assert.deepEqual(load({ items, res: { grub: 3, water: 2 }, attrs: { str: 4 } }), { used: 4.5, max: 8 });
+  assert.deepEqual(load({ items, res: { grub: 3, water: 2 }, attrs: { str: 4 } }), { used: 3.75, max: 8 });
 });
 
 test('loot, reveal, crafting, gear wear, donating to the Ark', async () => {

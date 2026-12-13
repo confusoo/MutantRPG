@@ -1,6 +1,10 @@
 // Zone Table: real-time virtual table server (Express + Socket.IO).
 // All game state lives in memory and is saved to a JSON file so a campaign
 // survives restarts. The server is authoritative for dice and permissions.
+import { ensureTable, rot } from './mesa-core.js';
+import { dispatch, mesaView, cancelUndo } from './mesa.js';
+import { initiative, march } from './conflict.js';
+import { specialist } from './public/livro.js';
 import express from 'express';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
@@ -129,6 +133,14 @@ function tokenVisible(room, tok, p) {
 
 function view(room, p) {
   ensureSectors(room);
+  ensureCampaign(room);
+  const table = mesaView(room, p);
+  const sectorData = sectorView(room, p);
+  const camp = campaignView(ensureCampaign(room).campaign, p);
+  if (!p.isGM && table.book) {
+    camp.sector = { ...camp.sector, notes: '', rot: sectorData.sector ? (table.path?.rot ?? '?') : camp.sector.rot };
+    if (sectorData.sector) sectorData.sector.rot = camp.sector.rot;
+  }
   const online = onlineIds(room.code);
   const { bg, classic, ...map } = room.map;
   return {
@@ -136,17 +148,47 @@ function view(room, p) {
     me: p.id,
     isGM: !!p.isGM,
     players: Object.values(room.players).map(({ id, name, color, isGM }) => ({ id, name, color, isGM, online: online.has(id) })),
-    sheets: room.sheets,
+    table,
+    sheets: table.book && !p.isGM ? publicSheets(room, p) : room.sheets,
     tokens: Object.values(room.tokens).filter((t) => tokenOnMap(room, t) && tokenVisible(room, t, p)),
     log: room.log.filter((e) => !e.secret || p.isGM || e.by === p.id),
     map: { ...map, hasBg: !!bg },
     handoutTs: room.handout?.ts || null,
-    campaign: campaignView(ensureCampaign(room).campaign, p),
-    ...sectorView(room, p),
+    campaign: camp,
+    ...sectorData,
     bj: bjView(room, p),
   };
 }
 
+function publicSheets(room, p) {
+  return Object.fromEntries(
+    Object.entries(room.sheets).map(([id, s]) => [
+      id,
+      {
+        ...s,
+        items: s.items.map((i) =>
+          i.understood
+            ? i
+            : {
+                id: i.id,
+                src: 'artifact',
+                name: 'Unknown artifact',
+                pt: 'Artefato desconhecido',
+                kind: 'artifact',
+                teaser: i.teaser,
+                teaserPt: i.teaserPt,
+                understood: false,
+                weight: i.weight,
+                failed: i.failed?.includes(p.id) ? [p.id] : [],
+                devBonus: {},
+                slot: '',
+                doses: null,
+              },
+        ),
+      },
+    ]),
+  );
+}
 function campaignView(c, p) {
   const { guideDone, guidePages, bookmarks, loot, ...shared } = c;
   return p.isGM ? c : shared;
@@ -294,6 +336,32 @@ io.on('connection', (socket) => {
       if (!c) return typeof cb === 'function' && cb({ error: 'Not in a game.' });
       if (gm && !c.p.isGM) return typeof cb === 'function' && cb({ error: 'Only the GM can do that.' });
       try {
+        const m = ensureTable(c.room);
+        if (event !== 'mesa') {
+          if (m.book) {
+            const admin = c.p.isGM;
+            if (!m.tiger && event.startsWith('bj:') && event !== 'bj:leave') return cb?.({ error: 'El Tigre desativado.' });
+            if (!admin && ['res:set', 'item:add', 'item:update'].includes(event))
+              return cb?.({ error: 'Peça ao Mestre ou use a Feira.' });
+            if (!m.customScrap && event.startsWith('loot:') && payload?.src === 'scrap')
+              return cb?.({ error: 'Use Ações → Sessão → Entregar sucata (D666).' });
+            if (!admin && (m.fight || m.jobs[c.p.id]) && ['roll:push', 'job:finish'].includes(event))
+              return cb?.({ error: 'Resolva a ação assistida primeiro.' });
+            if (event === 'roll' && payload?.job && !(m.legacyUpgrade && payload.job.type === 'upgrade'))
+              return cb?.({ error: 'Use Ações → Bancada.' });
+            if (Object.keys(m.jobs).length && /^(sector:|player:remove|camp:ark)/.test(event))
+              return cb?.({ error: 'Conclua os testes em andamento.' });
+            if (
+              m.fight &&
+              (/^(init:|sector:|token:remove|token:update|camp:phase|player:remove)/.test(event) ||
+                (!admin && ['item:use', 'item:give', 'item:drop', 'item:donate', 'item:equip', 'armor:roll'].includes(event)))
+            )
+              return cb?.({ error: 'Resolva pela janela do conflito.' });
+            if (m.jobs[payload?.playerId] && /^(item:|sheet:update)/.test(event))
+              return cb?.({ error: 'Resolva a rolagem em andamento.' });
+          }
+          if (!['ping', 'handout:get', 'chat'].includes(event)) cancelUndo(c.room);
+        }
         const res = fn(c.room, c.p, payload || {});
         if (typeof cb === 'function') cb(res || { ok: true });
       } catch (err) {
@@ -307,6 +375,8 @@ io.on('connection', (socket) => {
     const name = str(payload.name, 24) || 'GM';
     const code = newCode();
     const room = (rooms[code] = makeRoom(code));
+    room.table = { book: payload.book === true };
+    ensureTable(room);
     room.openedBy = name;
     const gm = { id: uid(), key: uid(24), name, color: '#c4572a', isGM: true };
     room.players[gm.id] = gm;
@@ -325,6 +395,7 @@ io.on('connection', (socket) => {
       if (!name) return cb?.({ error: 'Pick a name first.' });
       const used = Object.values(room.players).map((x) => x.color);
       p = { id: uid(), key: uid(24), name, color: COLORS.find((c) => !used.includes(c)) || COLORS[randomInt(COLORS.length)], isGM: false };
+      cancelUndo(room);
       room.players[p.id] = p;
       room.sheets[p.id] = blankSheet(name);
       addLog(room, { type: 'system', text: '{name} entered the Zone.', args: { name } });
@@ -364,6 +435,8 @@ io.on('connection', (socket) => {
     // rolling with an item: its current bonus is the gear dice
     const item = d.itemId && room.sheets[p.id]?.items.find((i) => i.id === d.itemId);
     if (item) {
+      if (room.table?.book && (!item.understood || item.spent || item.oneUse || room.table.fight))
+        return { error: 'Use Ações para resolver este item.' };
       d = { ...d, gear: item.understood ? item.bonus : 0 };
       Object.assign(extra, { itemId: item.id, itemName: item.name });
     }
@@ -415,12 +488,30 @@ io.on('connection', (socket) => {
   });
 
   // ----- sheets -----
-  on('sheet:update', {}, (room, p, { playerId, sheet }) => {
+  on('sheet:update', {}, (room, p, { playerId, sheet, seq }) => {
     if (!room.sheets[playerId]) return { error: 'No such sheet.' };
     if (playerId !== p.id && !p.isGM) return { error: 'Not your sheet.' };
     // items and resources change through their own events, never through a whole-sheet save
     const old = room.sheets[playerId];
-    room.sheets[playerId] = { ...sanitizeSheet(sheet), items: old.items || [], res: old.res || sanitizeSheet({}).res, avatar: old.avatar || null };
+    if (room.table?.book && !sheet) return { error: 'Ficha inválida.' };
+    if (room.table?.book && !p.isGM && room.table.fight) return { error: 'Edição suspensa durante o conflito.' };
+    if (room.table?.book && seq !== undefined && seq !== room.table.seq) return { error: 'A mesa mudou. Reabra a ficha para editar.' };
+    const changes = sanitizeSheet(sheet);
+    if (room.table?.book) {
+      if (!p.isGM && (room.table.started || room.table.ended)) {
+        for (const k of Object.keys(changes)) if (!['name', 'dream', 'relationships', 'notes', 'gear'].includes(k)) delete changes[k];
+      }
+      if (specialist[changes.role]) {
+        [changes.roleSkill.name, changes.roleSkill.attr] = specialist[changes.role];
+      }
+    }
+    room.sheets[playerId] = {
+      ...old,
+      ...changes,
+      items: old.items || [],
+      res: old.res || sanitizeSheet({}).res,
+      avatar: old.avatar || null,
+    };
     broadcast(room);
   });
 
@@ -433,6 +524,16 @@ io.on('connection', (socket) => {
     broadcast(room);
   });
 
+  on('mesa', {}, (room, p, z) => {
+    try {
+      const msg = dispatch(room, p, z);
+      addLog(room, { type: 'system', text: msg });
+      broadcast(room);
+      return { ok: true, msg };
+    } catch (error) {
+      return { error: error.message };
+    }
+  });
   items.register(on);
   const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
 
@@ -481,10 +582,16 @@ io.on('connection', (socket) => {
       broadcast(room); // put the token back where it was on every screen
       return rule;
     }
+    try {
+      march(room, p, tok, nx, ny);
+    } catch (err) {
+      broadcast(room);
+      return { error: err.message };
+    }
     tok.x = nx;
     tok.y = ny;
     if (sector) sectors.explore(room, sector, tok, p);
-    blackjack.onMove(room, tok);
+    if (room.table.tiger && !room.table.fight) blackjack.onMove(room, tok);
     broadcast(room);
   });
 
@@ -514,7 +621,9 @@ io.on('connection', (socket) => {
   const onFind = (room, pid, it) => {
     if (it.kind === 'artifact' || it.kind === 'scrap') {
       const r = items.giveLoot(room, pid, it.kind, it.key || '');
-      if (r?.item) { it.name = r.item.pt || r.item.name; it.key = r.item.key || it.key; }
+      if (!r?.item) return false;
+      it.name = r.item.understood ? r.item.pt || r.item.name : 'Artefato desconhecido';
+      it.key = r.item.understood ? r.item.key : '';
     } else if (['grub', 'water', 'bullets'].includes(it.kind)) items.giveLoot(room, pid, 'scrap', it.kind);
   };
   const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, io, onFind });
@@ -580,6 +689,10 @@ io.on('connection', (socket) => {
   on('player:remove', { gm: true }, (room, p, { playerId }) => {
     const target = room.players[playerId];
     if (!target || target.isGM) return { error: 'Cannot remove that player.' };
+    const table = ensureTable(room);
+    for (const key of ['orders', 'offers', 'jobs', 'used', 'requests', 'approvals', 'buffs']) delete table[key][playerId];
+    for (const [key, v] of Object.entries(table.offers)) if (v.fromId === playerId) delete table.offers[key];
+    for (const v of Object.values(table.requests)) v.help = v.help.filter((id) => id !== playerId);
     delete room.players[playerId];
     delete room.sheets[playerId];
     for (const t of Object.values(room.tokens)) if (t.owner === playerId) t.owner = null;
@@ -607,9 +720,16 @@ io.on('connection', (socket) => {
   on('camp:ark', { gm: true }, (room, _p, a) => {
     const c = ensureCampaign(room).campaign;
     c.ark = {
-      food: int(a.food, 0, 99), culture: int(a.culture, 0, 99), tech: int(a.tech, 0, 99), war: int(a.war, 0, 99),
+      food: int(a.food, 0, 99),
+      culture: int(a.culture, 0, 99),
+      tech: int(a.tech, 0, 99),
+      war: int(a.war, 0, 99),
       projects: (Array.isArray(a.projects) ? a.projects : []).slice(0, 40).map((x) => ({
-        id: str(x.id, 12) || uid(), name: str(x.name, 60), progress: int(x.progress, 0, 99), needed: int(x.needed, 1, 99), done: !!x.done,
+        id: str(x.id, 14) || uid(),
+        name: str(x.name, 60),
+        progress: int(x.progress, 0, 99),
+        needed: int(x.needed, 1, 99),
+        done: !!x.done,
       })),
     };
     broadcast(room);
@@ -636,9 +756,15 @@ io.on('connection', (socket) => {
   on('init:draw', { gm: true }, (room) => {
     // everyone rolls a D6; ties are broken by rolling again (kept as a hidden tiebreak)
     const c = ensureCampaign(room).campaign;
-    for (const x of c.init.list) { x.value = randomInt(1, 7); x.tie = Math.random(); }
-    c.init.list.sort((a, b) => (c.init.highFirst ? b.value - a.value || b.tie - a.tie : a.value - b.value || a.tie - b.tie));
-    c.init.list.forEach((x) => delete x.tie);
+    if (room.table.book) initiative(room, c.init.list);
+    else {
+      for (const x of c.init.list) {
+        x.value = randomInt(1, 7);
+        x.tie = Math.random();
+      }
+      c.init.list.sort((a, b) => (c.init.highFirst ? b.value - a.value || b.tie - a.tie : a.value - b.value || a.tie - b.tie));
+      c.init.list.forEach((x) => delete x.tie);
+    }
     c.init.round = 1;
     c.init.turn = 0;
     addLog(room, { type: 'system', text: 'Initiative: {list}.', args: { list: c.init.list.map((x) => `${x.name} ${x.value}`).join(', ') } });
@@ -650,9 +776,18 @@ io.on('connection', (socket) => {
   on('threat', { gm: true }, (room, p, { level, night, artifacts, secret }) => {
     const n = Math.min(15, int(level, 0, 12) + (night ? 3 : 0));
     const vals = Array.from({ length: n }, () => randomInt(1, 7));
+    if (room.table.book) room.table.threat = { six: artifacts ? vals.filter((n) => n === 6).length : 0 };
     addLog(room, {
-      type: 'threat', by: p.id, name: p.name, color: p.color, vals, night: !!night, artifacts: !!artifacts,
-      ones: vals.filter((v) => v === 1).length, sixes: artifacts ? vals.filter((v) => v === 6).length : 0, secret: secret !== false,
+      type: 'threat',
+      by: p.id,
+      name: p.name,
+      color: p.color,
+      vals,
+      night: !!night,
+      artifacts: !!artifacts,
+      ones: vals.filter((v) => v === 1).length,
+      sixes: artifacts ? vals.filter((v) => v === 6).length : 0,
+      secret: secret !== false,
     });
     broadcast(room);
   });
@@ -662,6 +797,11 @@ io.on('connection', (socket) => {
     const pid = p.isGM && playerId ? playerId : p.id;
     const sheet = room.sheets[pid];
     if (!sheet) return { error: 'No sheet.' };
+    if (room.table.book) {
+      addLog(room, { type: 'system', text: sheet.name + ' • ' + rot(sheet) });
+      broadcast(room);
+      return;
+    }
     sheet.rot = Math.min(99, sheet.rot + 1);
     const total = Math.min(15, sheet.rot + sheet.rotPerm);
     const vals = Array.from({ length: total }, () => randomInt(1, 7));

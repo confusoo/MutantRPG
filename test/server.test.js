@@ -107,3 +107,33 @@ test('GM and player share a table with permissions, fog and pushes', async () =>
   assert.equal((await fetch(`${url}/api/rooms/${room.code}/book?pid=${room.playerId}&key=${room.key}`)).status, 200);
   gm.close(); pl.close();
 });
+
+test('book room prevents duplicate orders and stale edits, and restores the same seat', async (t) => {
+  const gm = io(url),
+    pl = io(url),
+    again = io(url);
+  t.after(() => [gm, pl, again].forEach((s) => s.close()));
+  const room = await emit(gm, 'room:create', { name: 'GM', book: true });
+  await emit(gm, 'room:join', room);
+  const seat = await emit(pl, 'room:join', { code: room.code, name: 'B' });
+  const who = seat.playerId;
+  assert.ok((await emit(pl, 'mesa', { seq: 0, op: 'grant', who, bullets: 50 })).error);
+  assert.ok((await emit(gm, 'mesa', { seq: 0, op: 'grant', who, bullets: 5 })).ok);
+  await emit(gm, 'mesa', { seq: 1, op: 'price', key: 'water', price: 1, left: 1 });
+  const buy = () => emit(pl, 'mesa', { seq: 2, op: 'order', key: 'water', cost: 1 });
+  const orders = await Promise.all([buy(), buy()]);
+  assert.equal(orders.filter((x) => x.ok).length, 1);
+  await emit(gm, 'mesa', { seq: 3, op: 'start' });
+  assert.ok((await emit(pl, 'sheet:update', { playerId: who, seq: 2, sheet: { xp: 99 } })).error);
+  await emit(pl, 'sheet:update', { playerId: who, seq: 4, sheet: { name: 'B', xp: 88, mp: 88 } });
+  pl.close();
+  const st = nextState(again);
+  await emit(again, 'room:join', seat);
+  const state = await st;
+  assert.equal(state.me, who);
+  assert.equal(state.sheets[who].xp, 0);
+  assert.equal(state.sheets[who].mp, 0);
+  assert.equal(state.sheets[who].res.water, 2);
+  assert.equal(state.sheets[who].res.bullets, 4);
+  assert.equal(state.table.stock.water.left, 0);
+});

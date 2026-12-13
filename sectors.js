@@ -1131,10 +1131,23 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     if (!tok.owner) return;
     const finder = room.players[tok.owner];
     for (const it of findsNear(s, tok)) {
+      if (room.table?.book && !room.table.autoLoot && it.kind === 'artifact') {
+        const hint = room.table.paths[s.id + '_' + s.floor]?.hint;
+        if (!hint || it.x !== hint[0] || it.y !== hint[1]) continue;
+      }
+      if (onFind?.(room, tok.owner, it) === false) continue;
+      if (room.table?.paths && it.kind === 'artifact') {
+        const path = room.table.paths[s.id + '_' + s.floor];
+        if (path?.hint?.[0] === it.x && path.hint[1] === it.y) delete path.hint;
+      }
       it.found = true;
-      it.foundBy = tok.owner;
-      onFind?.(room, tok.owner, it); // may name the find after what it turned out to be
-      addLog(room, { type: 'system', text: '🔎 {name} found: {item}.', args: { name: finder?.name || tok.label, item: it.name }, tr: ['item'] });
+      it.foundBy = tok.owner; // may name the find after what it turned out to be
+      addLog(room, {
+        type: 'system',
+        text: '🔎 {name} found: {item}.',
+        args: { name: finder?.name || tok.label, item: it.name },
+        tr: ['item'],
+      });
       io.to(room.code).emit('ping', { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
     }
   }
@@ -1149,8 +1162,14 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
       size: str(o.size, 3),
       seed: Number(o.seed) || undefined,
       name: str(o.name, 40) || undefined,
-      artifacts: o.artifacts === undefined || o.artifacts === '' ? undefined : int(o.artifacts, 0, 10),
+      artifacts:
+        o.artifacts === undefined || o.artifacts === ''
+          ? room.table?.book
+            ? (room.table.threat?.six ?? 0)
+            : undefined
+          : int(o.artifacts, 0, 10),
     });
+    if (room.table) delete room.table.threat;
     s.id = uid();
     s.order = Date.now();
     room.sectors[s.id] = s;

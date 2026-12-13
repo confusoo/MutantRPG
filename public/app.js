@@ -60,7 +60,7 @@ $('#j-create').onclick = async () => {
   const name = $('#j-name').value.trim();
   if (!name) return ($('#j-error').textContent = t('Pick a name first.'));
   localStorage.setItem('zt:name', name);
-  const res = await send('room:create', { name });
+  const res = await send('room:create', { name, book: true });
   if (res?.code) {
     seats.set(res.code, { playerId: res.playerId, key: res.key, name, gm: true });
     enter(res.code);
@@ -138,6 +138,7 @@ socket.on('state', (state) => {
   bag.render();
   sounds.render();
   blackjack.update(S);
+  mesa.render(S);
   translateDom();
 });
 
@@ -325,9 +326,11 @@ function fillSheet(force) {
   if (!sheet) { form.classList.add('hidden'); $('#sheet-ro').textContent = S.isGM ? t('No players yet.') : ''; return; }
   form.classList.remove('hidden');
   const ro = !(S.isGM || sheetId === S.me);
+  const locked = !S.isGM && S.table?.book && (S.table.started || S.table.ended || S.table.fight);
   form.dataset.ro = ro ? '1' : '0';
-  $('#sheet-ro').textContent = ro ? t('read only') : '';
+  $('#sheet-ro').textContent = ro ? t('read only') : locked ? 'Sessão em andamento. Use Ações ou peça um ajuste ao Mestre.' : '';
   for (const el of $$('[data-f]', form)) {
+    el.disabled = ro || (locked && (S.table.fight || !['name', 'dream', 'relationships', 'notes', 'gear'].includes(el.dataset.f)));
     if (!force && el === document.activeElement) continue;
     const v = getPath(sheet, el.dataset.f);
     if (el.type === 'checkbox') el.checked = !!v;
@@ -368,13 +371,13 @@ $('#sheet').addEventListener('input', (e) => {
   const base = pending && pending.id === sheetId ? pending.sheet : structuredClone(S.sheets[sheetId]);
   const v = e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'number' ? Number(e.target.value) : e.target.value;
   setPath(base, f, v);
-  pending = { id: sheetId, sheet: base };
+  pending = { id: sheetId, sheet: base, seq: pending?.seq ?? S.table.seq };
   if (f === 'role') renderAvatar(base, false);
   clearTimeout(sheetTimer);
   sheetTimer = setTimeout(async () => {
     const p = pending;
     pending = null;
-    await send('sheet:update', { playerId: p.id, sheet: p.sheet });
+    await send('sheet:update', { playerId: p.id, sheet: p.sheet, seq: p.seq });
   }, 350);
 });
 
@@ -561,6 +564,7 @@ $('#handout-close').onclick = () => $('#handout').classList.add('hidden');
 
 // ---------- tabs ----------
 function showTab(name) {
+  mesa.close();
   $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   $$('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== 'tab-' + name));
   $$('.mobile-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.mtab === name));
@@ -570,6 +574,7 @@ function showTab(name) {
 $$('.tabs button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 $$('.mobile-tabs button').forEach((b) => (b.onclick = () => {
   if (b.dataset.mtab === 'map') {
+    mesa.close();
     $('#panel').classList.remove('open');
     $$('.mobile-tabs button').forEach((x) => x.classList.toggle('on', x === b));
     mapView.resize();
@@ -590,6 +595,10 @@ const sounds = initSounds({ $, esc, send, toast, getState: () => S, getSeat: () 
 const campaign = initCampaign({ $, $$, esc, send, toast, showTab, getState: () => S, getSeat: () => seats.get(code), getCode: () => code });
 const rules = initRules({ $, $$, esc, toast, showTab, openBook: (p) => campaign.openBook(p), getState: () => S });
 $('#rules-open').onclick = () => rules.open();
+
+import { initMesa } from './mesa-ui.js';
+const mesa = initMesa({ $, esc, send, toast, showTab, mapView });
+$('#mv-bench').onclick = () => mesa.show('bench');
 
 // auto-join from link if we already hold a seat for it
 if (params.get('room') && seats.get(params.get('room').toUpperCase())) enter(params.get('room').toUpperCase());

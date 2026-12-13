@@ -2,6 +2,25 @@
 
 A private, real-time virtual table for our Mutant: Year Zero campaign. Everyone joins from their own browser (phone or desktop) while we talk over a voice call.
 
+## Mesa assistida em português
+
+Uma sala nova criada pelo navegador abre no modo Livro. Em mesas antigas, o Mestre pode entrar em **Ações** e ativar o modo Livro. Confira as opções da campanha antes de começar. A tabela alternativa de sucata, as melhorias caseiras, os artefatos livres e o El Tigre podem ser ativados separadamente.
+
+1. Cada jogador entra com o código, escolhe um papel na criação rápida e coloca sua peça. A distribuição sugerida usa 14 pontos de atributos e 10 de perícias. Ajustem a ficha, os relacionamentos e o sonho antes de o Mestre iniciar a sessão.
+2. Em **Ações → Sessão**, o Mestre inicia a partida e administra os recursos. Os dados mecânicos das fichas ficam protegidos após o início. O Mestre pode ajustar exceções. O diário permite desfazer a última ação assistida enquanto outra mudança não tiver invalidado a cópia em memória.
+3. Na **Feira**, o Mestre publica preço, vendedor e estoque em lotes. Compras disponíveis são automáticas. Serviços, pedidos especiais e ofertas sem estoque publicado passam por aprovação. Em **Trocas**, os dois inventários são conferidos novamente ao aceitar.
+4. Na **Bancada**, selecione sucata e um dispositivo. Resolva os dados, force se quiser e gaste sucessos extras. Um dispositivo de uso único precisa da façanha Durável para sobreviver ao primeiro uso. O Mestre decide se as peças, a descrição e o tempo são plausíveis.
+5. O Mestre pode abrir um setor na aba Zona. Em **Testes**, o Batedor procura o caminho. A pista marca onde investigar. Em **Conflito**, selecione as peças e role iniciativa. Uma manobra normal cobre dois quadrados. Declare a defesa antes dos dados, resolva as façanhas e encerre o turno. O Mestre pode assumir uma decisão pendente.
+6. Voltem à Arca para negociar, trabalhar nos projetos, recuperar traumas e avaliar as perguntas de experiência. O relógio coletivo avança por decisão do Mestre. A virada do dia consome provisões.
+
+O painel lateral no desktop mantém o mapa à vista. No celular, toque em **Ações** ou numa peça e deslize a lista de abas. Feche o painel para mover no mapa.
+
+### Limites da automação
+
+O livro continua sendo a referência para efeitos narrativos, condições especiais, duração de serviços, ferimentos letais, talentos situacionais e poderes sem efeito numérico programado. O Mestre arbitra esses casos. Os atalhos de dados livres e o controle de iniciativa manual continuam disponíveis fora da resolução assistida. Os modelos de personagens e PNJs são sugestões. O painel novo está em português.
+
+Execute `npm test` com Node 20 ou superior após `npm ci`. Os testes de integração iniciam servidores locais com dados temporários. O PDF do grupo não faz parte deste repositório.
+
 ## What's in it
 
 - **Rooms by code.** The GM starts a game and shares a 5-letter code or invite link. No accounts; each browser remembers its seat.

@@ -165,7 +165,14 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     if (!i.understood) a.push(`<button class="btn primary" data-act="comprehend">🧠 ${t('Figure it out')}</button>`);
     if (i.src === 'artifact') a.push(`<button class="btn" data-act="donate">🏛 ${t('Give to the Ark')}</button>`);
     if (gear && (i.bonus < i.bonusMax || i.prot < i.protMax)) a.push(`<button class="btn" data-act="repair">🔧 ${t('Repair')}</button>`);
-    if (gear && ['weapon', 'armor'].includes(i.kind) && i.src !== 'artifact' && i.upgrades < 2) a.push(`<button class="btn" data-act="upgrade">⬆ ${t('Upgrade')}</button>`);
+    if (
+      gear &&
+      ['weapon', 'armor'].includes(i.kind) &&
+      i.src !== 'artifact' &&
+      i.upgrades < 2 &&
+      (!S().table.book || S().table.legacyUpgrade)
+    )
+      a.push(`<button class="btn" data-act="upgrade">⬆ ${t('Upgrade')}</button>`);
     const fits = SLOTS.filter((sl) => slotFits(i, sl));
     if (i.slot) a.push(`<button class="btn" data-act="unequip">${t('Take off')}</button>`);
     else if (fits.length) a.push(`<select data-act="equip"><option value="">${t('Equip…')}</option>${fits.map((sl) => `<option value="${sl}">${t(SLOT_NAME[sl])}</option>`).join('')}</select>`);
@@ -176,6 +183,9 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
   function doAction(act, owner, id, value) {
     const item = S().sheets[owner]?.items.find((i) => i.id === id);
     if (!item) return;
+    if (S().table.book && ['comprehend', 'repair'].includes(act)) return $('#mv-bench').click();
+    if (act === 'roll' && S().table.book && (S().table.fight || item.oneUse))
+      return document.dispatchEvent(new CustomEvent('mesa:open', { detail: S().table.fight ? 'fight' : 'checks' }));
     if (act === 'roll') rollWith(item, null, nm(item), owner);
     if (act === 'armor') send('armor:roll', { playerId: owner, itemId: id, secret: $('#r-secret').checked });
     if (act === 'use') send('item:use', { playerId: owner, itemId: id });
@@ -316,6 +326,7 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
 
   // ---------- GM loot ----------
   function renderLoot() {
+    $('[data-loot-roll="scrap"]').textContent = S().table?.book && !S().table.customScrap ? '⚙ Sucata D666' : '⚙ Scrap D66';
     if (!S().isGM) return;
     const loot = S().campaign.loot || { off: [], scrapOff: [], count: 0 };
     $('#loot-count').innerHTML = `${esc(t('Artifacts found this session: {n}. The book suggests one or two.', { n: loot.count }))} <button class="btn ghost" id="loot-reset">${t('New session')}</button>`;
@@ -358,6 +369,8 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     preview.fresh = false;
   }
   async function lootRoll(src) {
+    if (src === 'scrap' && S().table.book && !S().table.customScrap)
+      return document.dispatchEvent(new CustomEvent('mesa:open', { detail: 'session' }));
     const r = await send('loot:roll', { src });
     if (r?.ok) { preview = { src: r.src, key: r.key, roll: r.roll, fresh: true }; renderPreview(); }
   }
@@ -434,6 +447,7 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     if (!a) return;
     $('#reveal').classList.add('hidden');
     if (a === 'comprehend') {
+      if (S().table.book) return $('#mv-bench').click();
       who = S().me;
       const it = S().sheets[who]?.items.find((i) => i.id === revealItem.item.id);
       if (it) rollWith(it, { type: 'comprehend', itemId: it.id }, t('Figure out: {item}', { item: nm(it) }));

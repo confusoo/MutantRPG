@@ -1,4 +1,7 @@
 // Server side of items, loot, the workbench and artifacts.
+import { salvage } from './salvage.js';
+import { teachable } from './mesa-core.js';
+import { rollD666 } from './items.js';
 import { randomInt } from 'node:crypto';
 import { RECIPES, ARTIFACTS, SCRAP, RES, sanitizeItem, itemFrom, rollArtifact, rollScrap, SLOTS, slotFits } from './items.js';
 
@@ -30,15 +33,19 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
     if (!sheet || !p) return { error: 'No such player.' };
     const c = ensureCampaign(room).campaign;
     const loot = lootState(c);
-    if (!key) {
+    const official = src === 'scrap' && !key && room.table?.book && !room.table.customScrap;
+    if (official) roll = rollD666(d6);
+    if (!key && !official) {
       const r = src === 'artifact' ? rollArtifact(d6, loot.off) : rollScrap(d6, loot.scrapOff);
       if (!r) return { error: 'Every entry is switched off.' };
       ({ key, roll } = r);
     }
-    const item = itemFrom(src, key, d6, uid());
+    const item = official ? salvage(roll, d6, uid()) : itemFrom(src, key, d6, uid());
     if (!item) return { error: 'Unknown item.' };
+    if (sheet.items.length >= MAX_ITEMS && !Object.keys(item.res).length) return { error: 'Inventory is full.' };
     if (src === 'artifact') {
       item.understood = arkUnderstands(c, item);
+      item.known = item.understood ? [pid] : [];
       loot.count++;
     }
     const resGain = Object.keys(item.res).length ? item.res : null;
@@ -46,6 +53,26 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
     else {
       if (sheet.items.length >= MAX_ITEMS) return { error: 'Inventory is full.' };
       sheet.items.push(item);
+    }
+    const hidden = room.table?.book && !item.understood;
+    if (hidden) {
+      const mystery = {
+        id: item.id,
+        kind: 'artifact',
+        src: 'artifact',
+        name: 'Unknown artifact',
+        pt: 'Artefato misterioso',
+        understood: false,
+        teaser: item.teaser,
+        teaserPt: item.teaserPt,
+        weight: item.weight,
+        doses: null,
+        devBonus: {},
+      };
+      addLog(room, { type: 'loot', by: pid, name: p.name, color: p.color, src, item: mystery });
+      emitTo(room, pid, 'loot:reveal', { item: mystery, src, res: null });
+      broadcast(room);
+      return { ok: true, item };
     }
     addLog(room, { type: 'loot', by: pid, name: p.name, color: p.color, src, roll: roll || null, item: { name: item.name, pt: item.pt, kind: item.kind, understood: item.understood, teaser: item.teaser, teaserPt: item.teaserPt } });
     emitTo(room, pid, 'loot:reveal', { item, src, roll: roll || null, res: resGain });
@@ -184,7 +211,8 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
       const { id, understood, dev, devBonus, src, ...rest } = patch || {};
       const next = { ...item, ...rest };
       if (p.isGM && understood !== undefined) next.understood = !!understood;
-      sheet.items[idx] = sanitizeItem(next, item.id);
+      sheet.items[idx] = { ...item, ...sanitizeItem(next, item.id) };
+      if (p.isGM && understood !== undefined) sheet.items[idx].known = understood ? [playerId] : [];
       broadcast(room);
     });
     on('item:drop', {}, (room, p, { playerId, itemId }) => {
@@ -199,6 +227,7 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
       const { sheet, item } = findItem(room, playerId, itemId);
       if (!item) return { error: 'Item not found.' };
       slot = SLOTS.includes(slot) ? slot : '';
+      if (room.table?.book && slot && (!item.understood || item.spent)) return { error: 'Item indisponível.' };
       if (!slotFits(item, slot)) return { error: 'That does not go there.' };
       if (slot) for (const i of sheet.items) if (i.slot === slot) i.slot = '';
       item.slot = slot;
@@ -212,8 +241,18 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
       if (target.items.length >= MAX_ITEMS) return { error: 'Inventory is full.' };
       sheet.items.splice(idx, 1);
       item.slot = '';
+      if (room.table?.book) teachable(item, to, room.campaign.ark);
       target.items.push(item);
-      addLog(room, { type: 'system', text: '{from} gave {item} to {to}.', args: { from: sheet.name || room.players[playerId]?.name, item: item.name, to: target.name || room.players[to]?.name }, tr: ['item'] });
+      addLog(room, {
+        type: 'system',
+        text: '{from} gave {item} to {to}.',
+        args: {
+          from: sheet.name || room.players[playerId]?.name,
+          item: item.understood ? item.name : 'Unknown artifact',
+          to: target.name || room.players[to]?.name,
+        },
+        tr: ['item'],
+      });
       broadcast(room);
     });
     on('item:use', {}, (room, p, { playerId, itemId }) => {
@@ -238,10 +277,11 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
       if (!item || item.src !== 'artifact') return { error: 'Only artifacts can go to the Ark.' };
       const c = ensureCampaign(room).campaign;
       const gains = {};
-      for (const [k, v] of Object.entries(item.devBonus)) {
-        gains[k] = v === 'D6' ? d6() : 1;
-        c.ark[k] = Math.min(99, (c.ark[k] || 0) + gains[k]);
-      }
+      if (!room.table?.book || !(item.bonusMax && item.bonus === 0))
+        for (const [k, v] of Object.entries(item.devBonus)) {
+          gains[k] = v === 'D6' ? d6() : 1;
+          c.ark[k] = Math.min(99, (c.ark[k] || 0) + gains[k]);
+        }
       sheet.items.splice(idx, 1);
       addLog(room, { type: 'donate', by: playerId, name: sheet.name || p.name, color: room.players[playerId]?.color, item: { name: item.name, pt: item.pt }, gains });
       broadcast(room);

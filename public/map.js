@@ -40,7 +40,7 @@ export class MapView {
       this.zoomAt(p.x, p.y, Math.exp(-e.deltaY * 0.0015));
     }, { passive: false });
     const loop = () => {
-      if (this.dirty || this.pings.length) this.draw();
+      if (this.dirty || this.pings.length || this.impact) this.draw();
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -50,6 +50,17 @@ export class MapView {
 
   setState(state) {
     const prevSector = this.state?.sector?.id;
+    const last = state.table?.fight?.last;
+    const target = last && state.tokens.find((t) => t.id === last.to);
+    if (
+      this.state &&
+      target &&
+      last.id !== this.state.table?.fight?.last?.id &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      this.impact = { target, hit: last.hit, damage: last.damage, start: performance.now() };
+      this.addPing(target.x + target.size / 2, target.y + target.size / 2, last.hit ? '#f47e50' : '#a9d8bd');
+    }
     this.state = state;
     const sec = state.sector;
     const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below ? 'b' : ''}` : '';
@@ -140,6 +151,7 @@ export class MapView {
   canMove(t) { return this.state.isGM || t.owner === this.state.me; }
 
   down(e) {
+    this.inspectStart = null;
     if (!this.state) return;
     this.c.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, this.local(e));
@@ -186,6 +198,7 @@ export class MapView {
       return;
     }
     const t = this.tokenAt(w);
+    if (t) this.inspectStart = { t, x: e.clientX, y: e.clientY };
     if (t && this.canMove(t)) {
       this.drag = { type: 'token', t, ox: w.x - t.x * this.g, oy: w.y - t.y * this.g, wx: t.x * this.g, wy: t.y * this.g, reach: this.reachOf(t) };
       this.c.style.cursor = 'grabbing';
@@ -220,6 +233,12 @@ export class MapView {
   }
 
   up(e) {
+    const tap = this.inspectStart;
+    this.inspectStart = null;
+    if (tap && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 6) {
+      this.drag = null;
+      this.api.inspect?.(tap.t);
+    }
     this.pointers.delete(e.pointerId);
     if (this.pointers.size < 2) this.pinch = null;
     if (this.paint) {
@@ -283,7 +302,9 @@ export class MapView {
     ctx.fillRect(0, 0, c.width, c.height);
     if (!this.state) return;
     const { map, tokens, isGM } = this.state;
-    const g = this.g, W = map.cols * g, H = map.rows * g;
+    const g = this.g,
+      W = map.cols * g,
+      H = map.rows * g;
     ctx.setTransform(dpr * this.cam.z, 0, 0, dpr * this.cam.z, dpr * this.cam.x, dpr * this.cam.y);
 
     // ground
@@ -318,8 +339,10 @@ export class MapView {
           ctx.fillRect(x * g, y * g, g, g);
           ctx.strokeStyle = 'rgba(217,83,79,0.9)';
           ctx.beginPath();
-          ctx.moveTo(x * g + g * 0.2, y * g + g * 0.2); ctx.lineTo(x * g + g * 0.8, y * g + g * 0.8);
-          ctx.moveTo(x * g + g * 0.8, y * g + g * 0.2); ctx.lineTo(x * g + g * 0.2, y * g + g * 0.8);
+          ctx.moveTo(x * g + g * 0.2, y * g + g * 0.2);
+          ctx.lineTo(x * g + g * 0.8, y * g + g * 0.8);
+          ctx.moveTo(x * g + g * 0.8, y * g + g * 0.2);
+          ctx.lineTo(x * g + g * 0.2, y * g + g * 0.8);
           ctx.stroke();
         } else {
           ctx.strokeStyle = 'rgba(120,200,110,0.9)';
@@ -332,8 +355,14 @@ export class MapView {
     ctx.strokeStyle = this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
     ctx.lineWidth = 1 / this.cam.z;
     ctx.beginPath();
-    for (let x = 0; x <= map.cols; x++) { ctx.moveTo(x * g, 0); ctx.lineTo(x * g, H); }
-    for (let y = 0; y <= map.rows; y++) { ctx.moveTo(0, y * g); ctx.lineTo(W, y * g); }
+    for (let x = 0; x <= map.cols; x++) {
+      ctx.moveTo(x * g, 0);
+      ctx.lineTo(x * g, H);
+    }
+    for (let y = 0; y <= map.rows; y++) {
+      ctx.moveTo(0, y * g);
+      ctx.lineTo(W, y * g);
+    }
     ctx.stroke();
 
     // fog
@@ -351,7 +380,8 @@ export class MapView {
         ctx.fillRect(x * g + 2, y * g + 2, g - 4, g - 4);
       }
       const t = this.drag.t;
-      const x = Math.round(this.drag.wx / g), y = Math.round(this.drag.wy / g);
+      const x = Math.round(this.drag.wx / g),
+        y = Math.round(this.drag.wy / g);
       if (!this.drag.reach.has(`${x},${y}`)) {
         ctx.strokeStyle = '#d9534f';
         ctx.lineWidth = 3 / this.cam.z;
@@ -360,17 +390,63 @@ export class MapView {
     }
 
     // hidden finds: players see what they found, the GM sees everything
+    const hint = this.state.table?.path?.hint;
+    if (hint && this.state.sector) {
+      ctx.beginPath();
+      ctx.arc((hint[0] + 0.5) * g, (hint[1] + 0.5) * g, g * 0.68, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffca58';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
     if (this.state.sector) this.drawItems(this.state.sector.items, g, isGM);
+
+    const duel = this.state.table?.fight?.pending;
+    const from = duel && tokens.find((t) => t.id === duel.from);
+    const to = duel && tokens.find((t) => t.id === duel.to);
+    if (from && to) {
+      ctx.save();
+      ctx.strokeStyle = '#ffcb5c';
+      ctx.lineWidth = 3 / this.cam.z;
+      ctx.setLineDash([g * 0.1, g * 0.05]);
+      ctx.beginPath();
+      ctx.moveTo((from.x + from.size / 2) * g, (from.y + from.size / 2) * g);
+      ctx.lineTo((to.x + to.size / 2) * g, (to.y + to.size / 2) * g);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // tokens
     for (const t of tokens) {
       const dragging = this.drag?.type === 'token' && this.drag.t.id === t.id;
-      const x = dragging ? this.drag.wx : t.x * g, y = dragging ? this.drag.wy : t.y * g;
+      const x = dragging ? this.drag.wx : t.x * g,
+        y = dragging ? this.drag.wy : t.y * g;
       this.drawToken(t, x, y, g * t.size);
     }
 
-    // pings
+    // A short, local animation of the authoritative result.
     const now = performance.now();
+    if (this.impact) {
+      const { target, hit, damage, start } = this.impact;
+      const t = Math.min(1, (now - start) / 1600);
+      if (t === 1 || !tokens.some((u) => u.id === target.id)) this.impact = null;
+      else {
+        const text = hit ? (damage ? '−' + damage + ' FOR' : 'BLOQUEIO') : 'SEM ACERTO';
+        ctx.save();
+        ctx.translate((target.x + target.size / 2) * g, (target.y - 0.1 - t) * g);
+        ctx.scale(1 / this.cam.z, 1 / this.cam.z);
+        ctx.font = 'bold 17px system-ui';
+        ctx.textAlign = 'center';
+        ctx.globalAlpha = Math.min(1, 4 - 4 * t);
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#19160d';
+        ctx.strokeText(text, 0, 0);
+        ctx.fillStyle = damage ? '#ffae83' : '#bcf3c9';
+        ctx.fillText(text, 0, 0);
+        ctx.restore();
+      }
+    }
+
+    // pings
     this.pings = this.pings.filter((p) => now - p.t < 1800);
     for (const p of this.pings) {
       const k = (now - p.t) / 1800;
@@ -489,6 +565,13 @@ export class MapView {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(initials, cx, cy + 1);
+    }
+    if (this.state.table?.fight?.active === t.id) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffca58';
+      ctx.lineWidth = 3;
+      ctx.stroke();
     }
     // ring in the token's colour (players' own token gets a bright inner ring)
     ctx.beginPath();

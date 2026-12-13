@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/blackjack.css" />
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/rules.css" />
+  <link rel="stylesheet" href="/mesa.css" />
 </head>
 <body>
   <!-- JOIN -->
@@ -38,6 +39,7 @@
       <span class="stencil brand">ZONE TABLE</span>
       <button id="copy-link" class="chip" title="Copy invite link"><span class="lbl">Code </span><b id="room-code"></b></button>
       <span id="phase-banner" class="phase"></span>
+      <button id="mv-open" data-noi18n>✦ Ações</button>
       <div id="who" class="who"></div>
       <span id="lang-top"></span>
     </header>
@@ -52,9 +54,14 @@
           <button data-tool="hide" class="tool gm-only" title="Cover with fog">☁</button>
           <button id="fit" class="tool" title="Fit map to screen">⤢</button>
         </div>
+        <div data-noi18n id="mv-bar" hidden></div>
         <section id="hud" class="hud hidden"></section>
       </div>
 
+      <aside id="mesa" hidden data-noi18n>
+        <header><div><small id="mv-sub"></small><h2 id="mv-label"></h2></div><button id="mv-close" aria-label="Fechar ações">✕</button></header>
+        <nav id="mv-nav"></nav><div id="mv-body"></div>
+      </aside>
       <aside id="panel">
         <nav class="tabs">
           <button data-tab="log" class="on">Rolls</button>
@@ -137,6 +144,7 @@
               <button id="it-add" class="btn">Add</button>
             </details>
           </section>
+          <button id="mv-bench" class="btn primary" data-noi18n>Bancada e artefatos</button>
           <section class="card bench">
             <h3>Gearhead's workbench</h3>
             <p id="bench-who" class="muted"></p>

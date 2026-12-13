@@ -7,9 +7,20 @@
 export const SLOTS = ['main', 'off', 'body', 'head', 'tool'];
 export function slotFits(item, slot) {
   if (!slot) return true;
-  if (slot === 'head') return item.kind === 'armor' || ['gasmask', 'sunglasses', 'helmet', 'bikehelmet'].includes(item.key);
-  if (slot === 'body') return item.kind === 'armor' || ['hazmat', 'warmclothes', 'kevlar', 'tuxedo', 'dress'].includes(item.key);
-  if (slot === 'main' || slot === 'off') return item.kind === 'weapon' || item.kind === 'armor' && item.key === 'shield' || item.kind === 'gadget' || !!item.skill;
+  if (slot === 'head') return ['gasmask', 'sunglasses', 'helmet', 'bikehelmet'].includes(item.key);
+  if (slot === 'body')
+    return (
+      (item.kind === 'armor' && !['shield', 'signshield'].includes(item.key)) ||
+      ['suit'].includes(item.key) ||
+      ['hazmat', 'warmclothes', 'kevlar', 'tuxedo', 'dress'].includes(item.key)
+    );
+  if (slot === 'main' || slot === 'off')
+    return (
+      item.kind === 'weapon' ||
+      (item.kind === 'armor' && ['shield', 'signshield'].includes(item.key)) ||
+      item.kind === 'gadget' ||
+      !!item.skill
+    );
   return item.kind !== 'scrap' && item.kind !== 'vehicle';
 }
 export const KINDS = ['weapon', 'armor', 'gear', 'artifact', 'scrap', 'consumable', 'vehicle', 'gadget'];
@@ -47,10 +58,13 @@ export const GEAR = [
 const R = (key, name, pt, cost, gadget, item, need = '', needPt = '') => ({ key, name, pt, cost, gadget, item, need, needPt });
 const G = (o) => ({ kind: 'gadget', weight: 1, ...o });
 export const RECIPES = [
+ R('suit','Rot suit','Traje anti-Podridão',1,true,G({prot:3,weight:1})),
+ R('camo','Camouflage','Camuflagem',1,true,G({skill:'sneak',bonus:2,weight:1})),
+ R('still','Still','Destilador',1,true,G({weight:1,notePt:'D6 doses em algumas horas'})),
   ...GEAR.filter((g) => g.key !== 'scrapcannon').map((g) => R(g.key, g.name, g.pt, g.weight >= 2 ? 3 : g.weight >= 1 ? 2 : 1, false, g)),
   R('scrapcannon', 'Scrap cannon', 'Canhão de sucata', 4, false, GEAR.find((g) => g.key === 'scrapcannon'), 'A long pipe and a few days of work', 'Um cano comprido e alguns dias de trabalho'),
   R('signshield', 'Road-sign shield', 'Escudo de placa de trânsito', 1, false, { kind: 'armor', prot: 3, weight: 1, name: 'Road-sign shield', pt: 'Escudo de placa de trânsito' }),
-  R('warmclothes', 'Warm clothes', 'Roupas quentes', 1, true, G({ name: 'Warm clothes', pt: 'Roupas quentes', note: 'Keeps the cold out for one night.' })),
+  R('warmclothes', 'Warm clothes', 'Roupas quentes', 1, true, G({ name: 'Warm clothes', pt: 'Roupas quentes', skill:'endure',bonus:3,notePt:'Somente contra frio' })),
   R('torch', 'Torch', 'Tocha', 1, true, G({ name: 'Torch', pt: 'Tocha', weight: 0.5, note: 'Light out to Near range.' })),
   R('lamp', 'Lamp', 'Lampião', 1, true, G({ name: 'Lamp', pt: 'Lampião', note: 'Burns booze or runs on a battery. Light out to Short range.' }), 'Booze or a battery', 'Birita ou uma bateria'),
   R('scrapbino', 'Scrap binoculars', 'Binóculo de sucata', 1, true, G({ name: 'Scrap binoculars', pt: 'Binóculo de sucata', skill: 'scout', bonus: 1, weight: 0.5 }), 'Two lenses', 'Duas lentes'),
@@ -240,7 +254,7 @@ const str = (v, max) => String(v ?? '').slice(0, max);
 const SKILL_KEYS = ['', 'endure', 'force', 'fight', 'sneak', 'move', 'shoot', 'scout', 'comprehend', 'knowzone', 'sense', 'manipulate', 'heal', 'jury'];
 
 export function sanitizeItem(i = {}, id) {
-  const weight = [0, 0.5, 1, 2].includes(Number(i.weight)) ? Number(i.weight) : 1;
+  const weight = [0, 0.25, 0.5, 1, 2].includes(Number(i.weight)) ? Number(i.weight) : 1;
   const bonusMax = int(i.bonusMax ?? i.bonus, 0, 9);
   const protMax = int(i.protMax ?? i.prot, 0, 12);
   const devType = DEV_TYPES.includes(i.dev?.[0]) ? i.dev[0] : '';
@@ -299,6 +313,8 @@ export function itemFrom(src, key, d, id) {
 export function load(sheet) {
   const items = (sheet.items || []).reduce((n, i) => n + (i.kind === 'vehicle' && i.weight === 0 ? 0 : i.weight), 0);
   const res = sheet.res || {};
-  const food = Math.ceil(((res.grub || 0) + (res.water || 0)) / 4);
-  return { used: items + food, max: (sheet.attrs?.str || 0) * 2 };
+  const food = ((res.grub || 0) + (res.water || 0) + (sheet.tainted || 0)) / 4;
+  const extra = Math.ceil((res.booze || 0) / 10) + (res.bullets > 40 ? 2 : res.bullets > 20 ? 1 : res.bullets > 10 ? 0.5 : 0);
+  const multiplier = /burro de carga/i.test(sheet.talents || '') ? 4 : 2;
+  return { used: items + food + extra, max: (sheet.attrs?.str || 0) * multiplier };
 }

@@ -1,0 +1,321 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dispatch, mesaView } from '../mesa.js';
+import { blankSheet } from '../sheet.js';
+import { ensureTable, push } from '../mesa-core.js';
+import { protect, march } from '../conflict.js';
+import { salvage } from '../salvage.js';
+import { sanitizeItem, ARTIFACTS } from '../items.js';
+import { goods, mutations } from '../public/livro.js';
+
+function game() {
+  const r = {
+    map: { rows: 20, cols: 20 },
+    table: { book: true },
+    tokens: {},
+    campaign: { phase: 'ark', init: { list: [] }, ark: { projects: [], food: 0, culture: 0, tech: 0, war: 0 } },
+    sheets: {},
+  };
+  for (const [j, key] of ['a', 'b'].entries()) {
+    const s = (r.sheets[key] = blankSheet(key));
+    s.res.bullets = 5;
+    s.res.water = 1;
+    r.tokens[key] = { id: key, label: key, owner: key, x: 3 + j, y: 5, size: 1 };
+  }
+  ensureTable(r);
+  const send = (id, op, z = {}) =>
+    dispatch(r, { id, isGM: id === 'gm', name: id }, { seq: r.table.seq, op, ...z });
+  const gm = (op, z) => send('gm', op, z);
+  const finish = (who, n, list = [], opts = {}) => {
+    // Control only the outcome of an already rolled pool to cover rare branches.
+    const j = r.table.jobs[who];
+    j.dice.successes = n;
+    return send(who, 'finish', { id: j.id, list, ...opts });
+  };
+  const start = () => {
+    gm('begin', { ids: ['a', 'b'] });
+    const u = r.table.fight.active;
+    return [u, u === 'a' ? 'b' : 'a'];
+  };
+  return { r, send, gm, finish, start };
+}
+test('D666 covers 216 outcomes and rejects nonexistent faces', () => {
+  let count = 0;
+  for (let n = 111; n <= 666; n++) {
+    const it = salvage(n, () => 2, String(n));
+    if (!/^[1-6]{3}$/.test(n)) {
+      assert.ok(!it);
+      continue;
+    }
+    assert.ok(it.pt, n + ' missing');
+    count++;
+  }
+  assert.equal(count, 216);
+});
+test('published stock, reference prices and replay protection', () => {
+  const { r, gm, send } = game();
+  const stock = { key: 'water', price: 2, left: 1 };
+  assert.throws(() => send('a', 'price', stock));
+  gm('price', stock);
+  assert.throws(() => send('a', 'order', { key: 'water', cost: 1 }));
+  send('a', 'order', { key: 'water', cost: 2 });
+  assert.equal(r.sheets.a.res.water, 3);
+  assert.equal(r.sheets.a.res.bullets, 3);
+  assert.throws(() => send('b', 'order', { key: 'water', cost: 2 }));
+  assert.throws(() => send('a', 'order', { seq: 0, key: 'water', cost: 2 }));
+  assert.equal(r.table.stock.water.left, 0);
+  gm('undo');
+  assert.equal(r.table.stock.water.left, 1);
+  assert.equal(r.sheets.a.res.bullets, 5);
+  assert.throws(() => gm('undo'));
+  assert.equal(goods({ ...r.campaign.ark, food: 21 }).find((x) => x.key === 'grub').n, 3);
+});
+test('GM purchase requests are private and debit once after approval', () => {
+  const { r, gm, send } = game();
+  send('a', 'order', { key: 'toolbox', cost: 1 });
+  const order = r.table.orders.a;
+  assert.equal(r.sheets.a.res.bullets, 5);
+  assert.ok(!mesaView(r, { id: 'b' }).orders.a);
+  const z = { who: 'a', id: order.id, accept: true };
+  assert.throws(() => send('a', 'answer', z));
+  gm('answer', z);
+  assert.equal(r.sheets.a.items[0].skill, 'jury');
+  assert.equal(r.sheets.a.res.bullets, 4);
+  assert.throws(() => gm('answer', z));
+});
+test('trade revalidates both inventories, supports counteroffer and rejects self approval', () => {
+  const { r, gm, send } = game();
+  send('a', 'offer', { to: 'b', from: { res: { bullets: 4 } }, want: { res: { water: 1 } } });
+  const id = r.table.offers.b.id;
+  assert.throws(() => send('a', 'trade', { to: 'b', id, accept: true }));
+  gm('grant', { who: 'a', bullets: -2 });
+  assert.throws(() => send('b', 'trade', { to: 'b', id, accept: true }));
+  assert.equal(r.sheets.b.res.water, 1);
+  send('b', 'offer', { to: 'a', counter: id, from: { res: { water: 1 } }, want: { res: { bullets: 2 } } });
+  assert.ok(!r.table.offers.b);
+  const args = { id: r.table.offers.a.id, to: 'a', accept: true };
+  send('a', 'trade', args);
+  assert.throws(() => send('a', 'trade', args));
+  assert.deepEqual([r.sheets.b.res.bullets, r.sheets.a.res.water], [7, 2]);
+});
+test('shared and private lockers, travel restrictions and rollback', () => {
+  const { r, send } = game();
+  send('a', 'store', { where: 'home', n: 1, key: 'water' });
+  assert.ok(!mesaView(r, { id: 'b' }).lockers.a);
+  send('a', 'store', { where: 'shared', key: 'bullets', n: 2 });
+  send('b', 'store', { where: 'shared', key: 'bullets', n: 2, back: true });
+  assert.equal(r.sheets.b.res.bullets, 7);
+  r.campaign.phase = 'journey';
+  assert.throws(() => send('a', 'store', { where: 'home', n: 1, key: 'water', back: true }));
+  assert.equal(r.table.lockers.a.res.water, 1);
+});
+test('build, allocate stunts, repair and permanent loss', () => {
+  const { r, gm, send, finish } = game();
+  gm('scrap', { who: 'a', roll: 111 });
+  const job = { kind: 'build', recipe: 'scrapbino', scrap: [r.sheets.a.items[0].id] };
+  assert.throws(() => send('a', 'check', job));
+  r.sheets.a.role = 'Gearhead';
+  r.sheets.a.roleSkill.value = 3;
+  r.sheets.a.talents = 'Inventor';
+  send('a', 'check', job);
+  assert.equal(r.table.jobs.a.dice.mod, 2);
+  assert.throws(() => finish('a', 1, ['last']));
+  finish('a', 3, ['last', 'quality']);
+  const it = r.sheets.a.items[0];
+  assert.equal(it.oneUse, false);
+  assert.ok(it.bonus > 1);
+  it.bonus = 0;
+  send('a', 'check', { kind: 'fix', item: it.id });
+  finish('a', 1);
+  assert.equal(r.sheets.a.items[0].bonus, it.bonusMax);
+  r.sheets.a.items[0].bonus = 0;
+  send('a', 'check', { kind: 'fix', item: it.id });
+  finish('a', 0);
+  assert.equal(r.sheets.a.items.length, 0);
+});
+test('artifact knowledge travels only with instruction or adequate DEV', () => {
+  const { r, send, finish } = game();
+  const it = sanitizeItem({ ...ARTIFACTS[0], src: 'artifact', understood: false, dev: ['tech', 30] }, 'art');
+  r.sheets.a.items.push(it);
+  send('a', 'check', { kind: 'understand', item: 'art' });
+  finish('a', 2, ['learn'], { teach: ['b'] });
+  send('a', 'offer', { to: 'b', from: { item: 'art' } });
+  send('b', 'trade', { to: 'b', id: r.table.offers.b.id, accept: true });
+  assert.equal(r.sheets.b.items[0].understood, true);
+});
+test('project prerequisites, contribution once and automatic development', () => {
+  const { r, send, finish } = game();
+  assert.throws(() => send('a', 'project', { name: 'Oficina' }));
+  send('a', 'project', { name: 'Defesas' });
+  const def = r.campaign.ark.projects[0],
+    args = { target: def.id, skill: 'force', kind: 'work' };
+  assert.equal(def.needed, 4);
+  send('a', 'check', args);
+  finish('a', 2);
+  assert.throws(() => send('a', 'check', args));
+  send('b', 'check', args);
+  finish('b', 2);
+  assert.ok(r.campaign.ark.projects[0].done);
+  assert.ok(r.campaign.ark.war >= 2);
+});
+test('declaration comes before dice, defense costs an action and applies stunts', () => {
+  const { r, send, start } = game();
+  const [a, b] = start();
+  assert.throws(() => send(b, 'attack', { kind: 'fight', to: a }));
+  send(a, 'attack', { kind: 'fight', to: b });
+  const q = r.table.fight.pending;
+  assert.ok(!q.attack);
+  const id = q.id;
+  assert.throws(() => send(a, 'respond', { id, defend: true }));
+  send(b, 'respond', { id, defend: true });
+  r.table.fight.pending.defense.successes = 2;
+  r.table.fight.pending.attack.successes = 1;
+  send(b, 'resolve', { id, list: ['cancel', 'fatigue'] });
+  send(a, 'resolve', { id, list: [] });
+  assert.equal(r.sheets[b].dmg.str, 0);
+  assert.equal(r.sheets[a].dmg.agi, 1);
+  send(a, 'next');
+  assert.equal(r.table.fight.turn[b].action, false);
+  send(b, 'maneuver', { kind: 'cover', n: 3 });
+  assert.throws(() => send(b, 'maneuver', { kind: 'aim' }));
+  send(b, 'next');
+  assert.equal(r.campaign.init.round, 2);
+});
+test('grab limits movement until escape, resolves on successful check', () => {
+  const { r, send, start, finish } = game();
+  const [a, b] = start();
+  send(a, 'attack', { kind: 'fight', to: b });
+  const id = r.table.fight.pending.id;
+  send(b, 'respond', { id });
+  r.table.fight.pending.attack.successes = 2;
+  send(a, 'resolve', { id, list: ['hold'] });
+  send(a, 'next');
+  assert.throws(() => march(r, { id: b }, r.tokens[b], 3, 6));
+  send(b, 'check', { kind: 'escape' });
+  assert.throws(() => send(b, 'next'));
+  finish(b, 1);
+  assert.ok(!r.sheets[b].grabbed);
+  march(r, { id: b }, r.tokens[b], 3, 6);
+  assert.equal(r.table.fight.turn[b].moves, 0);
+});
+test('equipment, ammo, distance, push, round persistence', () => {
+  const { r, send, start } = game();
+  const [a, b] = start();
+  r.sheets[a].items.push(
+    sanitizeItem({ kind: 'weapon', skill: 'shoot', range: 'long', ammo: true, dmg: 1, bonus: 1 }, 'w'),
+  );
+  send(a, 'maneuver', { kind: 'equip', item: 'w', slot: 'main' });
+  send(a, 'attack', { kind: 'shoot', to: b });
+  const id = r.table.fight.pending.id;
+  assert.equal(r.table.fight.pending.attack.mod, -3);
+  assert.equal(r.sheets[a].res.bullets, 4);
+  send(a, 'press', { id });
+  assert.throws(() => send(a, 'press', { id }));
+  send(a, 'resolve', { id, list: [] });
+  assert.equal(r.sheets[a].res.bullets, 4);
+});
+test('armor and cover are depleted in order, PM capped on push', () => {
+  const s = blankSheet('A');
+  s.items.push({ id: 'i', kind: 'armor', slot: 'body', prot: 2, bonus: 2, understood: true });
+  const rolls = [1, 6, 6, 1],
+    cover = { cover: 2 };
+  const res = protect(s, cover, 2, true, () => rolls.shift());
+  assert.equal(res.amount, 0);
+  assert.equal(s.items[0].prot, 1);
+  assert.equal(cover.cover, 1);
+  s.mp = 9;
+  push(s, { attr: 'wit', tool: 'i', base: [1, 1], skill: [], gear: [1] });
+  assert.equal(s.mp, 10);
+  assert.equal(s.dmg.wit, 2);
+  assert.equal(s.items[0].bonus, 1);
+});
+test('session, XP, daily consumption and saved state', () => {
+  const { r, gm, send } = game();
+  r.sheets.a.mutations = mutations[0][0];
+  gm('start');
+  assert.equal(r.sheets.a.mp, 1);
+  assert.throws(() => gm('start'));
+  gm('xp', { who: 'a', n: 5 });
+  assert.throws(() => gm('xp', { who: 'a', n: 4 }));
+  send('a', 'evolve', { key: 'move' });
+  assert.equal(r.sheets.a.skills.move, 1);
+  assert.equal(r.sheets.a.xp, 0);
+  gm('clock', { hours: 16 });
+  assert.equal(r.sheets.a.res.water, 0);
+  assert.equal(r.sheets.a.cond.starving, true);
+  assert.equal(r.table.day, 2);
+  const copy = JSON.parse(JSON.stringify(r));
+  assert.equal(mesaView(copy, { id: 'a' }).day, 2);
+  gm('endSession');
+  gm('start');
+  assert.equal(r.table.session, 2);
+});
+test('helpers are counted once and cannot assist specialist jobs', () => {
+  const { r, send } = game();
+  assert.throws(() => send('a', 'ask', { skill: 'role' }));
+  send('a', 'ask', { skill: 'scout' });
+  send('b', 'help', { who: 'a' });
+  assert.throws(() => send('b', 'help', { who: 'a' }));
+  send('a', 'check', { kind: 'test', skill: 'scout' });
+  assert.equal(r.table.jobs.a.dice.mod, 1);
+  assert.ok(!r.table.requests.a);
+});
+
+test('eight starting roles get legal editable builds, one roll and no duplicate mutation', async () => {
+  const { origins, talentList } = await import('../public/livro.js');
+  const { r, send } = game();
+  const powers = new Set();
+  for (const [role, [, bullets, grub, water, keys]] of Object.entries(origins)) {
+    r.sheets[role] = blankSheet(role);
+    const opts = { role, item: keys.split(' ')[0], talent: talentList[role][0], artifact: true };
+    assert.throws(() => send(role, 'create', { ...opts, talent: 'x' }));
+    send(role, 'create', opts);
+    const s = r.sheets[role];
+    assert.equal(
+      Object.values(s.attrs).reduce((a, b) => a + b),
+      14,
+    );
+    assert.equal(Object.values(s.skills).reduce((a, b) => a + b) + s.roleSkill.value, 10);
+    for (const [k, n] of Object.entries({ bullets, grub, water })) assert.ok(s.res[k] >= n && s.res[k] <= 6 * n);
+    assert.throws(() => send(role, 'create', opts));
+    powers.add(s.mutations);
+  }
+  assert.equal(powers.size, 8);
+});
+test('unrevealed artifact remains hidden in a communal locker', () => {
+  const { r, send } = game();
+  r.sheets.a.items.push(
+    sanitizeItem({ name: 'hidden', dev: ['tech', 30], src: 'artifact', understood: false }, 'art'),
+  );
+  send('a', 'store', { where: 'shared', item: 'art' });
+  assert.equal(mesaView(r, { id: 'b' }).lockers.shared.items[0].name, 'Artefato misterioso');
+  assert.equal(mesaView(r, { isGM: true }).lockers.shared.items[0].name, 'hidden');
+});
+test('exploration in a sector reveals the chosen clue and rotation only', () => {
+  const { r, send, finish } = game();
+  r.sheets.a.role = 'Stalker';
+  r.sheets.a.roleSkill.value = 3;
+  r.map.sectorId = 's';
+  r.sectors = { s: { id: 's', floor: 0, rot: 2, items: [{ kind: 'artifact', x: 10, y: 15 }] } };
+  send('a', 'check', { kind: 'path' });
+  finish('a', 3, ['rot', 'find']);
+  const path = mesaView(r, { id: 'b' }).path;
+  assert.deepEqual(path.hint, [10, 15]);
+  assert.equal(path.rot, 2);
+  send('a', 'check', { kind: 'path' });
+  assert.ok(!r.table.jobs.a.options.includes('find'));
+});
+test('mutations, costs, forced failure and rest', () => {
+  const { r, send } = game();
+  const s = r.sheets.a;
+  s.mutations = 'Velocista';
+  s.mp = 2;
+  s.res.grub = 3;
+  s.dmg.str = 2;
+  assert.throws(() => send('a', 'cast', { key: 'Velocista', cost: 3, index: 0 }));
+  send('a', 'cast', { key: 'Velocista', cost: 1, index: 0, attr: 'agi', to: 'a' });
+  assert.ok(r.sheets.a.mp <= 2);
+  send('a', 'rest', { grub: 2, sleep: true });
+  assert.equal(r.sheets.a.dmg.str, 0);
+  assert.equal(r.sheets.a.res.grub, 1);
+});

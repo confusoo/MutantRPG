@@ -1,0 +1,451 @@
+import { has, beasts } from './public/livro.js';
+import { slotFits, SLOTS } from './items.js';
+import { blankSheet } from './sheet.js';
+import { tokenOnMap, activeSector } from './sectors.js';
+import { effective, lineOfSight, reachable } from './sector-rules.js';
+import {
+  id,
+  fail,
+  d6,
+  num,
+  text,
+  now,
+  hurt,
+  down,
+  change,
+  roll,
+  push,
+  consume,
+  picks,
+  describe,
+  fightActor,
+  getItem,
+  take,
+} from './mesa-core.js';
+import { gap } from './blackjack.js';
+const shields = ['shield', 'signshield'];
+export function initiative(r, entries) {
+  const groups = new Map();
+  for (const x of entries) {
+    const s = fightActor(r, x.id);
+    const key = s?.group || x.id;
+    if (!groups.has(key))
+      groups.set(key, {
+        value: d6() + (has(s || {}, 'Combatente veterano') ? 2 : 0),
+        agi: s ? now(s, 'agi') : 0,
+        tie: Math.random(),
+      });
+    Object.assign(x, groups.get(key));
+  }
+  return sort(entries);
+}
+function sort(list) {
+  return list.sort((a, b) => b.value - a.value || b.agi - a.agi || a.tie - b.tie);
+}
+function range(d, scale) {
+  return d <= 1 ? 0 : d <= scale ? 1 : d <= Math.max(15, scale) ? 2 : 3;
+}
+export function march(r, p, t, x, y) {
+  const f = r.table?.fight;
+  if (!f || p.isGM || (x === t.x && y === t.y)) return;
+  const b = f.turn[t.id],
+    s = fightActor(r, t.id);
+  fail(
+    t.id === f.active &&
+      !f.pending &&
+      b &&
+      !s.grabbed &&
+      !s.holding &&
+      !s.prone &&
+      !Object.keys(r.table.jobs).length,
+    'Aguarde seu turno ou resolva a ação.',
+  );
+  const sec = activeSector(r);
+  const distance = sec
+    ? reachable(effective(sec.tiles, sec.cols, sec.walls), sec.cols, sec.rows, t, 8).get(x + ',' + y)
+    : Math.max(Math.abs(x - t.x), Math.abs(y - t.y));
+  const n = Math.ceil(distance / (b.fast ? 4 : 2));
+  fail(n > 0 && n < 3 && n <= b.moves + (b.action && !down(s) ? 1 : 0), 'Manobras insuficientes.');
+  if (n > b.moves) b.action = false;
+  b.moves = Math.max(0, b.moves - n);
+  b.cover = 0;
+  b.aim = 0;
+}
+function startRound(r, entries) {
+  const f = r.table.fight;
+  for (const x of entries) {
+    const b = f.turn[x.id] || {};
+    x.value += b.next || 0;
+    f.turn[x.id] = {
+      action: !b.debt,
+      moves: 1,
+      cover: b.cover || 0,
+      reload: b.reload || {},
+      holds: b.holds,
+      heldBy: b.heldBy,
+      acted: false,
+    };
+  }
+  sort(entries);
+  r.campaign.init.turn = 0;
+  f.active = entries[0].id;
+}
+function weapon(s, kind) {
+  return s.items.find(
+    (i) =>
+      ['main', 'off'].includes(i.slot) && i.skill === kind && i.understood && !i.spent && (!i.bonusMax || i.bonus),
+  );
+}
+function attackRoll(s, q, def = false) {
+  const key = def ? 'fight' : q.kind;
+  const tool = q.hold ? null : weapon(s, key);
+  fail(tool || key === 'fight', 'Equipe um item compatível.');
+  const attr = key === 'shoot' || (def && has(s, 'Peso mosca')) ? 'agi' : 'str';
+  const mod = def ? (has(s, 'Bom jogo de pernas') ? 2 : 0) - (q.armed && !tool ? 2 : 0) : q.mod;
+  const a = roll(s, attr, s.skills[key], tool, mod);
+  a.damage = tool?.dmg || (has(s, 'Golpe surpresa') ? 2 : 1);
+  return a;
+}
+export function protect(s, b, amount, ranged, die = d6) {
+  const report = [];
+  const layers = [
+    ...(ranged && b.cover ? [{ pt: 'Cobertura', prot: b.cover, cover: true }] : []),
+    s.items.find((i) => i.slot && shields.includes(i.key) && i.understood),
+    s.items.find(
+      (i) =>
+        i.slot === 'body' &&
+        i.kind === 'armor' &&
+        !shields.includes(i.key) &&
+        i.understood &&
+        i.key !== 'suit' &&
+        i.key !== 'hazmat',
+    ),
+  ].filter(Boolean);
+  for (const i of layers) {
+    if (!amount || !i.prot) continue;
+    const dice = Array.from({ length: i.prot }, die),
+      blocked = dice.filter((x) => x === 6).length;
+    const lost = dice.filter((x) => x === 1).length;
+    i.prot -= lost;
+    if (i.cover) b.cover = i.prot;
+    if (i.oneUse) {
+      i.spent = true;
+      i.prot = 0;
+    }
+    amount = Math.max(0, amount - blocked);
+    report.push((i.pt || i.name) + ' [' + dice.join(' ') + '] • bloqueio ' + blocked + ' • desgaste ' + lost);
+  }
+  return { amount, report };
+}
+const attackOptions = ['damage', 'fatigue', 'initiative', 'drop', 'trip', 'hold'];
+const defendOptions = ['cancel', 'initiative', 'drop', 'trip', 'fatigue', 'counter'];
+function effect(s, t, b, list) {
+  if (list.includes('fatigue')) hurt(t, 'agi', 1);
+  if (list.includes('initiative')) b.next = (b.next || 0) + 2;
+  if (list.includes('trip')) t.prone = true;
+  if (list.includes('drop')) {
+    const i = t.items.find((i) => i.slot === 'main');
+    if (i) i.slot = '';
+  }
+  if (list.includes('hold')) {
+    t.grabbed = s.name;
+    s.holding = t.name;
+  }
+}
+function result(r, q) {
+  const f = r.table.fight,
+    A = fightActor(r, q.from),
+    D = fightActor(r, q.to);
+  const a = q.attack,
+    d = q.defense,
+    opts = q.aChoices || [],
+    def = q.dChoices || [];
+  const hit = a.successes > def.filter((x) => x === 'cancel').length;
+  const out = [
+    A.name + ' → ' + D.name + ' • ' + a.successes + ' sucesso(s)' + (d ? ' / defesa ' + d.successes : ''),
+    describe([...opts, ...def]),
+  ];
+  const strike = (s, target, to, n, choices, ranged) => {
+    const x = protect(target, f.turn[to], n, ranged);
+    if (to === q.to) q.damage = x.amount;
+    out.push(...x.report, target.name + ' −' + x.amount + ' FOR' + hurt(target, 'str', x.amount, true));
+    effect(s, target, f.turn[to === q.to ? q.from : q.to], choices);
+  };
+  if (hit && opts.includes('hold')) {
+    fail(!f.turn[q.to].heldBy && !f.turn[q.to].holds && !f.turn[q.from].holds);
+    f.turn[q.to].heldBy = q.from;
+    f.turn[q.from].holds = q.to;
+  }
+  if (hit) strike(A, D, q.to, a.damage + opts.filter((x) => x === 'damage').length, opts, q.kind === 'shoot');
+  else out.push('Sem acerto');
+  if (def.includes('counter')) strike(D, A, q.from, d.damage, def, false);
+  else effect(D, A, f.turn[q.to], def);
+  if (down(A) || down(D)) release(r);
+  consume(A, a);
+  if (d) consume(D, d);
+  f.last = {
+    id: q.id,
+    from: q.from,
+    to: q.to,
+    attack: a,
+    defense: d,
+    hit,
+    damage: q.damage || 0,
+    lines: out.filter(Boolean),
+  };
+  f.pending = null;
+  return f.last.lines.join(' · ');
+}
+function release(r, all = false) {
+  const f = r.table.fight;
+  for (const [k, b] of Object.entries(f.turn)) {
+    if (!b.holds) continue;
+    const s = fightActor(r, k),
+      t = fightActor(r, b.holds);
+    if (!all && !down(s) && !down(t)) continue;
+    delete s.holding;
+    delete t.grabbed;
+    delete f.turn[b.holds].heldBy;
+    delete b.holds;
+  }
+}
+export function conflict(r, p, z) {
+  const m = r.table,
+    c = r.campaign,
+    i = c.init,
+    t = r.tokens,
+    f = m.fight;
+  const gm = () => fail(p.isGM, 'Só o Mestre.');
+  const can = (k) => p.isGM || t[k]?.owner === p.id;
+  const actor = (k) => fightActor(r, k);
+  if (z.op === 'npc') {
+    gm();
+    fail(!f && Object.hasOwn(beasts, z.kind) && Object.keys(t).length < 120);
+    const [label, str, agi, wit, emp, fight] = beasts[z.kind],
+      key = id();
+    const s = blankSheet(text(z.name, 22) || label);
+    s.attrs = { str: num(z.str || str, 1, 10), agi: num(z.agi || agi, 1, 10), wit, emp };
+    s.skills.fight = num(z.skill ?? fight, 0, 10);
+    s.group = text(z.group, 16);
+    m.npc[key] = s;
+    const anchor = Object.values(t).find((x) => x.owner && tokenOnMap(r, x));
+    const tile = {
+      id: key,
+      label: s.name,
+      icon: z.kind,
+      size: 1,
+      color: '#d15c42',
+      owner: null,
+      x: num(z.x ?? Math.min((anchor?.x || 0) + 1, r.map.cols - 1), 0, r.map.cols - 1),
+      y: num(z.y ?? anchor?.y ?? 0, 0, r.map.rows - 1),
+      hidden: false,
+    };
+    const sec = activeSector(r);
+    if (sec) {
+      tile.sector = sec.id;
+      tile.level = sec.floors[sec.floor].level;
+    }
+    t[key] = tile;
+    return s.name + ' entrou em cena';
+  }
+  if (z.op === 'begin') {
+    gm();
+    fail(!f);
+    const entries = Object.values(t).filter(
+      (x) => tokenOnMap(r, x) && !x.hidden && z.ids?.includes(x.id) && (x.owner ? r.sheets[x.owner] : m.npc[x.id]),
+    );
+    fail(
+      new Set(entries.map((t) => t.owner || t.id)).size === entries.length,
+      'Selecione só uma peça por personagem.',
+    );
+    fail(entries.length >= 2 && entries.length <= 30, 'Selecione ao menos dois participantes.');
+    fail(!Object.keys(m.jobs).length, 'Conclua os testes em andamento.');
+    m.fight = { turn: {}, scale: num(z.scale || 2, 2, 20), before: c.phase };
+    c.phase = 'combat';
+    i.list = initiative(
+      r,
+      entries.map((x) => ({ name: x.label, color: x.color, id: x.id })),
+    );
+    i.round = 1;
+    startRound(r, i.list);
+    return 'Iniciativa • ' + i.list.map((x) => x.name + ' ' + x.value).join(' → ');
+  }
+  fail(f, 'Conflito encerrado.');
+  fail(!Object.keys(m.jobs).length, 'Conclua o teste em andamento.');
+  if (z.op === 'end') {
+    gm();
+    release(r, true);
+    c.phase = f.before === 'combat' ? 'encounter' : f.before;
+    m.fight = null;
+    i.list = [];
+    i.round = i.turn = 0;
+    return 'Conflito encerrado';
+  }
+  const k = f.active,
+    b = f.turn[k],
+    s = actor(k),
+    q = f.pending;
+  if (q) {
+    fail(z.id === q.id, 'Esta ação já mudou.');
+    const defender = ['react', 'guard'].includes(q.step);
+    fail(can(defender ? q.to : q.from), 'Aguarde o outro participante.');
+    const target = actor(q.to),
+      db = f.turn[q.to];
+    if (q.step === 'react') {
+      fail(z.op === 'respond');
+      if (z.defend) {
+        fail(!db.defended && !down(target));
+        db.defended = true;
+        if (db.action) db.action = false;
+        else db.debt = true;
+        q.defense = attackRoll(target, q, true);
+      }
+      q.attack = attackRoll(s, q);
+      q.step = q.defense ? 'guard' : 'attack';
+      return z.defend ? 'Defesa declarada • dados simultâneos' : 'Rolagem revelada';
+    }
+    const a = defender ? q.defense : q.attack;
+    if (z.op === 'press') {
+      push(defender ? target : s, a);
+      return 'Rolagem forçada • ' + a.successes + ' sucesso(s)';
+    }
+    fail(z.op === 'resolve');
+    if (defender) {
+      q.dChoices = picks(defendOptions, z.list, a.successes, ['cancel']);
+      q.step = 'attack';
+      return 'Defesa resolvida • ' + describe(q.dChoices);
+    }
+    q.aChoices = picks(
+      q.kind === 'shoot' || q.hold || f.turn[q.to].holds || f.turn[q.to].heldBy
+        ? attackOptions.slice(0, -1)
+        : attackOptions,
+      z.list,
+      Math.max(0, a.successes - 1 - (q.dChoices || []).filter((x) => x === 'cancel').length),
+      ['damage'],
+    );
+    return result(r, q);
+  }
+  fail(can(k), 'Aguarde seu turno.');
+  if (z.op === 'next') {
+    b.action = false;
+    b.moves = 0;
+    b.acted = true;
+    b.aim = 0;
+    if (++i.turn >= i.list.length) {
+      i.round++;
+      startRound(r, i.list);
+    } else f.active = i.list[i.turn].id;
+    return 'Vez de ' + actor(f.active).name;
+  }
+  if (z.op === 'escapeNPC') {
+    gm();
+    fail(!t[k].owner && b.heldBy && b.action);
+    b.action = false;
+    const dice = roll(s, 'str', s.skills.fight);
+    if (dice.successes) {
+      const other = b.heldBy;
+      delete actor(other).holding;
+      delete f.turn[other].holds;
+      delete b.heldBy;
+      delete s.grabbed;
+    }
+    return s.name + ' • escapar • ' + dice.successes + ' sucesso(s)';
+  }
+  if (z.op === 'release') {
+    fail(b.holds);
+    const target = actor(b.holds);
+    delete target.grabbed;
+    delete f.turn[b.holds].heldBy;
+    delete b.holds;
+    delete s.holding;
+    return 'Soltou o oponente';
+  }
+  if (z.op === 'maneuver') {
+    fail(!b.holds && !b.heldBy, 'Resolva o agarrão.');
+    fail(b.moves || (b.action && !down(s)), 'Sem manobras.');
+    if (b.moves) b.moves--;
+    else b.action = false;
+    switch (z.kind) {
+      case 'cover':
+        b.cover = num(z.n, 2, 7);
+        return 'Cobertura ' + b.cover;
+      case 'aim':
+        b.aim = b.cover ? 2 : 1;
+        return 'Mira +' + b.aim;
+      case 'equip': {
+        const item = getItem(s, z.item);
+        fail(SLOTS.includes(z.slot) && slotFits(item, z.slot) && item.understood && !item.spent);
+        for (const i of s.items) if (i.slot === z.slot) i.slot = '';
+        item.slot = z.slot;
+        return 'Equipou ' + (item.pt || item.name);
+      }
+      case 'use': {
+        const item = getItem(s, z.item);
+        fail(item.understood && !item.spent && (item.doses > 0 || item.oneUse || item.heal));
+        if (item.heal === 'all') for (const k of Object.keys(s.dmg)) s.dmg[k] = 0;
+        else if (item.heal === 'str3') hurt(s, 'str', -3);
+        else if (item.heal) hurt(s, item.heal, -10);
+        if (item.oneUse || (item.doses !== null && --item.doses <= 0)) take(s, item.id);
+        return 'Usou ' + (item.pt || item.name);
+      }
+      case 'stand':
+        s.prone = false;
+        return 'De pé';
+      case 'veteran':
+        fail(has(s, 'Combatente veterano'));
+        b.next = (b.next || 0) + 2;
+        return 'Iniciativa +2';
+      case 'ready':
+        b.reload = {};
+        return 'Pronto';
+      case 'move':
+        return 'Manobra narrativa';
+      default:
+        fail(false);
+    }
+  }
+  fail(z.op === 'attack' && b.action && !down(s) && !s.prone, 'Sem ação disponível ou personagem caído.');
+  const to = z.to,
+    T = actor(to);
+  fail(to !== k && T && f.turn[to] && !down(T) && !t[to].hidden, 'Selecione um alvo ativo.');
+  const kind = z.kind;
+  fail(['fight', 'shoot'].includes(kind));
+  fail(!b.heldBy && (!b.holds || (b.holds === to && kind === 'fight')), 'Resolva o agarrão.');
+  const tool = b.holds ? null : weapon(s, kind),
+    d = range(gap(t[k], t[to]), f.scale);
+  const sec = activeSector(r);
+  if (sec)
+    fail(
+      lineOfSight(effective(sec.tiles, sec.cols, sec.walls), sec.cols, sec.rows, t[k].x, t[k].y, t[to].x, t[to].y),
+      'Obstáculo bloqueando a visão.',
+    );
+  fail(d <= (tool ? ['arm', 'near', 'short', 'long'].indexOf(tool.range || 'arm') : 0), 'Fora de alcance.');
+  const shot = kind === 'shoot';
+  if (shot) {
+    fail(tool && !b.reload[tool.id], 'Prepare o equipamento antes de agir.');
+    if (tool.key === 'bow' && tool.doses !== null) {
+      fail(tool.doses > 0, 'Sem flechas.');
+      tool.doses--;
+    }
+    if (tool.ammo) change(s, 'bullets', -1);
+    if (tool.key === 'flamer') change(s, 'booze', -1);
+    if (tool.src !== 'artifact' || tool.key === 'bow') b.reload[tool.id] = true;
+  }
+  b.action = false;
+  const a = (f.pending = {
+    id: id(),
+    from: k,
+    to,
+    kind,
+    armed: !!tool,
+    hold: !!b.holds,
+    step: 'react',
+    mod: b.holds ? 2 : shot ? [-3, 0, -1, -2][d] + (b.aim || 0) : 0,
+  });
+  b.aim = 0;
+  if (shot || b.holds || f.turn[to].defended || f.turn[to].heldBy || f.turn[to].holds) {
+    a.attack = attackRoll(s, a);
+    a.step = 'attack';
+  }
+  return s.name + ' → ' + T.name + (a.step === 'react' ? ' • aguardando defesa' : ' • dados na mesa');
+}
