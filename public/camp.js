@@ -123,3 +123,7 @@ place('r', 'stack', [
   [99, 10, 1.22],
 ]);
 camp.sort((a, b) => a.y - b.y);
+
+// Arena centre and platform are shared by the map, the camera and the host.
+export const arena = { x: 63, y: 43, name: 'Arena do Povo' };
+export const events = ['Pronunciamento', 'Assembleia', 'Festival', 'Torneio'];

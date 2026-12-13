@@ -1,6 +1,7 @@
 import { id, text, d6, fail, num, grow, down, hurt, roll, now } from './mesa-core.js';
 import { dev, projects, completed } from './public/livro.js';
-import { tokenOnMap } from './sectors.js';
+import { events } from './public/camp.js';
+import { tokenOnMap, activeSector, currentLevel } from './sectors.js';
 
 const count = (dice, n) => dice.filter((v) => v === n).length;
 export function battleResult(ark, enemy, die = d6) {
@@ -18,6 +19,22 @@ export function arkCommand(r, p, z) {
   const m = r.table,
     a = r.campaign.ark,
     b = m.siege;
+  if (z.op === 'arenaStart' || z.op === 'arenaEnd') {
+    const sector = activeSector(r);
+    fail(p.isGM && sector?.camp && currentLevel(r) === 0, 'Só o Mestre pode anunciar na arena.');
+    if (z.op === 'arenaEnd') {
+      fail(m.arena?.sector === sector.id);
+      delete m.arena;
+      return 'Arena do Povo • Evento encerrado';
+    }
+    const message = text(z.message, 160);
+    fail(
+      !m.fight && !b && message && events.includes(z.type) && !m.arena,
+      'Confira o recado e encerre o evento ou conflito anterior.',
+    );
+    m.arena = { sector: sector.id, type: z.type, message };
+    return 'Arena do Povo • ' + z.type + ' • ' + message;
+  }
   fail(!m.fight && !Object.keys(m.jobs).length, 'Conclua as ações pendentes.');
   if (z.op === 'clinic') {
     const t = r.tokens[z.id],

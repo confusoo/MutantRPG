@@ -6,6 +6,7 @@
 // Tiles are one character per cell, row by row. The client draws each
 // character with its own original pixel-art tile (public/tiles.js).
 
+import { arena } from './public/camp.js';
 import { arkMap, residents, hatch } from './ark-map.js';
 import { blankSheet } from './sheet.js';
 import { checkMove, sight, openUp, reachable, effective, BLOCK, BREAKABLE } from './sector-rules.js';
@@ -1082,6 +1083,13 @@ export function sectorView(room, p) {
       out.sector.floor = 0;
       out.sector.labels = (s.labels || []).filter(l => !l.secret && (!room.map.fog || room.map.revealed[l.x+','+l.y] === 1));
     }
+    if (out.sector.camp) {
+      // Keep old settlements compatible without rewriting the saved labels.
+      const visible = (x,y) => p.isGM || !room.map.fog || room.map.revealed[x+','+y] === 1;
+      out.sector.labels = out.sector.labels.flatMap(l =>
+        l.text === 'Feira' ? (visible(61,54) ? [{ ...l,x:61,y:54,cx:64,cy:55 }] : []) : [l]);
+      if (visible(arena.x,arena.y)) out.sector.labels.push({x:61,y:34,text:arena.name});
+    }
     if (lvl > 0) out.sector.below = s.floors.find((f) => f.level === 0)?.tiles || '';
   }
   if (p.isGM)
@@ -1138,6 +1146,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
       room.map.fog = room.map.beforeArkFog ?? true;
       delete room.map.beforeArkFog;
     }
+    if (room.table?.arena && room.table.arena.sector !== next?.id) delete room.table.arena;
     room.map.sectorId = next ? next.id : null;
     if (next) {
       room.map.cols = next.cols;

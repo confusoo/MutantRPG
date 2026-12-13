@@ -6,6 +6,10 @@ import path from 'node:path';
 // a distinct build ID and a summary of the areas changed since the last visit.
 const notes = [
   [
+    'Arena do Povo',
+    'Em Ações → Arca, veja a arena ou anuncie um evento como mestre. Explore os novos detalhes entre as barracas.',
+  ],
+  [
     'Arca do Povo • Acampamento',
     'As barracas, bancas de feira e os objetos do acampamento agora seguem a escala dos personagens. O ajuste também vale para assentamentos já salvos.',
   ],

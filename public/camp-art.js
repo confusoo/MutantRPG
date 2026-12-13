@@ -1,3 +1,4 @@
+import { drawArena, dressCamp } from './camp-life.js';
 import { camp } from './camp.js';
 
 // One human token occupies one grid cell. Source widths exclude cast shadows.
@@ -416,6 +417,7 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
         }
       }
     }
+  dressCamp(ctx, tiles, cols, brush, seeded, hash);
   const stalls = camp.filter((p) => p.kind === 'stall' && tiles[p.y * cols + p.x] === p.tile);
   for (const [a, bx] of [
     [56, 64],
@@ -431,10 +433,11 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
 // Cache at source resolution so signs and seams stay legible when zooming in.
 // The projected size is in cells, using the same transform as the tokens.
 export function campLayer(tiles, cols, seeded, hash) {
+  const arenaFloor = drawArena(brush, seeded);
   const props = [];
   for (const prop of camp) {
     const { x, y, tile, kind, variant } = prop;
-    if (tiles[y * cols + x] !== tile) continue;
+    if (tiles[y * cols + x] !== tile || (x === 62 && y === 37)) continue;
     const sprite = document.createElement('canvas');
     sprite.width = 112;
     sprite.height = 80;
@@ -449,6 +452,7 @@ export function campLayer(tiles, cols, seeded, hash) {
     props.push({ sprite, left: x + 0.5 - 56 * scale, top: y + 13 / 16 - 68 * scale, scale });
   }
   return (ctx, cell) => {
+    arenaFloor(ctx, cell);
     for (const { sprite, left, top, scale } of props) {
       ctx.drawImage(sprite, left * cell, top * cell, sprite.width * scale * cell, sprite.height * scale * cell);
     }

@@ -1,3 +1,4 @@
+import { arena, events } from './camp.js';
 import { vitals } from './vitals.js';
 import { initCharacter } from './character.js';
 import { RECIPES, RES, load, slotFits } from '/shared/items.js';
@@ -753,26 +754,49 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
             'Abre a Arca existente ou cria a primeira com moradores e trilhas. Para criar outra, use a aba Zona.',
           )
         : '';
-    return box(
-      'Mapa do assentamento',
-      '<details><summary>Localizar moradores</summary>' +
-        S.tokens
-          .filter((t) => t.resident && !t.hidden)
-          .map((t) => b(e(t.label), 'locate', { x: t.x, y: t.y }))
-          .join('') +
-        '</details>' +
-        '<details><summary>Localizar uma área e seus projetos</summary>' +
-        sec.labels
-          .filter((l) => l.projects)
-          .map((l) =>
-            group(
-              row('<b>' + e(l.text) + '</b>', b('Ver no mapa', 'locate', { x: l.cx, y: l.cy })),
-              note(l.projects.map((n) => e(n) + (completed(a, n) ? ' ✓' : '')).join(' · ')),
-            ),
-          )
-          .join('') +
-        '</details>',
-      'Os locais reservam espaço para os projetos. Só os concluídos dão benefícios.',
+    const event = m.arena?.sector === sec.id ? m.arena : null;
+    const arenaBox = sec.camp
+      ? box(
+          arena.name,
+          row(
+            b('Ver arena', 'locate', { x: arena.x, y: arena.y, arena: true }),
+            event ? '<b>' + e(event.type) + '</b>' : '',
+          ) +
+            (event ? note(e(event.message)) : '') +
+            (gm
+              ? event
+                ? b('Encerrar evento', 'arenaEnd')
+                : group(
+                    sel('type', 'Evento', Object.fromEntries(events.map((v) => [v, v]))),
+                    input('message', 'Recado para o Povo', '', 'text', 'maxlength="160"'),
+                    b('Anunciar à mesa', 'arenaStart', {}, 'hot'),
+                  )
+              : ''),
+        )
+      : '';
+    return (
+      arenaBox +
+      box(
+        'Mapa do assentamento',
+        '<details><summary>Localizar moradores</summary>' +
+          S.tokens
+            .filter((t) => t.resident && !t.hidden)
+            .map((t) => b(e(t.label), 'locate', { x: t.x, y: t.y }))
+            .join('') +
+          '</details>' +
+          '<details><summary>Localizar uma área e seus projetos</summary>' +
+          sec.labels
+            .filter((l) => l.projects)
+            .map((l) =>
+              group(
+                row('<b>' + e(l.text) + '</b>', b('Ver no mapa', 'locate', { x: l.cx, y: l.cy })),
+                note(l.projects.map((n) => e(n) + (completed(a, n) ? ' ✓' : '')).join(' · ')),
+              ),
+            )
+            .join('') +
+          '</details>',
+        'Os locais reservam espaço para os projetos. Só os concluídos dão benefícios.',
+      )
     );
   }
   function expeditions() {
@@ -1337,7 +1361,11 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       (f ? `<div class="mv-track">${track()}</div>` : '') +
       b(notice, 'go', { key: f ? 'fight' : m.offers[me] ? 'trade' : 'start' }, mine || pendingId ? 'hot' : '') +
       (s && !f ? `<small>${s.mp} PM · ${load(s).used}/${load(s).max} kg*</small>`.replace('kg*', 'carga') : '');
+    if (m.arena && S.sector?.camp && m.arena.sector === S.sector.id && !f && !pendingId)
+      bar.innerHTML = b('Arena · ' + e(m.arena.type), 'go', { key: 'ark' }, 'hot');
     const sig = JSON.stringify([
+      S.sector?.id,
+      S.sector?.floor,
       m.seq,
       m.canUndo,
       current,
@@ -1432,7 +1460,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     if (z.op === 'locate') {
       close();
       const c = mapView.c;
-      const zoom = Math.min(c.clientWidth / 18, c.clientHeight / 17);
+      const zoom = Math.min(c.clientWidth / (z.arena ? 21 : 18), c.clientHeight / (z.arena ? 21 : 17));
       mapView.cam = {
         x: c.clientWidth / 2 - (z.x + 0.5) * zoom,
         y: c.clientHeight * 0.44 - (z.y + 0.5) * zoom,
@@ -1477,6 +1505,8 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       return close();
     }
     const single = [
+      'arenaStart',
+      'arenaEnd',
       'expedition',
       'returnParty',
       'siege',

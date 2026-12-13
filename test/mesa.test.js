@@ -471,3 +471,23 @@ test('Clinic checks the doctor and prevents repeat treatment of the same injury'
   assert.ok([3, 6].includes(r.sheets.a.wounds[0].days));
   assert.throws(() => send('a', 'clinic', visit));
 });
+
+test('Arena announcements belong to the GM on the camp surface and leave a journal entry', () => {
+  const { r, send, gm } = game();
+  const data = { type: 'Festival', message: 'Hoje na arena' };
+  assert.throws(() => gm('arenaStart', data));
+  r.map.sectorId = 'ark';
+  r.sectors = { ark: { id: 'ark', camp: true, floor: 0, floors: [{ level: 0 }, { level: -1 }] } };
+  assert.throws(() => send('a', 'arenaStart', data));
+  assert.throws(() => gm('arenaStart', { ...data, message: ' ' }));
+  assert.throws(() => gm('arenaStart', { ...data, type: 'outro' }));
+  gm('arenaStart', data);
+  assert.equal(mesaView(r, { id: 'a' }).arena.message, data.message);
+  assert.throws(() => gm('arenaStart', data));
+  assert.throws(() => send('b', 'arenaEnd'));
+  gm('arenaEnd');
+  assert.ok(!r.table.arena);
+  assert.match(r.table.history[1].line, /Hoje na arena/);
+  r.sectors.ark.floor = 1;
+  assert.throws(() => gm('arenaStart', data));
+});

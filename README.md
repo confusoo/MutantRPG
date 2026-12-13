@@ -19,6 +19,8 @@ O painel inferior esquerdo acompanha trauma e recuperação, dados de Lutar e At
 
 Em **Ações → Início → Abrir Arca do Povo**, o Mestre cria ou reabre a Arca de 128 × 96 casas. Em **Ações → Arca → Mapa do assentamento**, localize um morador ou um projeto. Toque na peça para interagir. As 19 áreas reservam espaço para os projetos e seus benefícios continuam dependendo da conclusão das obras.
 
+Em **Ações → Arca → Arena do Povo**, o Mestre pode anunciar um pronunciamento, assembleia, festival ou torneio. O aviso aparece para a mesa e fica no diário. **Ver arena** centraliza a câmera sem mover os personagens. O Mestre conduz a atividade e encerra o evento pelo mesmo menu. Mudar de setor também encerra o aviso.
+
 A superfície usa trilhas de terra, abrigos de lona e bancas de feira. Aproxime uma peça de jogador das placas para descobrir histórias no registro da mesa. Para manter uma Arca antiga e visitar o novo assentamento, use **Zona → Arca do Povo → Gerar e abrir** com um nome diferente.
 
 O Mestre confirma a maioria da Assembleia para a Expedição à Zona. Definam juntos o setor a partir da distância sorteada. Com jogadores, o Mestre confirma o retorno com os espólios. Sem jogadores, role o retorno a partir da sessão seguinte. Na defesa, o Mestre controla as duas forças, aplica a decisão do grupo de forçar os dados e seleciona os projetos perdidos.

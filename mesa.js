@@ -161,7 +161,19 @@ function command(r, p, z) {
     return 'Opções da mesa atualizadas';
   }
   fail(m.book, 'Ative o modo Livro.');
-  if (['clinic', 'expedition', 'returnParty', 'siege', 'siegePush', 'siegeEnd', 'ruinProject'].includes(z.op))
+  if (
+    [
+      'arenaStart',
+      'arenaEnd',
+      'clinic',
+      'expedition',
+      'returnParty',
+      'siege',
+      'siegePush',
+      'siegeEnd',
+      'ruinProject',
+    ].includes(z.op)
+  )
     return arkCommand(r, p, z);
   if (m.siege) fail(!['begin', 'endSession', 'clock'].includes(z.op), 'Conclua a defesa da Arca.');
   if (conflictOps.includes(z.op)) {
