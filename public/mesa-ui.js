@@ -750,18 +750,18 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
         ? box(
             'Arca do Povo',
             b('Abrir Arca · 128 × 96', 'openArk', {}, 'hot'),
-            'Abre a Arca existente ou cria a primeira com moradores e bairros. Para criar outra, use a aba Zona.',
+            'Abre a Arca existente ou cria a primeira com moradores e trilhas. Para criar outra, use a aba Zona.',
           )
         : '';
     return box(
-      'Mapa dos bairros',
+      'Mapa do assentamento',
       '<details><summary>Localizar moradores</summary>' +
         S.tokens
           .filter((t) => t.resident && !t.hidden)
           .map((t) => b(e(t.label), 'locate', { x: t.x, y: t.y }))
           .join('') +
         '</details>' +
-        '<details><summary>Localizar um bairro e seus projetos</summary>' +
+        '<details><summary>Localizar uma área e seus projetos</summary>' +
         sec.labels
           .filter((l) => l.projects)
           .map((l) =>

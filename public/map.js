@@ -68,7 +68,7 @@ export class MapView {
     const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below ? 'b' : ''}` : '';
     if (key !== this.groundKey) {
       this.groundKey = key;
-      this.ground = sec ? renderSector({ tiles: sec.tiles, cols: state.map.cols, rows: state.map.rows, below: sec.below }) : null;
+      this.ground = sec ? renderSector({ camp: sec.camp, tiles: sec.tiles, cols: state.map.cols, rows: state.map.rows, below: sec.below }) : null;
       if (sec?.id !== prevSector && this.fitted) this.fit();
       this.focusPending = !!sec && !state.isGM;
     }

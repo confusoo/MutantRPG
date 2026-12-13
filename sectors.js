@@ -879,6 +879,7 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
     seed,
     rot: env === 'arca' ? 0 : rot ?? (r.chance(0.12) ? 0 : r.chance(0.85) ? 1 : 2),
     tiles: g.toString(),
+    camp: spec.camp,
     items,
     revealed: {},
     start: spec.start || { x: 1, y: sy },
@@ -1034,7 +1035,7 @@ export function sectorMove(s, tok, x, y, isGM) {
 
 // hidden finds within one cell of a token (that the token sits on or touches)
 export function findsNear(sector, tok) {
-  return sector.items.filter((it) => !it.found && it.auto !== false && it.kind !== 'threat' && it.kind !== 'note' &&
+  return sector.items.filter((it) => !it.found && it.auto !== false && it.kind !== 'threat' && (it.kind !== 'note' || it.story) &&
     it.x >= tok.x - 1 && it.x <= tok.x + tok.size && it.y >= tok.y - 1 && it.y <= tok.y + tok.size);
 }
 
@@ -1069,7 +1070,7 @@ export function sectorView(room, p) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
     ensureFloors(s);
     out.sector = {
-      id: s.id, name: s.name, env: s.env, tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items,
+      id: s.id, name: s.name, env: s.env, camp: !!s.camp && currentLevel(room) === 0, tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items,
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
@@ -1202,6 +1203,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
         args: { name: finder?.name || tok.label, item: it.name },
         tr: ['item'],
       });
+      if (it.story) addLog(room,{type:'system',text:'✦ {story}',args:{story:it.story}});
       io.to(room.code).emit('ping', { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
     }
   }
@@ -1238,7 +1240,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, i
     const s = getSector(room, id);
     if (!s) return { error: 'No such sector.' };
     const n = generateSector({ env: s.env, cols: s.cols, rows: s.rows, seed: Number(seed) || undefined, name: s.name, rot: s.rot });
-    Object.assign(s, { tiles: n.tiles, items: n.items, seed: n.seed, start: n.start, labels: n.labels, floors: n.floors, floor: n.floor, walls: {}, revealed: {} });
+    Object.assign(s, { tiles: n.tiles, camp: n.camp, items: n.items, seed: n.seed, start: n.start, labels: n.labels, floors: n.floors, floor: n.floor, walls: {}, revealed: {} });
     for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === s.id && (t.resident || (t.level ?? 0) !== 0)) removeNPC(room,tid);
     delete s.discovered;
     populate(room,s);

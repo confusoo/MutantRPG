@@ -1,6 +1,7 @@
 // Original pixel-art tileset for the Zone sectors, drawn in code: every tile is
 // a 16x16 sprite painted pixel by pixel with a seeded random, in a few
 // variants so large maps don't look stamped. Nothing here comes from an image.
+import {paintCamp} from './camp-art.js';
 export const T = 16;
 const VARIANTS = 4;
 
@@ -347,7 +348,7 @@ function fence(P, n) {
 }
 
 // Draw a whole sector at 16 px per cell. Returns a canvas.
-export function renderSector({ tiles, cols, rows, below }) {
+export function renderSector({ tiles, cols, rows, below, camp }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
   cv.width = cols * T;
@@ -378,6 +379,7 @@ export function renderSector({ tiles, cols, rows, below }) {
       // soft shore where water meets land
       if ((ch === '~' || ch === 'w') && at(x, y - 1) && !'~wj'.includes(at(x, y - 1))) { ctx.fillStyle = 'rgba(160,170,140,0.35)'; ctx.fillRect(x * T, y * T, T, 1); }
     }
+  if (camp) paintCamp(ctx, at, rnd, hash);
   return cv;
 }
 

@@ -248,12 +248,19 @@ test('Arca is playable with concealed lower level, discovery, visits, return and
  const {id}=await emit(gm,'sector:generate',{env:'arca',open:true});
  const surface=await wait;
  assert.equal(surface.sector.floors.length,1);
+ assert.equal(surface.sector.camp,true);
+ assert.doesNotMatch(JSON.stringify(surface),/Fiado só amanhã|317 riscos/);
  assert.equal(surface.tokens.length,12);
  assert.doesNotMatch(JSON.stringify(surface),/Nova Sect|Oráculo Nova|Passagem sob|Iniciado/);
  const player=surface.tokens.find(x=>x.owner===seat.playerId);
  const merchant=surface.tokens.find(x=>x.label==='Mercante');
  assert.ok((await emit(pl,'merchant:open',{id:player.id})).error);
  assert.ok((await emit(pl,'merchant:open',{id:merchant.id})).ok);
+ wait=nextState(pl,st=>st.sector.items.some(it=>it.story));
+ await emit(gm,'token:move',{id:player.id,x:59,y:49});
+ const story=await wait;
+ assert.equal(story.sector.items.find(it=>it.story).name,'Fiado só amanhã');
+ assert.match(JSON.stringify(story.log),/317 riscos/);
  const {hatch}=await import('../ark-map.js');
  wait=nextState(pl,st=>st.sector.tiles[hatch.y*128+hatch.x]==='H');
  await emit(gm,'token:move',{id:player.id,...hatch});
@@ -262,6 +269,7 @@ test('Arca is playable with concealed lower level, discovery, visits, return and
  wait=nextState(pl,st=>st.sector.floors[0].level===-1);
  await emit(gm,'sector:floor',{op:'switch',index:1});
  const below=await wait;
+ assert.equal(below.sector.camp,false);
  assert.equal(below.map.fog,true);
  assert.equal(below.table.merchant,null);
  assert.ok((await emit(pl,'merchant:open',{id:merchant.id})).error);
@@ -274,4 +282,19 @@ test('Arca is playable with concealed lower level, discovery, visits, return and
  const fresh=await wait;
  assert.equal(fresh.tokens.length,12);
  assert.equal(Object.keys(fresh.table.npc).length,14);
+});
+
+test('Camp has no asphalt, road markings or unreachable story props',async()=>{
+ const {camp}=await import('../public/camp.js');
+ const {residents,districts,hatch}=await import('../ark-map.js');
+ for(const seed of [1,9,42,99,334,500,9821]){
+  const s=generateSector({env:'arca',seed});
+  assert.doesNotMatch(s.tiles,/[_-]/);
+  const reach=reachable(s.tiles,s.cols,s.rows,s.start,0);
+  assert.equal(s.items.filter(it=>it.story).length,5);
+  for(const {x,y,tile} of camp)assert.equal(s.tiles[y*s.cols+x],tile,x+','+y);
+  for(const [x,y] of [...districts,...residents.filter(r=>!r[4]),[hatch.x,hatch.y],...s.items.map(it=>[it.x,it.y])]){
+    assert.ok(reach.has(x+','+y),seed+' at '+x+','+y);
+  }
+ }
 });

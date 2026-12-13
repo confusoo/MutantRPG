@@ -6,8 +6,8 @@ import path from 'node:path';
 // a distinct build ID and a summary of the areas changed since the last visit.
 const notes = [
   [
-    'Arca do Povo',
-    'Explore 19 bairros. Em Ações → Arca, localize os projetos. Toque nos moradores para acessar os serviços.',
+    'Arca do Povo • Acampamento',
+    'Siga as trilhas entre as barracas, procure o Mercante na feira e investigue as placas. Há cinco histórias escondidas pelo acampamento.',
   ],
   [
     'Feira do Mercante',
