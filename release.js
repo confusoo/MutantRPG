@@ -5,6 +5,7 @@ import path from 'node:path';
 // Update these notes when shipping a feature. A code-only deploy still gets
 // a distinct build ID and a summary of the areas changed since the last visit.
 const notes = [
+  ['Controles do mapa', 'Os andares ficam abaixo de Ações, mesmo quando a barra de combate ocupa mais de uma linha.'],
   [
     'Arena do Povo',
     'Em Ações → Arca, veja a arena ou anuncie um evento como mestre. Explore os novos detalhes entre as barracas.',

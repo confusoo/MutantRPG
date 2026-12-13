@@ -313,11 +313,9 @@
   accent-color: var(--gold);
 }
 #mv-bar {
-  position: absolute;
-  top: 10px;
-  right: 12px;
-  max-width: calc(100% - 85px);
-  z-index: 5;
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-left: auto;
   gap: 6px;
   background: #101612ed;
   padding: 5px 9px;
@@ -511,8 +509,6 @@ body.gm #game.mv-book .it-add {
   }
   #mv-bar {
     padding: 2px;
-    right: 6px;
-    top: 8px;
   }
   #mv-open {
     padding: 6px;
@@ -592,4 +588,3 @@ body.gm #game.mv-book .it-add {
   .vitals-bars {gap:6px}
   .vitals-line {gap:3px 6px}
 }
-#game.mv-book .floor-bar { top:82px; z-index:5; }

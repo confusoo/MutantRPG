@@ -102,12 +102,12 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   const badge = document.createElement('div');
   badge.id = 'sector-badge';
   badge.className = 'sector-badge hidden';
-  $('#mapwrap').appendChild(badge);
+  $('#map-status').prepend(badge);
   // floor switcher on the map (GM): one button per floor, top floor first
   const floorBar = document.createElement('div');
   floorBar.id = 'floor-bar';
   floorBar.className = 'floor-bar gm-only hidden';
-  $('#mapwrap').appendChild(floorBar);
+  $('#map-controls').appendChild(floorBar);
   floorBar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-floor]');
     if (b) send('sector:floor', { op: 'switch', index: Number(b.dataset.floor) });
