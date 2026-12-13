@@ -1,3 +1,4 @@
+import { dieFace } from './die-face.js';
 import { arena, events } from './camp.js';
 import { vitals } from './vitals.js';
 import { initCharacter } from './character.js';
@@ -122,7 +123,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
   }
   function dice(d) {
     return (
-      `<div class="mv-dice">${['base', 'skill', 'gear'].map((k) => d[k].map((n, i) => `<i class="${k} ${n === 6 ? 'six' : ''} ${d.negative && k === 'skill' ? 'red' : ''}" style="animation-delay:${i * 35}ms">${n}</i>`).join('')).join('')}</div>` +
+      `<div class="mv-dice">${['base', 'skill', 'gear'].map((k) => d[k].map((n, i) => `<i class="${k} ${n === 6 ? 'six' : ''} ${d.negative && k === 'skill' ? 'red' : ''}" style="animation-delay:${i * 35}ms">${dieFace(n, k)}</i>`).join('')).join('')}</div>` +
       note(
         `${d.base.length} básicos · ${d.negative ? '−' : ''}${d.skill.length} perícia · ${d.gear.length} equipamento · mod. ${d.mod || 0}`,
       ) +

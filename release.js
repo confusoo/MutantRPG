@@ -5,6 +5,7 @@ import path from 'node:path';
 // Update these notes when shipping a feature. A code-only deploy still gets
 // a distinct build ID and a summary of the areas changed since the last visit.
 const notes = [
+  ['Dados de Mutante', 'No combate e no histórico, os dados exibem os símbolos do livro junto do valor numérico.'],
   ['Noite na Arca', 'Em Mesa → Mapa, acenda as tochas, as fogueiras e os refletores da arena. A noite pode ser usada com ou sem iluminação dinâmica.'],
   ['Iluminação dinâmica', 'Em Mesa → Mapa, o mestre pode limitar a visão de cada jogador a um raio de 1 a 30 casas. O caminho volta a escurecer ao sair de vista.'],
   ['Controles do mapa', 'Os andares ficam abaixo de Ações, mesmo quando a barra de combate ocupa mais de uma linha.'],

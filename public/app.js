@@ -1,3 +1,4 @@
+import { dieFace } from './die-face.js';
 import { initNews } from './news.js';
 import { MapView } from './map.js';
 import { initSectors } from './sectors-ui.js';
@@ -170,7 +171,7 @@ function renderWho() {
 const seen = new Set();
 function diceHtml(vals, cls, fresh) {
   return vals
-    .map((v) => `<span class="die ${cls} ${v === 6 ? 'six' : ''} ${v === 1 && cls !== 'skill' && cls !== 'neg' ? 'one' : ''} ${fresh ? 'new' : ''}">${v === 6 ? '☢' : v}</span>`)
+    .map((v) => `<span class="die ${cls} ${v === 6 ? 'six' : ''} ${v === 1 && cls !== 'skill' && cls !== 'neg' ? 'one' : ''} ${fresh ? 'new' : ''}">${dieFace(v, cls)}</span>`)
     .join('');
 }
 function entryHtml(e) {
