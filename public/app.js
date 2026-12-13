@@ -9,6 +9,7 @@ import { avatarHtml } from './portraits.js';
 import { initItems } from './items-ui.js';
 import { initSounds } from './sounds.js';
 import { initBlackjack } from './blackjack-ui.js';
+import { initTalk } from './talk-ui.js';
 import { ICONS, ROLE_ICON, iconSvg, iconById } from './tokens.js';
 import { ATTRS, SKILLS, ROLES, CONDITIONS } from '/shared/sheet.js';
 import { t, setLang, getLang, onLang, translateDom, langSwitchHtml } from './i18n.js';
@@ -122,6 +123,7 @@ function setTool(tool) {
 $$('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
 const sectors = initSectors({ $, $$, esc, send, toast, mapView, getState: () => S, setTool });
 const blackjack = initBlackjack({ $, send, toast, getState: () => S });
+const talk = initTalk({ $, esc, send, toast, getState: () => S, mapView });
 $('#fit').onclick = () => mapView.fit();
 
 // ---------- state ----------
@@ -146,6 +148,7 @@ socket.on('state', (state) => {
   bag.render();
   sounds.render();
   blackjack.update(S);
+  talk.update();
   mesa.render(S);
   translateDom();
 });
@@ -421,6 +424,7 @@ function renderTable() {
     .map((tk) => `<li><span class="tok-ic" style="--c:${tk.color}">${tk.img ? `<img src="${tk.img}" alt="">` : tk.icon ? iconSvg(tk.icon, 28) : ''}</span><span class="grow">${esc(tk.label)}${tk.hidden ? ' ' + t('(hidden)') : ''}</span>
       ${tk.handler ? '' : `<button class="btn" data-tok-look="${tk.id}">${t('Look')}</button>`}
       ${S.isGM && tk.icon === 'dealer' ? `<button class="btn" data-tok-tiger="${tk.id}">${t('Prize & hands')}</button>` : ''}
+      ${S.isGM && !tk.owner && !tk.handler && tk.icon !== 'dealer' ? `<button class="btn" data-tok-talk="${tk.id}" title="${esc(t('Dialogue'))}">💬${tk.talk ? '✓' : ''}</button>` : ''}
       ${S.isGM ? `<button class="btn" data-tok-hide="${tk.id}">${tk.hidden ? t('Show') : t('Hide')}</button>` : ''}
       <button class="btn" data-tok-del="${tk.id}">✕</button></li>`)
     .join('');
@@ -527,6 +531,7 @@ $('#tok-list').addEventListener('click', (e) => {
   if (hide) send('token:update', { id: hide, hidden: !S.tokens.find((t) => t.id === hide).hidden });
   if (del) send('token:remove', { id: del });
   if (e.target.dataset.tokTiger) blackjack.configure(e.target.dataset.tokTiger);
+  if (e.target.dataset.tokTalk) talk.edit(e.target.dataset.tokTalk);
 });
 $('#players').addEventListener('click', (e) => {
   if (e.target.dataset.inv) return bag.showFor(e.target.dataset.inv);
@@ -628,10 +633,15 @@ $('#rules-open').onclick = () => rules.open();
 
 import { initMesa } from './mesa-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
-// the GM taps El Tigre on the map: set his prize and how many hands he deals
+// the GM taps El Tigre on the map: set his prize and how many hands he deals.
+// Any other NPC: the GM opens its dialogue; a player standing next to it talks to it.
 {
   const inspect = mapView.api.inspect;
-  mapView.api.inspect = (tk) => (S.isGM && tk?.icon === 'dealer' ? blackjack.configure(tk.id) : inspect?.(tk));
+  mapView.api.inspect = (tk) => {
+    if (S.isGM && tk?.icon === 'dealer') return blackjack.configure(tk.id);
+    if (talk.tap(tk, inspect)) return;
+    inspect?.(tk);
+  };
 }
 $('#mv-bench').onclick = () => mesa.show('bench');
 

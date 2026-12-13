@@ -1,6 +1,6 @@
 // El Tigre (the Dealer): an NPC token (icon 'dealer') the GM drops on the map. When a
-// player's token stands within one square of it, that player sits at his desk
-// and he asks if they want to play. Yes: they put items from their bag on the
+// player taps him while their token stands within one square of him, that player
+// sits at his desk and he asks if they want to play. Yes: they put items from their bag on the
 // table and he deals a hand of blackjack. Win: the stake comes back doubled, or
 // with the prize the GM set on him. Lose: he keeps the stake. The GM also sets
 // how many hands each player may play with him. All cards live on the server;
@@ -134,21 +134,8 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     room.bj[pid] = { id: uid(), dealer: dealer.id, phase: 'ask', stake: [] };
   }
 
-  // after a move: anyone whose token now stands next to a dealer is asked to play.
-  // Saying no (or running out of hands) holds until they walk away from him.
-  function onMove(room, tok) {
-    const pid = tok.owner;
-    if (!pid || !room.sheets[pid]) return;
-    for (const d of Object.values(room.tokens)) {
-      if (!isDealer(d) || d.hidden || d.id === tok.id || !tokenOnMap(room, d)) continue;
-      const near = gap(tok, d) <= 1;
-      if (!near) { if (d.asked) delete d.asked[pid]; continue; }
-      if (room.bj?.[pid] || d.asked?.[pid]) continue;
-      (d.asked ||= {})[pid] = true;
-      return ask(room, pid, d);
-    }
-  }
-
+  // El Tigre no longer calls out to whoever walks by: the player taps him while
+  // standing next to him (talk:open in talk.js), and that is when he asks.
   // a hand that ended: log it and settle the stake
   function finish(room, pid) {
     const g = room.bj[pid];
@@ -256,9 +243,8 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     const d = room.tokens[id];
     if (!d || !isDealer(d)) return { error: 'Not a dealer.' };
     dealerRules(d).plays = {};
-    d.asked = {};
     broadcast(room);
   });
 
-  return { onMove };
+  return { ask };
 }

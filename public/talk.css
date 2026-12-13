@@ -1,0 +1,64 @@
+/* Speech bubbles over NPCs: white, black-edged, square-ish, like the old pixel chat hotels */
+.talk-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.tk-at { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: stretch; gap: 6px; max-width: min(320px, 86vw); will-change: transform; }
+.tk-bubble {
+  position: relative; pointer-events: auto; background: #fff; color: #111; border: 2px solid #111; border-radius: 7px;
+  padding: 6px 10px; font: 600 14px/1.3 Verdana, 'DejaVu Sans', sans-serif; box-shadow: 0 3px 0 rgba(0, 0, 0, .35);
+  image-rendering: pixelated; overflow-wrap: anywhere;
+}
+/* the little tail points down at the speaker's head (--tail is set from the script) */
+.tk-at > .tk-bubble::after {
+  content: ''; position: absolute; left: calc(var(--tail, 50%) - 7px); bottom: -9px; width: 10px; height: 10px; background: inherit;
+  border-right: 2px solid #111; border-bottom: 2px solid #111; transform: rotate(45deg);
+}
+.tk-npc { padding-right: 26px; }
+.tk-name { color: #a3361a; }
+.tk-x { position: absolute; top: 2px; right: 3px; border: 0; background: none; font: 700 13px Verdana, sans-serif; color: #555; cursor: pointer; padding: 2px 5px; }
+.tk-note { margin-top: 4px; color: #b01d1d; font-size: 13px; }
+/* the replies stand under the NPC's feet, so the bubble keeps the space over its head */
+.tk-opts { display: flex; flex-direction: column; gap: 4px; pointer-events: auto; min-width: min(220px, 80vw); }
+.tk-opt {
+  text-align: left; background: #2c2a26; color: #fff; border: 2px solid #111; border-radius: 6px; padding: 7px 10px;
+  font: 600 14px/1.25 Verdana, 'DejaVu Sans', sans-serif; cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, .4); min-height: 40px;
+}
+.tk-opt:hover:not([disabled]) { background: #8e3a17; }
+.tk-opt small { display: block; font-weight: 400; font-size: 12px; color: #f1d27a; margin-top: 2px; }
+.tk-opt[disabled] { opacity: .55; cursor: default; }
+.tk-me { background: #e9f6ff; }
+.tk-gm { font-size: 12px; background: #fffbe9; }
+.tk-gm small { color: #7a6a4c; font-weight: 400; }
+.tk-gm > div + div { margin-top: 4px; border-top: 1px dashed #bbb; padding-top: 4px; }
+.tk-small { padding: 4px 9px; }
+.tk-dots { display: inline-flex; gap: 3px; }
+.tk-dots i { width: 6px; height: 6px; background: #111; animation: tk-dot 1s infinite; }
+.tk-dots i:nth-child(2) { animation-delay: .15s; }
+.tk-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes tk-dot { 50% { transform: translateY(-3px); opacity: .5; } }
+.tk-hint {
+  pointer-events: none; background: rgba(17, 17, 17, .8); color: #fff; border: 1px solid #fff; border-radius: 12px;
+  padding: 2px 9px; font: 600 12px Verdana, sans-serif; white-space: nowrap; animation: tk-bob 1.4s ease-in-out infinite; align-self: center;
+}
+@keyframes tk-bob { 50% { transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .tk-hint, .tk-dots i { animation: none; } }
+
+/* the GM's dialogue editor */
+.talk-ed { position: fixed; inset: 0; z-index: 1200; background: rgba(10, 8, 6, .65); display: grid; place-items: center; }
+.talk-ed.hidden { display: none; }
+.talk-ed-box {
+  width: min(680px, 96vw); max-height: 92vh; overflow: auto; background: var(--panel, #1e1913); color: var(--text, #eee);
+  border: 1px solid var(--line, #3d3226); border-radius: 10px; padding: 14px; display: grid; gap: 10px;
+}
+.talk-ed-box h3 { margin: 0; font-family: 'Special Elite', monospace; color: var(--base, #d9b72b); font-weight: normal; }
+.talk-ed-box .muted { margin: 0; color: var(--muted, #9c8c72); font-size: 15px; }
+.talk-ed-lines { display: grid; gap: 10px; }
+.talk-ed-line { border: 1px solid var(--line, #3d3226); border-radius: 8px; padding: 8px; display: grid; gap: 8px; margin: 0; }
+.talk-ed-line legend { padding: 0 6px; color: var(--base, #d9b72b); }
+.talk-ed-line textarea, .talk-ed-opt input:not([type=checkbox]), .talk-ed-opt select { width: 100%; }
+.talk-ed-opt { background: var(--panel2, #29221a); border-radius: 6px; padding: 6px; display: grid; gap: 6px; }
+.talk-ed-row { display: flex; gap: 6px; }
+.talk-ed-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; font-size: 14px; }
+.talk-ed-grid label { display: grid; gap: 2px; }
+.talk-ed-check { display: flex !important; align-items: center; gap: 6px; }
+.talk-ed-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: sticky; bottom: -14px; background: var(--panel, #1e1913); padding: 8px 0; }
+.btn.tiny { padding: 2px 8px; font-size: 14px; }
+@media (max-width: 560px) { .talk-ed-grid { grid-template-columns: 1fr; } }

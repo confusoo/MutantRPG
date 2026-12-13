@@ -23,6 +23,7 @@ import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
 import { createAdmin } from './admin.js';
 import { registerBlackjack, bjView, isDealer } from './blackjack.js';
+import { registerTalk, talkView } from './talk.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -190,13 +191,17 @@ function view(room, p, socket) {
     table,
     sheets: table.book && !p.isGM ? publicSheets(room, p) : room.sheets,
     hasDog: Object.values(room.tokens).some(t => t.handler === p.id),
-    tokens: Object.values(room.tokens).filter((t) => tokenOnMap(room, t) && tokenVisible(room, t, p, light)),
+    tokens: Object.values(room.tokens)
+      .filter((t) => tokenOnMap(room, t) && tokenVisible(room, t, p, light))
+      // players only learn that an NPC has something to say, never the script itself
+      .map((t) => (p.isGM || (!t.talk && !t.talkDone) ? t : (({ talk, talkDone, ...rest }) => ({ ...rest, talks: !!talk }))(t))),
     log: room.log.filter((e) => !e.secret || p.isGM || e.by === p.id),
     map: { ...map, hasBg: !!bg },
     handoutTs: room.handout?.ts || null,
     campaign: camp,
     ...sectorData,
     bj: bjView(room, p),
+    talk: talkView(room, p, (t) => tokenOnMap(room, t) && tokenVisible(room, t, p, light)),
   };
 }
 
@@ -392,6 +397,7 @@ io.on('connection', (socket) => {
           if (m.book) {
             const admin = c.p.isGM;
             if (!m.tiger && event.startsWith('bj:') && event !== 'bj:leave') return cb?.({ error: 'El Tigre desativado.' });
+            if (m.fight && ['talk:open', 'talk:choose'].includes(event)) return cb?.({ error: 'No time to talk in a fight.' });
             if (!admin && ['res:set', 'item:add', 'item:update'].includes(event))
               return cb?.({ error: 'Peça ao Mestre ou use a Feira.' });
             if (!m.customScrap && event.startsWith('loot:') && payload?.src === 'scrap')
@@ -605,6 +611,7 @@ io.on('connection', (socket) => {
   });
   items.register(on);
   const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
+  const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack });
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {
@@ -690,11 +697,11 @@ io.on('connection', (socket) => {
     }
     tok.x = nx;
     tok.y = ny;
-    const before = JSON.stringify([room.bj, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length]);
+    const before = JSON.stringify([room.bj, room.talks, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length]);
     if (sector) sectors.explore(room, sector, tok, p);
-    if (room.table.tiger && !room.table.fight) blackjack.onMove(room, tok);
+    talk.onMove(room);
     // a plain step is sent a moment later with the next ones; a find or a deal goes out at once
-    if (step && before === JSON.stringify([room.bj, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length])) broadcastSoon(room);
+    if (step && before === JSON.stringify([room.bj, room.talks, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length])) broadcastSoon(room);
     else broadcast(room);
   });
 
@@ -717,6 +724,7 @@ io.on('connection', (socket) => {
     if (!canTouch(p, room.tokens[id])) return { error: 'Not your token.' };
     delete room.tokens[id];
     if (room.table?.npc) delete room.table.npc[id];
+    talk.onMove(room); // a talk with a token that is gone ends
     broadcast(room);
   });
 
