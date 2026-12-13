@@ -13,6 +13,12 @@ export const SUITS = ['S', 'H', 'D', 'C'];
 export const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const CATALOG = { gear: GEAR, artifact: ARTIFACTS, scrap: SCRAP };
 export const MAX_STAKE = 5;
+// resources on the table: water, grub and booze up to 4 each, bullets without limit.
+// Any bullets in the stake and he plays best of three.
+export const RES_CAP = { water: 4, grub: 4, booze: 4, bullets: Infinity };
+const RES_PT = { water: 'água', grub: 'grude', booze: 'birita', bullets: 'balas' };
+const resText = (res) => Object.entries(res || {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${RES_PT[k]}`);
+const stakeText = (items, res) => [...items.map((i) => i.pt || i.name), ...resText(res)].join(', ');
 const MAX_ITEMS = 60;
 
 // the GM's settings on one dealer token: prize (null = double the stake) and
@@ -111,7 +117,7 @@ export function bjView(room, p) {
   const d = room.tokens[g.dealer];
   const rules = d ? dealerRules(d) : { prize: null };
   const left = d ? handsLeft(d, p.id) : 0;
-  const base = { id: g.id, dealer: g.dealer, phase: g.phase, prize: rules.prize, left: left === Infinity ? null : left, stake: g.stake || [], won: g.won || [] };
+  const base = { id: g.id, dealer: g.dealer, phase: g.phase, prize: rules.prize, left: left === Infinity ? null : left, stake: g.stake || [], stakeRes: g.stakeRes || {}, won: g.won || [], wonRes: g.wonRes || {}, bo3: g.bo3 || null, match: g.match || null };
   if (g.phase === 'ask' || g.phase === 'bet') return { ...base, p: [], d: [], pv: 0, dv: 0, result: null };
   const hide = g.phase === 'play';
   return {
@@ -159,12 +165,26 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
       log(room, text, pid);
     }
     if (g.result === 'push') return; // the stake stays on the table for the re-deal
+    const handWon = g.result === 'win' || g.result === 'blackjack';
+    if (g.bo3 && !g.bo3.counted) {
+      g.bo3.counted = true;
+      g.bo3[handWon ? 'p' : 'd']++;
+      if (g.bo3.p < 2 && g.bo3.d < 2) { g.phase = 'next'; return; } // on to the next hand
+    }
     g.paid = true;
+    const won = g.bo3 ? g.bo3.p >= 2 : handWon;
+    g.match = won ? 'win' : 'lose';
     const sheet = room.sheets[pid];
     const d = room.tokens[g.dealer];
-    if (g.result !== 'win' && g.result !== 'blackjack') return; // he keeps the stake
-    // the stake comes back, and on top of it: a copy of each item, or the GM's prize
+    if (!won) return; // he keeps the stake
+    // the stake comes back, and on top of it: twice the resources, plus a copy of
+    // each item or the GM's prize
     for (const it of g.stake) sheet?.items.push(it);
+    g.wonRes = {};
+    for (const [k, n] of Object.entries(g.stakeRes || {})) if (n > 0 && sheet) {
+      sheet.res[k] = Math.min(999, (sheet.res[k] || 0) + 2 * n);
+      g.wonRes[k] = n;
+    }
     const prize = d && dealerRules(d).prize;
     if (prize) {
       const res = giveLoot(room, pid, prize.src, prize.key);
@@ -173,7 +193,7 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
       g.won = g.stake.map((it) => ({ ...structuredClone(it), id: uid() }));
       for (const it of g.won) if (sheet && sheet.items.length < MAX_ITEMS) sheet.items.push(it);
     }
-    log(room, '🃏 El Tigre pays {name}: {items}.', pid, { items: g.won.map((i) => i.pt || i.name).join(', ') });
+    log(room, '🃏 El Tigre pays {name}: {items}.', pid, { items: stakeText(g.won, g.wonRes) });
   }
 
   const mine = (room, p) => room.bj?.[p.id] || null;
@@ -195,8 +215,9 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
   // a tie: the dealer shuffles and deals again
   on('bj:again', {}, (room, p) => {
     const g = mine(room, p);
-    if (!g || g.result !== 'push') return { error: 'No hand to play.' };
+    if (!g || (g.result !== 'push' && g.phase !== 'next')) return { error: 'No hand to play.' };
     Object.assign(g, deal(), { id: uid(), logged: null });
+    if (g.bo3) { g.bo3.counted = false; g.bo3.round++; }
     finish(room, p.id);
     broadcast(room);
   });
@@ -210,24 +231,33 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     g.phase = 'bet';
     broadcast(room);
   });
-  on('bj:bet', {}, (room, p, { items }) => {
+  on('bj:bet', {}, (room, p, { items, res }) => {
     const g = mine(room, p);
     const sheet = room.sheets[p.id];
     const d = g && room.tokens[g.dealer];
     if (!g || g.phase !== 'bet' || !sheet || !d) return { error: 'No hand to play.' };
     if (!handsLeft(d, p.id)) return { error: 'El Tigre won\'t deal to you again.' };
     const ids = [...new Set(Array.isArray(items) ? items.map(String) : [])];
-    if (!ids.length) return { error: 'Put at least one item on the table.' };
+    const stakeRes = {};
+    for (const [k, cap] of Object.entries(RES_CAP)) {
+      const n = Math.floor(Number(res?.[k]) || 0);
+      if (n < 0) return { error: 'Put at least one item on the table.' };
+      if (n > cap) return { error: 'At most {n} of each.', args: { n: cap } };
+      if (n > (sheet.res?.[k] || 0)) return { error: 'You do not have that much.' };
+      if (n) stakeRes[k] = n;
+    }
+    if (!ids.length && !Object.keys(stakeRes).length) return { error: 'Put at least one item on the table.' };
     if (ids.length > MAX_STAKE) return { error: 'At most {n} items.', args: { n: MAX_STAKE } };
     const stake = ids.map((id) => sheet.items.find((i) => i.id === id));
     if (stake.some((i) => !i)) return { error: 'Item not found.' };
     if (!dealerRules(d).prize && sheet.items.length + stake.length > MAX_ITEMS) return { error: 'Inventory is full.' };
     sheet.items = sheet.items.filter((i) => !ids.includes(i.id));
     for (const i of stake) i.slot = '';
+    for (const [k, n] of Object.entries(stakeRes)) sheet.res[k] -= n;
     const r = dealerRules(d);
     r.plays[p.id] = (r.plays[p.id] || 0) + 1;
-    Object.assign(g, deal(), { id: uid(), stake });
-    log(room, '🃏 {name} bets {items} at El Tigre\'s table.', p.id, { items: stake.map((i) => i.pt || i.name).join(', ') });
+    Object.assign(g, deal(), { id: uid(), stake, stakeRes, bo3: stakeRes.bullets ? { p: 0, d: 0, round: 1, counted: false } : null });
+    log(room, '🃏 {name} bets {items} at El Tigre\'s table.', p.id, { items: stakeText(stake, stakeRes) });
     finish(room, p.id);
     broadcast(room);
   });
@@ -235,7 +265,11 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
   on('bj:leave', {}, (room, p) => {
     const g = mine(room, p);
     if (!g) return;
-    if (g.phase === 'play') { g.phase = 'done'; g.result = 'lose'; finish(room, p.id); }
+    if (g.phase === 'play' || g.phase === 'next') {
+      g.phase = 'done'; g.result = 'lose';
+      if (g.bo3) Object.assign(g.bo3, { d: 2, counted: true }); // walking out forfeits the match
+      finish(room, p.id);
+    }
     delete room.bj[p.id];
     broadcast(room);
   });

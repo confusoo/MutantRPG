@@ -158,3 +158,9 @@
 .bj.asking .bj-desk { display: none; }
 .bj.asking .bj-actions { margin-top: 12px; gap: 10px; }
 .bj-btn[disabled] { opacity: .5; cursor: default; }
+.bj-res { display: inline-flex; align-items: center; gap: 6px; font: 400 15px 'Pixelify Sans', monospace; color: #f3e6c8; }
+.bj-res b { font-weight: 400; min-width: 52px; text-align: right; }
+.bj-res i { font-style: normal; min-width: 22px; text-align: center; color: #ffbe3b; }
+.bj-res .bj-chip { padding: 2px 10px; }
+.bj-chip[disabled] { opacity: .4; cursor: default; }
+.bj-bo3 { font-size: 18px; color: #fff1c4; }
