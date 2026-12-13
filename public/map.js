@@ -4,7 +4,7 @@
 import { nightLayer } from './night.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
-import { reachable, checkMove, effective, BLOCK } from '/shared/sector-rules.js';
+import { reachable, checkMove, effective, BLOCK, blockedBy } from '/shared/sector-rules.js';
 
 export class MapView {
   constructor(canvas, api) {
@@ -170,12 +170,11 @@ export class MapView {
   }
 
   tokenAt(w) {
-    const toks = this.state?.tokens || [];
-    for (let i = toks.length - 1; i >= 0; i--) {
-      const t = toks[i], g = this.g;
-      if (w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g) return t;
-    }
-    return null;
+    const toks = this.state?.tokens || [], g = this.g;
+    const under = toks.filter((t) => w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
+    // if a stack sits here, grab the token you can move rather than the one drawn on top
+    for (let i = under.length - 1; i >= 0; i--) if (this.canMove(under[i])) return under[i];
+    return under[under.length - 1] || null;
   }
 
   canMove(t) { return this.state.isGM || t.owner === this.state.me || t.handler === this.state.me; }
@@ -285,7 +284,9 @@ export class MapView {
       const ny = Math.max(0, Math.min(this.state.map.rows - t.size, y));
       const reach = this.drag.reach;
       if (nx === t.x && ny === t.y) { /* dropped where it was */ }
-      else if (reach && !reach.has(`${nx},${ny}`)) {
+      else if (!this.state.isGM && blockedBy(this.state.tokens || [], t, nx, ny)) {
+        this.api.notice?.('That square is taken.'); // the server would refuse it too
+      } else if (reach && !reach.has(`${nx},${ny}`)) {
         // the server would refuse it too: snap back and say why
         const n = this.state.sector.moveLimit ?? 4;
         const { cols, rows } = this.state.map;

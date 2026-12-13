@@ -130,3 +130,44 @@ test('walking up to the Dealer deals a hand; a win pays out a prize', async () =
   assert.equal(st.tokens.find((t) => t.label.startsWith('El Tigre')).icon, 'dealer');
   gm.close(); pl.close();
 });
+
+test('El Tigre deals in a room opened in modo Livro too', async () => {
+  const gm = io(url), pl = io(url);
+  const room = await emit(gm, 'room:create', { name: 'Gus', book: true });
+  await emit(gm, 'room:join', { code: room.code, playerId: room.playerId, key: room.key });
+  const me = await emit(pl, 'room:join', { code: room.code, name: 'Vanja' });
+  await emit(gm, 'map:settings', { fog: false });
+  await emit(gm, 'token:add', { label: 'El Tigre (vinte-e-um)', icon: 'dealer', x: 10, y: 5 });
+  let wait = nextState(pl, (s) => s.tokens.some((t) => t.owner === me.playerId));
+  await emit(pl, 'token:add', { x: 6, y: 5 });
+  const st = await wait;
+  assert.equal(st.table.tiger, true, 'on by default');
+  const mine = st.tokens.find((t) => t.owner === me.playerId);
+  wait = nextState(pl, (s) => s.bj);
+  await emit(pl, 'token:move', { id: mine.id, x: 9, y: 5 });
+  assert.ok((await wait).bj);
+  gm.close(); pl.close();
+});
+
+test('a player cannot drop their token on a square another token stands on', async () => {
+  const gm = io(url), pl = io(url);
+  const room = await emit(gm, 'room:create', { name: 'Gus' });
+  await emit(gm, 'room:join', { code: room.code, playerId: room.playerId, key: room.key });
+  const me = await emit(pl, 'room:join', { code: room.code, name: 'Vanja' });
+  await emit(gm, 'map:settings', { fog: false });
+  await emit(gm, 'token:add', { label: 'Chefão', x: 10, y: 5 });
+  await emit(gm, 'token:add', { label: 'Ogro', x: 14, y: 5, size: 2 });
+  let wait = nextState(pl, (s) => s.tokens.some((t) => t.owner === me.playerId));
+  await emit(pl, 'token:add', { x: 6, y: 5 });
+  let st = await wait;
+  const mine = st.tokens.find((t) => t.owner === me.playerId);
+  assert.equal((await emit(pl, 'token:move', { id: mine.id, x: 10, y: 5 })).error, 'That square is taken.');
+  const big = st.tokens.find((t) => t.label === 'Ogro');
+  if (big.size === 2) assert.ok((await emit(pl, 'token:move', { id: mine.id, x: 15, y: 6 })).error, 'any square of a big token');
+  st = await new Promise((r) => { pl.once('state', r); emit(pl, 'chat', { text: 'where am I?' }); });
+  assert.deepEqual([st.tokens.find((t) => t.id === mine.id).x, st.tokens.find((t) => t.id === mine.id).y], [6, 5]);
+  assert.ok((await emit(pl, 'token:move', { id: mine.id, x: 11, y: 5 })).ok, 'the square next to him is fine');
+  const npc = st.tokens.find((t) => t.label === 'Chefão');
+  assert.ok((await emit(gm, 'token:move', { id: npc.id, x: 11, y: 5 })).ok, 'the GM can still stack tokens');
+  gm.close(); pl.close();
+});
