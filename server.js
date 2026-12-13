@@ -241,7 +241,16 @@ const items = createItemHelpers({ uid, addLog, broadcast: (r) => broadcast(r), e
 // Used by other features (e.g. sector maps) to hand a found thing to a player.
 export const giveLoot = items.giveLoot;
 
+// walking sends a step every ~180 ms per player: gather them into one update
+const FACING = ['down', 'left', 'right', 'up'];
+const soon = new Map();
+function broadcastSoon(room) {
+  if (soon.has(room.code)) return;
+  soon.set(room.code, setTimeout(() => broadcast(room), 40));
+}
 function broadcast(room) {
+  clearTimeout(soon.get(room.code));
+  soon.delete(room.code);
   for (const s of live.get(room.code) || []) {
     const p = room.players[s.data.pid];
     if (p) s.emit('state', view(room, p, s));
@@ -648,10 +657,18 @@ io.on('connection', (socket) => {
 
   const canTouch = (p, tok) => tok && (p.isGM || tok.owner === p.id || tok.handler === p.id);
 
-  on('token:move', {}, (room, p, { id, x, y }) => {
+  on('token:move', {}, (room, p, { id, x, y, dir, step }) => {
     const tok = room.tokens[id];
     if (!canTouch(p, tok)) return { error: 'Not your token.' };
     const nx = int(x, 0, room.map.cols - tok.size), ny = int(y, 0, room.map.rows - tok.size);
+    if (FACING.includes(dir)) tok.dir = dir;
+    step = !!step;
+    if (step && Math.max(Math.abs(nx - tok.x), Math.abs(ny - tok.y)) > 1) {
+      broadcast(room);
+      return { error: 'Too far: up to {n} squares per move.', args: { n: 1 } };
+    }
+    // turning on the spot (walking into a wall) only shows the new facing
+    if (step && nx === tok.x && ny === tok.y) return broadcastSoon(room);
     const sector = activeSector(room);
     // on a sector map players walk a few squares at a time and never through walls
     const rule = sector && tokenOnMap(room, tok) ? sectorMove(sector, tok, nx, ny, p.isGM) : { ok: true };
@@ -666,16 +683,19 @@ io.on('connection', (socket) => {
     try {
       if (tok.handler && !p.isGM && room.table?.fight)
         throw new Error('Em combate, peça ao mestre para mover o cão.');
-      march(room, p, tok, nx, ny);
+      march(room, p, tok, nx, ny, step);
     } catch (err) {
       broadcast(room);
       return { error: err.message };
     }
     tok.x = nx;
     tok.y = ny;
+    const before = JSON.stringify([room.bj, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length]);
     if (sector) sectors.explore(room, sector, tok, p);
     if (room.table.tiger && !room.table.fight) blackjack.onMove(room, tok);
-    broadcast(room);
+    // a plain step is sent a moment later with the next ones; a find or a deal goes out at once
+    if (step && before === JSON.stringify([room.bj, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length])) broadcastSoon(room);
+    else broadcast(room);
   });
 
   on('token:update', {}, (room, p, t) => {

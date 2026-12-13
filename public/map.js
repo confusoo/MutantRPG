@@ -4,6 +4,8 @@
 import { nightLayer } from './night.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
+import { walks, frameCanvas } from './walkers.js';
+import { Walker, STEP_MS } from './walk.js';
 import { reachable, checkMove, effective, BLOCK, blockedBy } from '/shared/sector-rules.js';
 
 export class MapView {
@@ -26,6 +28,10 @@ export class MapView {
     this.layers = []; // cached scenery drawn at the same zoom as tokens
     this.groundKey = '';
     this.brush = '.';
+    this.glides = new Map(); // token id -> { fx, fy, start, n }: a step shown as a short walk
+    this.strides = new Map(); // token id -> steps taken, to alternate the feet
+    this.serverPos = new Map(); // token id -> where the server last put it
+    this.walker = new Walker(this);
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     canvas.addEventListener('pointerdown', (e) => this.down(e));
@@ -45,6 +51,8 @@ export class MapView {
     this.lastLight = 0;
     const loop = (now) => {
       const flicker = this.night && !this.reducedMotion.matches && now - this.lastLight >= 100 && canvas.clientWidth;
+      this.walker.tick(now);
+      if (this.glides.size) this.dirty = true;
       if (this.dirty || this.pings.length || this.impact || flicker) {
         this.draw();
         this.lastLight = now;
@@ -72,6 +80,16 @@ export class MapView {
     ) {
       this.impact = { target, hit: last.hit, damage: last.damage, start: performance.now() };
       this.addPing(target.x + target.size / 2, target.y + target.size / 2, last.hit ? '#f47e50' : '#a9d8bd');
+    }
+    const before = new Map((this.state?.tokens || []).map((t) => [t.id, t]));
+    for (const t of state.tokens) {
+      this.serverPos.set(t.id, { x: t.x, y: t.y });
+      const own = this.walker.owns(t.id);
+      if (own) Object.assign(t, own); // our own steps run ahead of the server
+      const old = before.get(t.id);
+      if (!own && old && (old.x !== t.x || old.y !== t.y) && Math.max(Math.abs(old.x - t.x), Math.abs(old.y - t.y)) <= 1)
+        this.glideFrom(t.id, old.x, old.y);
+      else if (!own && old && (old.x !== t.x || old.y !== t.y)) this.glides.delete(t.id);
     }
     this.state = state;
     const sec = state.sector;
@@ -102,6 +120,32 @@ export class MapView {
     }
     this.lastEye = position;
     this.dirty = true;
+  }
+
+  // show a token walking from (fx, fy) to where it is now
+  glideFrom(id, fx, fy) {
+    const g = this.glides.get(id), now = performance.now();
+    // already walking: start the new step from where it is drawn now
+    if (g) {
+      const p = this.glidePos(id, now);
+      if (p) [fx, fy] = [p.x, p.y];
+    }
+    const n = (this.strides.get(id) || 0) + 1;
+    this.strides.set(id, n);
+    this.glides.set(id, { fx, fy, start: now, n });
+    this.dirty = true;
+  }
+
+  // where a gliding token is drawn (in cells), or null when it stands still
+  glidePos(id, now = performance.now()) {
+    const g = this.glides.get(id), t = this.state?.tokens.find((x) => x.id === id);
+    if (!g || !t) return null;
+    const k = Math.min(1, (now - g.start) / STEP_MS);
+    if (k >= 1 && now - g.start > STEP_MS + 90) {
+      this.glides.delete(id);
+      return null;
+    }
+    return { x: g.fx + (t.x - g.fx) * k, y: g.fy + (t.y - g.fy) * k, k, n: g.n };
   }
 
   // players on a big sector map: start zoomed in on their own token
@@ -228,6 +272,7 @@ export class MapView {
     }
     const t = this.tokenAt(w);
     if (t) this.inspectStart = { t, x: e.clientX, y: e.clientY };
+    if (t && this.canMove(t)) this.walker.pilot = t.id;
     if (t && this.canMove(t)) {
       this.drag = { type: 'token', t, ox: w.x - t.x * this.g, oy: w.y - t.y * this.g, wx: t.x * this.g, wy: t.y * this.g, reach: this.reachOf(t) };
       this.c.style.cursor = 'grabbing';
@@ -295,6 +340,7 @@ export class MapView {
       } else {
         t.x = nx;
         t.y = ny;
+        this.walker.dropped(t.id);
         this.api.moveToken(t.id, t.x, t.y);
       }
     }
@@ -468,11 +514,16 @@ export class MapView {
     }
 
     // tokens
-    for (const t of tokens) {
+    const clock = performance.now();
+    // lower on the screen = in front
+    const order = tokens.map((t) => ({ t, p: this.glidePos(t.id, clock) })).sort((a, b) => (a.p?.y ?? a.t.y) + a.t.size - ((b.p?.y ?? b.t.y) + b.t.size));
+    for (const { t, p } of order) {
       const dragging = this.drag?.type === 'token' && this.drag.t.id === t.id;
-      const x = dragging ? this.drag.wx : t.x * g,
-        y = dragging ? this.drag.wy : t.y * g;
-      this.drawToken(t, x, y, g * t.size);
+      const x = dragging ? this.drag.wx : (p ? p.x : t.x) * g,
+        y = dragging ? this.drag.wy : (p ? p.y : t.y) * g;
+      // two steps, each half a stride on one foot, then standing
+      const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
+      this.drawToken(t, x, y, g * t.size, foot);
     }
 
     // A short, local animation of the authoritative result.
@@ -581,7 +632,7 @@ export class MapView {
     }
   }
 
-  drawToken(t, x, y, s) {
+  drawToken(t, x, y, s, foot = 0) {
     const { ctx } = this;
     const r = s / 2 - 4, cx = x + s / 2, cy = y + s / 2;
     const redraw = () => (this.dirty = true);
@@ -605,7 +656,8 @@ export class MapView {
       ctx.lineWidth = Math.max(2, s * 0.035);
       ctx.stroke();
       ctx.imageSmoothingEnabled = false;
-      if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05, s, s);
+      if (walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', foot), x, y - s * 0.05, s, s);
+      else if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05, s, s);
     } else {
       ctx.shadowColor = 'rgba(0,0,0,0.7)';
       ctx.shadowBlur = 8;

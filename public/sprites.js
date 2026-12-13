@@ -27,7 +27,7 @@ const inks = {
   z: '995089',
   Z: 'f59bb1',
 };
-const clothes = {
+export const clothes = {
   enforcer: 'rRo',
   gearhead: 'lyw',
   stalker: 'maf',
@@ -57,8 +57,8 @@ const clothes = {
   dealer: 'roy',
 };
 const masks = Object.create(null);
-export function pixels(id) {
-  if (masks[id]) return masks[id];
+// The front view as ink letters (see `inks`), '' = transparent.
+export function letters(id) {
   const grid = Array.from({ length: 32 }, () => Array(32).fill(''));
   const dot = (x, y, c) => {
     if (grid[y] && x >= 0 && x < 32) grid[y][x] = c;
@@ -435,11 +435,18 @@ export function pixels(id) {
       }),
     );
   }
-  return (masks[id] = grid.map((row, y) =>
+  return grid;
+}
+// letters -> colours, with a dark outline around the figure
+export function ink(grid) {
+  return grid.map((row, y) =>
     row.map((v, x) =>
       v ? '#' + inks[v] : grid[y - 1]?.[x] || grid[y + 1]?.[x] || row[x - 1] || row[x + 1] ? '#16151c' : '',
     ),
-  ));
+  );
+}
+export function pixels(id) {
+  return (masks[id] ||= ink(letters(id)));
 }
 const urls = new Map();
 export function spriteUrl(id) {

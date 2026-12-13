@@ -45,7 +45,9 @@ function sort(list) {
 function range(d, scale) {
   return d <= 1 ? 0 : d <= scale ? 1 : d <= Math.max(15, scale) ? 2 : 3;
 }
-export function march(r, p, t, x, y) {
+// step = one square walked with the keyboard or joystick: one manoeuvre pays
+// for a stride of 2 squares (4 when fast), the same rate as a drag
+export function march(r, p, t, x, y, step = false) {
   const f = r.table?.fight;
   if (!f || p.isGM || (x === t.x && y === t.y)) return;
   const b = f.turn[t.id],
@@ -60,6 +62,20 @@ export function march(r, p, t, x, y) {
       !Object.keys(r.table.jobs).length,
     'Aguarde seu turno ou resolva a ação.',
   );
+  if (step) {
+    if (b.stride > 0) b.stride--;
+    else {
+      fail(b.moves + (b.action && !down(s) ? 1 : 0) >= 1 && (b.strides || 0) < 2, 'Manobras insuficientes.');
+      if (b.moves < 1) b.action = false;
+      b.moves = Math.max(0, b.moves - 1);
+      b.strides = (b.strides || 0) + 1;
+      b.stride = (b.fast ? 4 : 2) - 1;
+    }
+    b.cover = 0;
+    b.aim = 0;
+    return;
+  }
+  b.stride = 0;
   const sec = activeSector(r);
   const distance = sec
     ? reachable(effective(sec.tiles, sec.cols, sec.walls), sec.cols, sec.rows, t, 8).get(x + ',' + y)
