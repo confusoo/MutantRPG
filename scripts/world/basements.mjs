@@ -3,6 +3,7 @@
 // architecture above explains them. A tunnel may run to the cellar of a second
 // building. Some places go one level deeper.
 import { makeMap } from './kit.mjs';
+import { DEEP } from './stories.mjs';
 import { openUp } from '../../sector-rules.js';
 
 const KINDS = {
@@ -55,7 +56,7 @@ function carve(m, env, b, kind, name) {
   return m.building({ env, name, x: b.x, y: b.y, w: b.w, h: b.h, wall: '#', floor: k.floor, layout: k.layout, door: 'none', windows: false, props: k.props, span: 4 });
 }
 
-export function buildBasements(env, cols, rows, ground, si, out, stories, title) {
+export function buildBasements(env, cols, rows, ground, si, out, title) {
   const plan = BASEMENTS[env];
   if (!plan) return { floors: [], stairs: [] };
   const floors = [], stairs = [];
@@ -64,8 +65,11 @@ export function buildBasements(env, cols, rows, ground, si, out, stories, title)
     const b = out[level.under];
     const main = carve(m, env, b, level.kind, level.name);
     const secrets = [];
-    const clue = (where, n) => secrets.push({ id: `${env}-under-${li}-${n}`, x: where.x, y: where.y, title: 'Documento preservado · ' + level.name, secret: true,
-      text: `${title}: ${stories[(li * 2 + n) % stories.length]} O documento está marcado com o número ${li === 0 ? '047' : '0407'}.` });
+    // the written find of each room, if this level has one (see stories.mjs)
+    const clue = (where, n) => {
+      const text = DEEP[env]?.[li]?.[n];
+      if (text) secrets.push({ id: `${env}-under-${li}-${n}`, x: where.x, y: where.y, title: 'Achado · ' + level.name, secret: true, text });
+    };
     clue(main.clue, 0);
     if (level.link !== undefined) {
       const t = out[level.link];

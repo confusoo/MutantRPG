@@ -96,3 +96,18 @@ test('atlas floors: matching stairs, clear landings, reachable clues', () => {
     }
   }
 });
+
+test('every written find in the atlas is its own text, eight per place', () => {
+  const seen = new Map();
+  for (const env of Object.keys(ENVIRONMENTS)) {
+    const s = loadAtlasSector(env);
+    assert.equal(s.floors[0].secrets.filter((x) => x.id.includes('-secret-')).length, 8, env);
+    for (const f of s.floors) for (const x of f.secrets || []) {
+      assert.ok(!seen.has(x.text), `${env} repeats ${seen.get(x.text)}`);
+      seen.set(x.text, env);
+    }
+  }
+  // whose badge 047 was is said in one place only, the Arca
+  const reveal = [...seen].filter(([t]) => /Ancião/.test(t) && /047/.test(t));
+  assert.deepEqual(reveal.map(([, env]) => env), ['arca']);
+});
