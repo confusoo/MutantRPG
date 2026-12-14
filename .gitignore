@@ -1,3 +1,9 @@
 node_modules/
 data/
 .env
+
+# full-size per-location renders from scripts/review-world.mjs (large; regenerate locally)
+review/*.png
+!review/world-contact-sheet.png
+!review/tile-contact-sheet.png
+!review/browser-*.png
