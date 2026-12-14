@@ -309,10 +309,12 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
       <h4>${t('Brush')}</h4>
       <p class="muted">${t('Pick a tile, then use the 🖌 tool and drag on the map.')}</p>
       <div class="palette">${TILE_INFO.map(([ch, n]) => `<button class="sw ${ch === mapView.brush ? 'on' : ''}" data-sg="tile" data-tile="${esc(ch)}" title="${esc(t(n === 'Brush' ? 'Brush ' : n))}"><img src="${swatch(ch)}" alt="${esc(n)}" class="px" /></button>`).join('')}</div>`;
-    if(sec.env==='arca') {
-      cur.querySelector('[data-sg=fl-up]').parentElement.nextElementSibling.remove();
-      cur.querySelector('[data-sg=fl-up]').parentElement.remove();
-      cur.querySelectorAll('[data-sg=fl-del]').forEach(x=>x.remove());
+    // an Arca saved before the atlas has fixed floors too: no add/remove buttons
+    if (sec.env === 'arca' && !sec.templateId) {
+      const add = cur.querySelector('[data-sg=fl-up]')?.parentElement;
+      add?.nextElementSibling?.remove();
+      add?.remove();
+      cur.querySelectorAll('[data-sg=fl-del]').forEach((x) => x.remove());
     }
     const sel = cur.querySelector('.find-list .sel');
     if (sel && scrolledTo !== selectedItem) { sel.scrollIntoView({ block: 'nearest' }); scrolledTo = selectedItem; }

@@ -11,8 +11,8 @@ untouched until a separate merge request.
 - Atlas cards with previews (`public/world/*.svg`, `catalog.json`), empty
   initial loot, permanent floors, named landmarks, discoverable notes, roof
   fading, visible-chunk drawing, terrain restore and the terrain cache.
-- The layouts are provisional: they repeat the same rows and central cross.
-  Phase 2 replaces them.
+- The first layouts repeated the same rows and central cross. Phase 2
+  replaced them.
 
 ## Phase 1: stabilize (done)
 
@@ -55,6 +55,46 @@ All 19 locations open in one room: 27 ms to open, a 3.0 MB save, server
 start with that save 0.2 s. MySQL stores rooms in `LONGTEXT`, so the size
 fits; each save serializes the whole room.
 
+## Phase 2: a distinct composition for every location (done)
+
+The maps are now authored in `scripts/world/layouts.mjs` with a small kit
+(`scripts/world/kit.mjs`): roads, rivers, bridges, organic patches, walled
+compounds and buildings with real room layouts (hall, split, grid, corridor,
+wings, cells), doors that stay clear, windows, furniture along the walls and
+one written clue each. `node scripts/build-world.mjs` compiles them to
+`maps/*.json` (template version 3). Saved campaigns keep their old maps.
+
+| Location | Composition |
+| --- | --- |
+| Arca do Povo | Original camp untouched; river continues south; walled south district with crop plots, river market, water collectors; east bank across a bridge with workshops, infirmary, archive, observatory; guard posts on the palisade |
+| Campo | Homestead and silo on the farm road, furrowed fields, irrigation canal with feeder ditches and bridges, windbreak, windmill hill, abandoned machinery |
+| Cratera Enorme | Rings from rim to centre (ejecta, terrace, fused glass, rubble slope, pools); switchback descent with sandbags; riskier western route; evacuation convoy |
+| Deserto de Cinzas | Ash dunes, half-buried motorway with wrecks, old street grid showing through, roofs sunk to the eaves, fenced buried playground, radio mast line |
+| Fábricas Abandonadas | One fenced campus: assembly hall with conveyor flow, offices, canteen, chemical store, loading dock with containers and rail spur, power plant with chimneys and steam pipes |
+| Mata Densa | Forest masses with clearings, river from the falls, two bridges, winding trails, cave |
+| Mata Morta | Burn gradient from living west edge to ash centre, dry riverbed with stagnant pools, bells on dead trees, burned hamlet |
+| Matagal | Winding suburban streets, hedged lots, play area, drainage channel to the culvert |
+| Pântano | Water and mud banks, boardwalks between raised buildings, shallows as wet alternative routes, boats at the piers |
+| Povoado | Irregular square with well and statue, streets at odd angles, varied house fronts, cemetery |
+| Ruínas Desabando | Fallen spans across the avenues as cover, sinkholes, rubble slopes, flats with missing façades, parking structure |
+| Ruínas Deterioradas | Commercial avenue with shopfronts on both sides, service alleys behind, restaurant terrace, cinema posters |
+| Ruínas Encobertas | Street grid under vegetation, flooded lane with a footbridge, vine-covered buildings, botanical complex |
+| Ruínas Intactas | Tidy orthogonal block with tree-lined pavements and large intact buildings |
+| A Estação Pura | Double quarantine fence, one checkpoint, decontamination tents, lab wings around the heart |
+| A Outra Arca | Plank-walled settlement with banner streets, assembly hall, older foundations outside the wall |
+| O Culto Nova | Processional way from the south gate with candles and reflecting pools, hidden service passages, pilgrims' camp, stone circle |
+| Os Helldrivers | Racing oval around the compound, straight past the stands, garages, fuel depot, tire walls |
+| Castelo da Ferrugem | Outer wall with corner towers, inner terrace ring with ladders, foundry, prison, throne hall |
+
+Checks added to `test/atlas.test.js`: no location has a blank stretch larger
+than 32 × 32 cells of one tile, and no two locations share more than 35 % of
+their building footprints. All 19 locations pass the browser smoke test.
+Fixed on the way: the GM's sector panel crashed when the Arca was opened from
+the atlas.
+
+The basements are still the generic two-level layout under each location's
+stairs. Phase 3 replaces them.
+
 ## Next
 
-Phase 2: give every surface a distinct composition.
+Phase 3: buildings, interiors and permanent floors.

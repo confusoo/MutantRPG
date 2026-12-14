@@ -24,7 +24,7 @@ const ENV = process.argv[2] || 'fabricas';
       try { await btn.click({ timeout: 6000 }); } catch {}
     };
     const watch = (page, who) => {
-      page.on('pageerror', (e) => problems.push(`${who} page error: ${e.message}`));
+      page.on('pageerror', (e) => problems.push(`${who} page error: ${e.message} ${(e.stack || "").split("\n").slice(1, 3).join(" ")}`));
       page.on('console', (m) => m.type() === 'error' && problems.push(`${who} console: ${m.text()}`));
     };
 
