@@ -159,3 +159,27 @@ test('animated flames, glows and bubbles are found and drawn only in view', () =
   // every atlas place with a burn barrel or a pod has something that moves
   for (const env of ['esp_estacao', 'esp_helldrivers', 'cratera']) assert.ok(animLayer(loadAtlasSector(env), loadAtlasSector(env).cols)?.count > 0, env);
 });
+
+// no two props on a square, none stuck in walls or deep water, none on stairs
+// or a landing; only things that hang on a wall or float may sit there
+test('no overlapping props, and none in walls, water, stairs or landings', () => {
+  const WALL = new Set('#BvhWUCXfZ'.split(''));
+  const ON_WALL = new Set(['window', 'vine', 'poster', 'banner', 'plaque', 'clock', 'photo', 'flag']);
+  const ON_WATER = new Set(['boat', 'reeds', 'net']);
+  for (const env of Object.keys(ENVIRONMENTS)) {
+    const s = loadAtlasSector(env);
+    s.floors.forEach((f, fi) => {
+      const seen = new Map();
+      for (const d of f.details || []) for (let y = d.y; y < d.y + d.h; y++) for (let x = d.x; x < d.x + d.w; x++) {
+        const k = `${x},${y}`, ch = f.tiles[y * s.cols + x], at = `${env} floor ${fi}: ${d.type} at ${k}`;
+        assert.ok(!seen.has(k), `${at} overlaps ${seen.get(k)}`);
+        seen.set(k, d.type);
+        if (WALL.has(ch)) assert.ok(ON_WALL.has(d.type), `${at} is inside a wall`);
+        if (ch === 'w') assert.ok(ON_WATER.has(d.type), `${at} is in deep water`);
+        assert.ok(ch !== 'L' && ch !== 'H', `${at} is on the stairs`);
+      }
+      const start = f.start || (fi === 0 ? s.start : null);
+      if (start) assert.ok(!seen.has(`${start.x},${start.y}`), `${env} floor ${fi}: a prop on the landing`);
+    });
+  }
+});

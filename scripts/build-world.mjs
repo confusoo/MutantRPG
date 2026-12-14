@@ -1,6 +1,6 @@
 // Offline map authoring. Runtime only reads the committed JSON files.
 import {openUp,reachable,effective} from '../sector-rules.js';
-import {makeMap,reconcile} from './world/kit.mjs';
+import {makeMap,reconcile,tidy} from './world/kit.mjs';
 import {LAYOUTS} from './world/layouts.mjs';
 import {buildBasements,BASEMENTS} from './world/basements.mjs';
 import {WORLD_PROPS} from '../public/world-art.js';
@@ -81,7 +81,7 @@ for(let si=0;si<specs.length;si++){
   floors.push(...below.floors);
  }
  floors[0].tiles=cells.join('');
- floors[0].details=reconcile(floors[0].tiles,cols,floors[0].details);
+ floors[0].details=tidy(floors[0].tiles,cols,reconcile(floors[0].tiles,cols,floors[0].details),floors[0].secrets);
  // a clue placed where nobody can walk (deep water in an old heart) moves to the nearest shore
  if(env!=='arca'){
   const walk=reachable(effective(floors[0].tiles,cols,{},false),cols,rows,start,0),cand=[...walk.keys()].map(k=>k.split(',').map(Number));
