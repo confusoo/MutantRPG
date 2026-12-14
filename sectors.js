@@ -1210,7 +1210,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
   if (p.isGM)
     out.sectors = Object.values(room.sectors || {})
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-      .map(({ id, name, env, cols, rows, seed, rot, items, floors }) => ({ id, name, env, cols, rows, seed, rot, found: items.filter((i) => i.found).length, total: items.length, floors: floors?.length || 1 }));
+      .map(({ id, name, env, cols, rows, seed, rot, items, floors, templateId }) => ({ id, name, env, cols, rows, seed, rot, templateId, found: items.filter((i) => i.found).length, total: items.length, floors: floors?.length || 1 }));
   return out;
 }
 
@@ -1345,7 +1345,9 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
 
   const getSector = (room, id) => room.sectors?.[id] || null;
 
-  on('sector:generate', { gm: true }, (room, _p, o) => {
+  // opening an atlas location: the stored template, never a random map.
+  // 'sector:generate' stays as the old name of this event for older clients.
+  const openAtlas = (room, _p, o) => {
     ensureSectors(room);
     if (Object.keys(room.sectors).length >= 60) return { error: 'Too many sectors. Delete some first.' };
     const env = str(o.env, 30);
@@ -1366,13 +1368,29 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     if (o.open) switchTo(room, s.id);
     broadcast(room);
     return { ok: true, id: s.id };
-  });
+  };
 
-  // regenerate the terrain of an existing sector (new seed), keeping its name
-  on('sector:restore', {gm:true}, (room,_p,{id}) => {
+  on('atlas:open', { gm: true }, openAtlas);
+  on('sector:generate', { gm: true }, openAtlas);
+
+  // bring back the stored terrain and props; loot, fog and discoveries stay.
+  // With preview, only report what would change.
+  on('sector:restore', {gm:true}, (room,_p,{id,preview}) => {
     const s=getSector(room,id), original=s && loadAtlasSector(s.templateId);
     if(!original)return {error:'Este mapa não pertence ao atlas.'};
     ensureFloors(s);
+    if(preview){
+      const changes=s.floors.map((f,i)=>{
+        const source=original.floors.find(o=>o.level===f.level);
+        const tiles=i===s.floor?s.tiles:f.tiles, walls=i===s.floor?s.walls:f.walls, details=i===s.floor?s.details:f.details;
+        let cells=0;if(source)for(let k=0;k<source.tiles.length;k++)if(tiles[k]!==source.tiles[k])cells++;
+        // props that differ from the stored ones, in either direction
+        const key=(d)=>`${d.type}@${d.x},${d.y}`, now=new Set((details||[]).map(key)), was=new Set((source?.details||[]).map(key));
+        let props=0;for(const k of now)if(!was.has(k))props++;for(const k of was)if(!now.has(k))props++;
+        return {floor:f.name,cells,walls:Object.keys(walls||{}).length,props};
+      });
+      return {ok:true,changes};
+    }
     for(let i=0;i<s.floors.length;i++){
       const target=s.floors[i], source=original.floors.find(f=>f.level===target.level);
       if(!source)continue;

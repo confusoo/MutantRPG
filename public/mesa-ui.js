@@ -1452,7 +1452,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       const currentArk = S.sectors.find((x) => x.env === 'arca');
       const result = currentArk
         ? await send('sector:switch', { id: currentArk.id })
-        : await send('sector:generate', { env: 'arca', open: true });
+        : await send('atlas:open', { env: 'arca', open: true });
       if (result?.ok) {
         close();
         mapView.fit();

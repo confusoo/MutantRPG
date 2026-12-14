@@ -97,10 +97,15 @@ for(let si=0;si<specs.length;si++){
  delete s.camp;if(env==='arca')s.camp=old.camp;
  writeFileSync(`maps/${env}.json`,JSON.stringify(s));
  const colors={'.':'#746048',',':'#777348',';':'#4a613b','"':'#3f5530','T':'#2f4426','t':'#4d4134','_':'#414345','-':'#8a8a78','l':'#77776c','r':'#6d6258','s':'#4a4540','a':'#999082','d':'#85704f','w':'#2f525a','~':'#4b7172','%':'#4a3f2e','j':'#5b6b3a','R':'#719444','o':'#6c6a63','G':'#8fb0b0','B':'#925e46','W':'#806749','h':'#785d4e','v':'#5d6e45','#':'#8b8b86','U':'#7a4c32','C':'#5a5550','X':'#252b2a','I':'#aaa18b','N':'#8c6b46','x':'#777d7a','k':'#9b7a4d','f':'#5c5446','y':'#6a8f96','e':'#4e3b2a','S':'#4e3b2a','K':'#7b5a38','g':'#8a6a3c','c':'#6e3f2f','m':'#4f5552','E':'#3d3a33','A':'#5a524a','P':'#20201f','n':'#9c8a5c','z':'#3a4a22','u':'#8d6f7d','b':'#d6cfbf','D':'#7d6a4c','H':'#3b5c66','L':'#c9b27c','O':'#141414','p':'#6d6f6a','F':'#d57a2c'};
- let svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cols} ${rows}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="${colors[ground]||'#615e45'}"/>`;
- for(let y=0;y<rows;y++){let st=0;for(let x=1;x<=cols;x++)if(x===cols||cells[y*cols+x]!==cells[y*cols+st]){const ch=cells[y*cols+st];if(ch!==ground)svg+=`<path fill="${colors[ch]||'#615e45'}" d="M${st} ${y}h${x-st}v1H${st}z"/>`;st=x}}
- svg+='</svg>';writeFileSync(`public/world/${env}.svg`,svg);
- catalog.push({id:env,name,cols,rows,floors:floors.length,landmarks:labels.filter(l=>names.split('|').includes(l.text)),preview:`/world/${env}.svg`});
+ const toSvg=(tiles,bg)=>{
+  let svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cols} ${rows}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="${colors[bg]||'#615e45'}"/>`;
+  for(let y=0;y<rows;y++){let st=0;for(let x=1;x<=cols;x++)if(x===cols||tiles[y*cols+x]!==tiles[y*cols+st]){const ch=tiles[y*cols+st];if(ch!==bg)svg+=`<path fill="${colors[ch]||'#615e45'}" d="M${st} ${y}h${x-st}v1H${st}z"/>`;st=x}}
+  return svg+'</svg>';
+ };
+ writeFileSync(`public/world/${env}.svg`,toSvg(cells,ground));
+ // one small plan per floor, for the GM's floor list and minimap
+ const floorList=floors.map((f,i)=>{const preview=i?`/world/${env}-${i}.svg`:`/world/${env}.svg`;if(i)writeFileSync(`public/world/${env}-${i}.svg`,toSvg(f.tiles,'X'));return {level:f.level,name:f.name,preview};});
+ catalog.push({id:env,name,special:env.startsWith('esp_'),cols,rows,floors:floors.length,floorList,landmarks:labels.filter(l=>names.split('|').includes(l.text)),preview:`/world/${env}.svg`});
 }
 writeFileSync('public/world/catalog.json',JSON.stringify(catalog));
 console.log(`Authored ${catalog.length} maps with ${catalog.reduce((a,b)=>a+b.cols*b.rows,0)} surface cells.`);

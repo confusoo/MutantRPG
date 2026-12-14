@@ -109,15 +109,25 @@ export class MapView {
     if (key !== this.groundKey) {
       this.groundKey = key;
       this.layers = [];
-      this.ground = sec ? renderSector({ layers: this.layers, camp: sec.camp, tiles: sec.tiles, cols: state.map.cols, rows: state.map.rows, below: sec.below, details:sec.details }) : null;
-      if(this.ground){
-        const source=this.ground,chunks=[];
-        for(let y=0;y<source.height;y+=512)for(let x=0;x<source.width;x+=512){
-          const canvas=document.createElement('canvas');canvas.width=Math.min(512,source.width-x);canvas.height=Math.min(512,source.height-y);
-          canvas.getContext('2d').drawImage(source,x,y,canvas.width,canvas.height,0,0,canvas.width,canvas.height);
-          chunks.push({canvas,x:x/16,y:y/16,w:canvas.width/16,h:canvas.height/16});
+      const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
+      this.ground = null;
+      if (sec?.camp) {
+        // the camp paints across the whole map at once: draw it whole, then cut it up
+        const source = renderSector(opts), chunks = [];
+        for (let y = 0; y < source.height; y += 512) for (let x = 0; x < source.width; x += 512) {
+          const canvas = document.createElement('canvas'); canvas.width = Math.min(512, source.width - x); canvas.height = Math.min(512, source.height - y);
+          canvas.getContext('2d').drawImage(source, x, y, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+          chunks.push({ canvas, x: x / 16, y: y / 16, w: canvas.width / 16, h: canvas.height / 16 });
         }
-        this.ground=chunks;
+        this.ground = chunks;
+      } else if (sec) {
+        // other maps: 32×32-cell pieces drawn the first time they come into view,
+        // so opening a large map or painting a tile never redraws all of it
+        const chunks = [];
+        for (let y = 0; y < opts.rows; y += 32) for (let x = 0; x < opts.cols; x += 32)
+          chunks.push({ canvas: null, x, y, w: Math.min(32, opts.cols - x), h: Math.min(32, opts.rows - y) });
+        for (const c of chunks) c.make = () => renderSector({ ...opts, layers: null, region: { x: c.x, y: c.y, w: c.w, h: c.h } });
+        this.ground = chunks;
       }
       if (sec?.id !== prevSector && this.fitted) this.fit();
       if (!light || prevSector !== sec?.id) this.focusPending = !!sec && !state.isGM;
@@ -439,8 +449,13 @@ export class MapView {
       ctx.imageSmoothingEnabled = false;
       const left=-this.cam.x/this.cam.z/g,top=-this.cam.y/this.cam.z/g;
       const right=left+c.clientWidth/this.cam.z/g,bottom=top+c.clientHeight/this.cam.z/g;
-      for(const chunk of this.ground)if(chunk.x+chunk.w>=left&&chunk.x<=right&&chunk.y+chunk.h>=top&&chunk.y<=bottom)
-        ctx.drawImage(chunk.canvas,chunk.x*g,chunk.y*g,chunk.w*g,chunk.h*g);
+      // a few new pieces per frame at most; the rest follow on the next frames
+      let budget = 6;
+      for (const chunk of this.ground) if (chunk.x + chunk.w >= left && chunk.x <= right && chunk.y + chunk.h >= top && chunk.y <= bottom) {
+        if (!chunk.canvas && budget-- > 0) chunk.canvas = chunk.make();
+        if (chunk.canvas) ctx.drawImage(chunk.canvas, chunk.x * g, chunk.y * g, chunk.w * g, chunk.h * g);
+        else this.dirty = true;
+      }
       for (const draw of this.layers) draw(ctx, g);
       drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM);
       ctx.imageSmoothingEnabled = true;
