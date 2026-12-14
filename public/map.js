@@ -3,7 +3,7 @@ import { animLayer } from './world-anim.js';
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
-import { nightLayer } from './night.js';
+import { nightLayer, farLights } from './night.js';
 import { softSight } from './soft-light.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
@@ -438,7 +438,7 @@ export class MapView {
     const { ctx, c } = this;
     const dpr = window.devicePixelRatio || 1;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#0d0b08';
+    ctx.fillStyle = this.night && this.state?.map.dynamicLight && !this.state.isGM ? '#080b14' : '#0d0b08';
     ctx.fillRect(0, 0, c.width, c.height);
     if (!this.state) return;
     const { map, tokens, isGM } = this.state;
@@ -473,7 +473,11 @@ export class MapView {
         for (let y = 0; y < map.rows; y++) if ((x * 7 + y * 13) % 5 === 0) ctx.fillRect(x * g + 6, y * g + 9, g * 0.4, g * 0.25);
     }
 
-    if (this.night) this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now());
+    if (this.night) {
+      const left = -this.cam.x / this.cam.z / g, top = -this.cam.y / this.cam.z / g;
+      this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now(),
+        { left, top, right: left + c.clientWidth / this.cam.z / g, bottom: top + c.clientHeight / this.cam.z / g });
+    }
 
     // tiles being painted (preview until the server confirms)
     if (this.paint?.tile) {
@@ -518,7 +522,8 @@ export class MapView {
     }
 
     // grid
-    ctx.strokeStyle = this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
+    // at the Ark's night the grid stays a faint hint, not a net over the dark
+    ctx.strokeStyle = this.night ? 'rgba(232,220,196,0.035)' : this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
     ctx.lineWidth = 1 / this.cam.z;
     ctx.beginPath();
     for (let x = 0; x <= map.cols; x++) {
@@ -533,6 +538,8 @@ export class MapView {
 
     // fog
     const light = map.dynamicLight && !isGM;
+    // the dark beyond sight: warm black by day, a deep night blue at the Ark's night
+    const dark = this.night ? '8,11,20' : '13,11,8';
     // while our token walks, its pool of light slides along with it instead of
     // jumping a square when the server's new sight arrives
     const eyeTok = light && tokens.filter((t) => t.owner === this.state.me).length === 1 && tokens.find((t) => t.owner === this.state.me);
@@ -547,8 +554,10 @@ export class MapView {
       ctx.imageSmoothingEnabled = true;
       if (!light) ctx.drawImage(this.fogImage(map, isGM), 0, 0, W, H);
       else {
-        const m = this.sightImage(map);
-        ctx.fillStyle = 'rgb(13,11,8)';
+        // the open camp has no one-cell corridors to lose, so it gets a wider blur:
+        // the shadows behind tents and trees come out round instead of boxy
+        const m = this.sightImage(map, dark, this.state.sector?.camp ? 3 : 2);
+        ctx.fillStyle = `rgb(${dark})`;
         if (!m) ctx.fillRect(0, 0, W, H);
         else {
           const bx = m.x * g, by = m.y * g, bw = m.cols * g, bh = m.rows * g;
@@ -563,7 +572,7 @@ export class MapView {
       ctx.restore();
       if (ox || oy) {
         // cover the strip the slide uncovers at the map's edge
-        ctx.fillStyle = '#0d0b08';
+        ctx.fillStyle = `rgb(${dark})`;
         if (ox > 0) ctx.fillRect(0, 0, ox, H);
         if (ox < 0) ctx.fillRect(W + ox, 0, -ox, H);
         if (oy > 0) ctx.fillRect(0, 0, W, oy);
@@ -579,13 +588,18 @@ export class MapView {
         // fully dark a little inside the outermost seen cells, so the rim is a circle, not their stair steps
         const radius=Math.max(eye.size/2+.5,(map.lightRadius||5)-.1)*g;
         const shade=ctx.createRadialGradient(x,y,radius*.35,x,y,radius);
-        shade.addColorStop(0,'rgba(13,11,8,0)');
-        shade.addColorStop(.4,'rgba(13,11,8,.1)');
-        shade.addColorStop(.7,'rgba(13,11,8,.38)');
-        shade.addColorStop(.9,'rgba(13,11,8,.78)');
-        shade.addColorStop(1,'rgba(13,11,8,1)');
+        shade.addColorStop(0,`rgba(${dark},0)`);
+        shade.addColorStop(.4,`rgba(${dark},.1)`);
+        shade.addColorStop(.7,`rgba(${dark},.38)`);
+        shade.addColorStop(.9,`rgba(${dark},.78)`);
+        shade.addColorStop(1,`rgba(${dark},1)`);
         ctx.fillStyle=shade;
         ctx.fillRect(0,0,W,H);
+      }
+      if (this.night) {
+        const left = -this.cam.x / this.cam.z / g, top = -this.cam.y / this.cam.z / g;
+        farLights(ctx, this.night.lights, g, this.reducedMotion.matches ? 0 : performance.now(),
+          { left, top, right: left + c.clientWidth / this.cam.z / g, bottom: top + c.clientHeight / this.cam.z / g });
       }
     }
 
@@ -688,22 +702,24 @@ export class MapView {
   }
 
   // dynamic sight as a soft mask, rebuilt only when what the player sees changes
-  sightImage(map) {
+  sightImage(map, dark = '13,11,8', blur = 2) {
     const { cols, rows, revealed } = map;
     // drawn every frame while walking: skip the signature when the sight is the same object
-    if (this.sightFor === revealed && this.sightSig) return this.sight;
+    const look = dark + '/' + blur;
+    if (this.sightFor === revealed && this.sightLook === look && this.sightSig) return this.sight;
     this.sightFor = revealed;
-    const sig = cols + 'x' + rows + ':' + Object.keys(revealed).filter((k) => revealed[k]).sort().join(';');
+    this.sightLook = look;
+    const sig = look + ':' + cols + 'x' + rows + ':' + Object.keys(revealed).filter((k) => revealed[k]).sort().join(';');
     if (this.sightSig === sig) return this.sight;
     this.sightSig = sig;
-    const s = softSight(cols, rows, revealed, 8, 2);
+    const s = softSight(cols, rows, revealed, 8, blur);
     if (!s) return (this.sight = null);
     const f = this.sight?.canvas || document.createElement('canvas');
     if (f.width !== s.w || f.height !== s.h) { f.width = s.w; f.height = s.h; }
     const fc = f.getContext('2d');
-    const img = fc.createImageData(s.w, s.h);
+    const img = fc.createImageData(s.w, s.h), rgb = dark.split(',').map(Number);
     for (let i = 0, j = 0; i < s.alpha.length; i++, j += 4) {
-      img.data[j] = 13; img.data[j + 1] = 11; img.data[j + 2] = 8; img.data[j + 3] = s.alpha[i];
+      img.data[j] = rgb[0]; img.data[j + 1] = rgb[1]; img.data[j + 2] = rgb[2]; img.data[j + 3] = s.alpha[i];
     }
     fc.putImageData(img, 0, 0);
     return (this.sight = { canvas: f, x: s.x, y: s.y, cols: s.cols, rows: s.rows });
