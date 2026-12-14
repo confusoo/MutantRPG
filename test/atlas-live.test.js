@@ -137,3 +137,24 @@ test('terrain cache: sent once, sent again on change, floor switch, reconnect an
   await emit(t.gm, 'token:move', { id: t.token.id, x: st.tokens.find((k) => k.id === t.token.id).x, y: t.token.y + 1 });
   assert.ok((await wait).sector.tiles);
 });
+
+test('going down the stairs: the group lands by the stairs, each on a free square', async () => {
+  const t = await table('fabricas');
+  const second = connect();
+  const seat2 = await emit(second, 'room:join', { code: t.room.code, name: 'Bo' });
+  await emit(second, 'token:add', { x: 3, y: 3 });
+  const s = loadAtlasSector('fabricas');
+  const wait = nextState(t.gm, (st) => st.sector.floor === 1);
+  await emit(t.gm, 'sector:floor', { op: 'switch', index: 1 });
+  const below = await wait;
+  const mine = below.tokens.filter((k) => k.owner === t.seat.playerId || k.owner === seat2.playerId);
+  assert.equal(mine.length, 2);
+  assert.notDeepEqual([mine[0].x, mine[0].y], [mine[1].x, mine[1].y], 'not stacked');
+  const landing = s.floors[1].start;
+  for (const k of mine) assert.ok(Math.abs(k.x - landing.x) <= 2 && Math.abs(k.y - landing.y) <= 2, 'by the stairs');
+  // and back up: they come out at the stairs on the surface, not at the map edge
+  const up = nextState(t.gm, (st) => st.sector.floor === 0);
+  await emit(t.gm, 'sector:floor', { op: 'switch', index: 0 });
+  const top = (await up).tokens.find((k) => k.owner === t.seat.playerId);
+  assert.ok(Math.abs(top.x - s.floors[0].start.x) <= 2 && Math.abs(top.y - s.floors[0].start.y) <= 2);
+});

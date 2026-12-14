@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { io } from 'socket.io-client';
-import { ENVIRONMENTS, TILES, generateSector, generateFloor } from '../sectors.js';
+import { ENVIRONMENTS, TILES, generateSector, generateFloor, loadAtlasSector } from '../sectors.js';
 import { reachable, checkMove, sight, fits, effective } from '../sector-rules.js';
 
 test('every environment makes a full, deterministic sector with finds off the entry edge', () => {
@@ -200,7 +200,7 @@ test('GM switches sectors; players only see finds they walk up to', async () => 
   wait = nextState(gm, (s) => s.sector.floors[s.sector.floor].level === -1);
   await emit(gm, 'sector:floor', { op: 'switch', index: fl.index });
   g = await wait;
-  assert.equal(g.sector.floors.length, 3);
+  assert.equal(g.sector.floors.length, loadAtlasSector('ruinas_deterioradas').floors.length, 'the permanent floors of this location');
   assert.ok(g.sector.tiles.includes('L'), 'stairs down');
   assert.ok(g.tokens.some((t) => t.owner === me.playerId), 'players go along');
   await emit(gm, 'token:add', { label: 'Cellar rat', x: 20, y: 20 });

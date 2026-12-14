@@ -1,7 +1,8 @@
 // Offline map authoring. Runtime only reads the committed JSON files.
-import {openUp} from '../sector-rules.js';
+import {openUp,reachable,effective} from '../sector-rules.js';
 import {makeMap} from './world/kit.mjs';
 import {LAYOUTS} from './world/layouts.mjs';
+import {buildBasements,BASEMENTS} from './world/basements.mjs';
 import {WORLD_PROPS} from '../public/world-art.js';
 import {generateSector} from '../sectors.js';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
@@ -58,29 +59,32 @@ for(let si=0;si<specs.length;si++){
  let cells=openUp(m.cells.join(''),cols,rows,[start]).split('');
  const floors=[];
  floors.push({level:0,name:'Superfície',tiles:'',items:[],labels,details,buildings,secrets,revealed:{}});
- if(stairs){
-  // Two permanent sublevels below the stairs. Phase 3 replaces these with sector-specific basements.
-  for(const f of [1,2]){
-   const t=Array(cols*rows).fill('X'),ds=[],ls=[],ss=[];
-   const set=(x,y,c)=>{if(x>=0&&y>=0&&x<cols&&y<rows)t[y*cols+x]=c};
-   const x0=Math.max(2,Math.min(stairs.x-10,cols-96)),y0=Math.max(10,Math.min(stairs.y,rows-12));
-   for(let x=Math.min(x0+8,stairs.x);x<Math.min(cols-2,x0+92);x++)for(let dy=0;dy<3;dy++)set(x,y0+dy,'x');
-   for(let j=0;j<4;j++){
-    const x=x0+j*23,y=y0-8;
-    for(let yy=y;yy<y+18;yy++)for(let xx=x;xx<x+20;xx++)set(xx,yy,'x');
-    for(let xx=x;xx<x+20;xx++){set(xx,y,'#');set(xx,y+17,'#')}
-    for(let yy=y;yy<y+18;yy++){set(x,yy,'#');set(x+19,yy,'#')}
-    for(let dy=0;dy<3;dy++){set(x,y0+dy,'x');set(x+19,y0+dy,'x')}
-    ds.push({type:['generator','archive','pump','console'][j],x:x+3,y:y+3,w:2,h:2,v:si%10});
-    ls.push({x:x+5,y:y+6,text:['Reservas','Arquivo fechado','Manutenção','Sala de escuta'][j]});
-    ss.push({id:`${env}-depth-${f}-${j}`,x:x+5,y:y+7,title:'Documento preservado',text:`${name}: ${stories.split('|')[j]} O documento está marcado com o número ${f===1?'047':'0407'}.`,secret:true});
-   }
-   const landing={x:stairs.x,y:y0};set(landing.x,landing.y,'L');
-   floors.push({level:-f,name:f===1?'Subsolo · manutenção':'Subsolo · arquivo',tiles:t.join(''),items:[],labels:ls,details:ds,buildings:[],secrets:ss,revealed:{},start:landing});
-   if(f===1)cells[stairs.y*cols+stairs.x]='L';
-  }
+ // Permanent floors under the building that explains them (scripts/world/basements.mjs).
+ const below=buildBasements(env,cols,rows,ground,si,out,stories.split('|'),name);
+ if(below.floors.length){
+  const up=below.stairs[0].up;
+  // the stairs and the squares around them stay clear of furniture
+  const b=out[BASEMENTS[env][0].under],tally={};
+  for(let y=b.y+1;y<b.y+b.h-1;y++)for(let x=b.x+1;x<b.x+b.w-1;x++)tally[cells[y*cols+x]]=(tally[cells[y*cols+x]]||0)+1;
+  const floorTile=Object.entries(tally).sort((p,q)=>q[1]-p[1])[0][0];
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const k=(up.y+dy)*cols+up.x+dx;if('eSyFDmcg'.includes(cells[k]))cells[k]=floorTile;}
+  cells[up.y*cols+up.x]='L';
+  floors[0].start=up;
+  floors[0].details=details.filter(d=>!(d.x===up.x&&d.y===up.y));
+  floors[0].secrets=secrets.filter(d=>!(d.x===up.x&&d.y===up.y));
+  floors[0].labels.push({x:up.x,y:up.y-1,text:'▼ '+below.floors[0].name});
+  floors.push(...below.floors);
  }
  floors[0].tiles=cells.join('');
+ // a clue placed where nobody can walk (deep water in an old heart) moves to the nearest shore
+ if(env!=='arca'){
+  const walk=reachable(effective(floors[0].tiles,cols,{},false),cols,rows,start,0),cand=[...walk.keys()].map(k=>k.split(',').map(Number));
+  for(const c of floors[0].secrets){
+   if([-1,0,1].some(dy=>[-1,0,1].some(dx=>walk.has(`${c.x+dx},${c.y+dy}`))))continue;
+   const [x,y]=cand.reduce((b,p)=>Math.hypot(p[0]-c.x,p[1]-c.y)<Math.hypot(b[0]-c.x,b[1]-c.y)?p:b);
+   Object.assign(c,{x,y});
+  }
+ }
  if(env==='arca'){
   // Keep the existing hatch destinations and underground story layout.
   for(const f of old.floors.filter(f=>f.level!==0&&f.tiles)){
@@ -89,7 +93,7 @@ for(let si=0;si<specs.length;si++){
   }
   for(const it of generateSector({env:'arca',seed:42}).items.filter(i=>i.kind==='note'))secrets.push({id:it.id,x:it.x,y:it.y,title:it.name,text:it.story||it.name,secret:true});
  }
- const s={...old,name,cols,rows,templateId:env,templateVersion:3,tiles:cells.join(''),items:[],labels:[...(env==='arca'?old.labels:[]),...labels],details,buildings,secrets,revealed:{},walls:{},floors,floor:0,start,seed:1};
+ const s={...old,name,cols,rows,templateId:env,templateVersion:4,tiles:cells.join(''),items:[],labels:[...(env==='arca'?old.labels:[]),...labels],details:floors[0].details,buildings,secrets:floors[0].secrets,revealed:{},walls:{},floors,floor:0,start,seed:1};
  delete s.camp;if(env==='arca')s.camp=old.camp;
  writeFileSync(`maps/${env}.json`,JSON.stringify(s));
  const colors={'.':'#746048',',':'#777348',';':'#4a613b','"':'#3f5530','T':'#2f4426','t':'#4d4134','_':'#414345','-':'#8a8a78','l':'#77776c','r':'#6d6258','s':'#4a4540','a':'#999082','d':'#85704f','w':'#2f525a','~':'#4b7172','%':'#4a3f2e','j':'#5b6b3a','R':'#719444','o':'#6c6a63','G':'#8fb0b0','B':'#925e46','W':'#806749','h':'#785d4e','v':'#5d6e45','#':'#8b8b86','U':'#7a4c32','C':'#5a5550','X':'#252b2a','I':'#aaa18b','N':'#8c6b46','x':'#777d7a','k':'#9b7a4d','f':'#5c5446','y':'#6a8f96','e':'#4e3b2a','S':'#4e3b2a','K':'#7b5a38','g':'#8a6a3c','c':'#6e3f2f','m':'#4f5552','E':'#3d3a33','A':'#5a524a','P':'#20201f','n':'#9c8a5c','z':'#3a4a22','u':'#8d6f7d','b':'#d6cfbf','D':'#7d6a4c','H':'#3b5c66','L':'#c9b27c','O':'#141414','p':'#6d6f6a','F':'#d57a2c'};

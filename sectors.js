@@ -1437,10 +1437,10 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       if (s.env === 'arca') {
         room.map.fog = currentLevel(room)!==0;
         gatherArk(room,s,hatch);
-      } else for (const t of Object.values(room.tokens)) if (t.owner) {
-        if (s.templateId) {const landing=s.floors[s.floor].start || s.start;t.x=landing.x;t.y=landing.y;}
-        explore(room,s,t,null);
-      }
+      } else if (s.templateId) {
+        // the group arrives by the stairs and spreads to the nearest free squares
+        gatherArk(room, s, s.floors[s.floor].start || s.start);
+      } else for (const t of Object.values(room.tokens)) if (t.owner) explore(room,s,t,null);
       addLog(room, s.env==='arca'?{type:'system',text:'O grupo mudou de andar.'}:{ type: 'system', text: '🪜 {from} → {to}.', args: { from, to: s.floors[idx].name } });
     } else if ((s.templateId || s.env==='arca') && ['add','remove'].includes(o.op)) {
       return {error:'Este local possui andares permanentes.'};
