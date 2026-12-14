@@ -1,4 +1,5 @@
 import { drawRoofs } from './world-art.js';
+import { animLayer } from './world-anim.js';
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
@@ -52,7 +53,7 @@ export class MapView {
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.lastLight = 0;
     const loop = (now) => {
-      const flicker = this.night && !this.reducedMotion.matches && now - this.lastLight >= 100 && canvas.clientWidth;
+      const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= 90 && canvas.clientWidth;
       this.walker.tick(now);
       this.chaseCam(now);
       if (this.glides.size) this.dirty = true;
@@ -108,6 +109,8 @@ export class MapView {
     else if (!this.night || key !== this.groundKey) this.night = nightLayer(sec.tiles,state.map.cols,state.map.rows);
     if (key !== this.groundKey) {
       this.groundKey = key;
+      this.anim = sec ? animLayer(sec, state.map.cols) : null;
+      this.animSeen = 0;
       this.layers = [];
       const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
       this.ground = null;
@@ -457,6 +460,8 @@ export class MapView {
         else this.dirty = true;
       }
       for (const draw of this.layers) draw(ctx, g);
+      // flames, lamp glow, bubbles: still when the device asks for less motion
+      if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
       drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM);
       ctx.imageSmoothingEnabled = true;
     } else if (this.bg) ctx.drawImage(this.bg, 0, 0);

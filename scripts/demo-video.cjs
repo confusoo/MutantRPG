@@ -134,7 +134,8 @@ const emit = (s, ev, p) => new Promise((r) => s.emit(ev, p, r));
 
     // 5. other places
     for (const [env, x, y, text] of [
-      ['esp_estacao', 80, 30, 'A Estação Pura: cápsulas no laboratório clínico.'],
+      ['esp_estacao', 80, 30, 'A Estação Pura: cápsulas no laboratório, com bolhas subindo.'],
+      ['esp_outra_arca', 151, 34, 'A Outra Arca: barris queimando, carroças e bancas. O fogo e as velas se mexem.'],
       ['povoado', 86, 60, 'O Povoado: bancas na praça, árvores e carros nas ruas.'],
       ['esp_helldrivers', 40, 28, 'Helldrivers: as motos na garagem dos campeões.'],
       ['deserto', 86, 85, 'Deserto de Cinzas: os carros e ônibus da evacuação, abandonados na cinza.'],

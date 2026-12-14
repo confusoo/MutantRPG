@@ -200,8 +200,18 @@ or clues).
 - Contact sheet by category: `review/tile-contact-sheet.png` (each prop
   plain, two variants and worn).
 
-Not done from the plan: animation (fire, lamps, water) and the "830 assets"
-count. There are 96 props with a few honest variants each, not 830.
+Not done from the plan: the "830 assets" count. There are 98 props with a
+few honest variants each, not 830.
+
+### Animation (added after phase 8)
+
+- `public/world-anim.js` draws what moves, over the cached terrain and under
+  roofs and fog: flames on campfires and on the new burn barrels, the glow of
+  candles, working lamps and the Culto's altars, bubbles in rot pools and in
+  the Estação's pods. Only what is in view is drawn, every 90 ms, and only
+  while something animated is in view. With "reduce motion" on, it is still.
+- New props: `firebarrel` (burn barrel, blocks walking) and `cart` (2 × 1
+  hand cart), placed in 12 locations through `large.mjs`.
 
 ## Phase 8: final acceptance (done)
 
