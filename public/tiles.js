@@ -1,3 +1,4 @@
+import { drawDetails } from './world-art.js';
 // Original pixel-art tileset for the Zone sectors, drawn in code: every tile is
 // a 16x16 sprite painted pixel by pixel with a seeded random, in a few
 // variants so large maps don't look stamped. Nothing here comes from an image.
@@ -563,7 +564,7 @@ function fence(P, n) {
 }
 
 // Draw a whole sector at 16 px per cell. Returns a canvas.
-export function renderSector({ tiles, cols, rows, below, camp, layers }) {
+export function renderSector({ tiles, cols, rows, below, camp, layers, details }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
   cv.width = cols * T;
@@ -607,6 +608,7 @@ export function renderSector({ tiles, cols, rows, below, camp, layers }) {
     if (layers) layers.push(draw);
     else draw(ctx, T);
   }
+  drawDetails(ctx,details,T);
   return cv;
 }
 

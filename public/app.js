@@ -96,7 +96,7 @@ async function enter(c, name) {
   socket.emit('handout:get', {});
 }
 
-socket.on('connect', () => { if (code) enter(code); });
+socket.on('connect', () => { socket.emit('atlas:cache'); if (code) enter(code); });
 // the admin deleted this game
 socket.on('room:closed', () => {
   seats.drop(code);
@@ -128,6 +128,10 @@ $('#fit').onclick = () => mapView.fit();
 
 // ---------- state ----------
 socket.on('state', (state) => {
+  if(state.sector?.cachedTerrain){
+    if(!S?.sector || S.sector.id!==state.sector.id || S.sector.floor!==state.sector.floor){socket.emit('atlas:cache');return;}
+    for(const key of ['tiles','below','details','buildings'])state.sector[key]=S.sector[key];
+  }
   const first = !S;
   S = state;
   // Older saves and untyped tokens get a sprite without rewriting the saved token.

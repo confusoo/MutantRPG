@@ -80,6 +80,8 @@ const KINDS = [['artifact', 'Artifact'], ['scrap', 'Scrap'], ['grub', 'Grub'], [
 
 export function initSectors({ $, $$, esc, send, toast, mapView, getState, setTool }) {
   const S = () => getState();
+  let catalog=[];
+  fetch('/world/catalog.json').then(r=>r.json()).then(data=>{catalog=data;render();}).catch(()=>{});
   let itemKind = 'artifact';
   let selectedItem = null;
   let scrolledTo = null;
@@ -125,51 +127,21 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
 
   const buildCard = () => {
   card.innerHTML = `
-    <h3>${t('Zone sectors')}</h3>
+    <h3>Atlas da Zona</h3>
     <div class="grid2">
       <label>${t('Environment')}<select id="sg-env"><option value="arca">Arca do Povo · 128×96</option><optgroup label="${t('Zone environments')}">${ENVS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</optgroup>
         <optgroup label="${t('Special Zone Sectors')}">${SPECIALS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</optgroup></select></label>
-      <label>${t('Size')}<select id="sg-size">
-        <option value="p">${t('Small')} 32×24</option><option value="m">${t('Medium')} 48×36</option>
-        <option value="g" selected>${t('Large')} 64×48</option><option value="gg">${t('Huge')} 96×72</option></select></label>
-      <label>${t('Name (optional)')}<input id="sg-name" maxlength="40" /></label>
-      <label>${t('Seed (optional)')}<input id="sg-seed" type="number" min="1" /></label>
     </div>
-    <div class="row"><button id="sg-gen" class="btn">${t('Generate')}</button><button id="sg-open" class="btn primary">${t('Generate & open')}</button></div>
-    <div class="row"><button id="sg-pack" class="btn">${t('Generate the Zone pack (one sector of each environment)')}</button></div>
-    <div class="row"><button id="sg-special" class="btn">${t('Add the 5 Special Zone Sectors')}</button></div>
-    <p class="muted">${t('Special sectors are always 64×48. Their key places are labeled on the map for the GM only.')}</p>
+    <div class="row"><button id="sg-open" class="btn primary">Abrir local do atlas</button></div>
+    <p class="muted">Mapas permanentes. Posicione os espólios com a ferramenta ◆. Alterações ficam salvas nesta mesa.</p>
+    <div id="atlas-cards" class="atlas-cards"></div>
     <ul id="sg-list" class="sector-list"></ul>
     <div class="row"><button id="sg-prev" class="btn">${t('◀ Previous')}</button><button id="sg-next" class="btn primary">${t('Next sector ▶')}</button><button id="sg-free" class="btn">${t('Free map (image)')}</button></div>
     <div id="sg-current"></div>`;
 
-  const gen = async (open) => {
-    const res = await send('sector:generate', {
-      env: $('#sg-env').value,
-      size: $('#sg-size').value,
-      name: $('#sg-name').value,
-      seed: Number($('#sg-seed').value) || undefined,
-      open,
-    });
-    if (res?.ok) { toast(t('Sector made.')); $('#sg-name').value = ''; $('#sg-seed').value = ''; }
-  };
-  $('#sg-size').insertAdjacentHTML('beforeend','<option value="ark" disabled>128×96</option>');
-  $('#sg-env').onchange=()=>{
-    const ark=$('#sg-env').value==='arca';
-    $('#sg-size').disabled=ark;
-    $('#sg-size').value=ark?'ark':'g';
-  };
-  $('#sg-env').onchange();
-  $('#sg-gen').onclick = () => gen(false);
-  $('#sg-open').onclick = () => gen(true);
-  $('#sg-pack').onclick = async () => {
-    toast(t('Creating the Zone pack…'));
-    for (const [env, name] of ENVS) await send('sector:generate', { env, size: 'g', seed: PACK_SEEDS[env], name });
-    toast(t('Zone pack ready.'));
-  };
-  $('#sg-special').onclick = async () => {
-    for (const [env, name] of SPECIALS) await send('sector:generate', { env, seed: 1500, name });
-    toast(t('Special sectors ready.'));
+  $('#sg-open').onclick = async () => {
+    const res = await send('sector:generate', { env: $('#sg-env').value, open: true });
+    if (res?.error) toast(res.error);
   };
   const step = (d) => {
     const list = S().sectors || [];
@@ -195,6 +167,10 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     if (!b) return;
     const id = b.dataset.id;
     const act = b.dataset.sg;
+    if(act==='atlas-open'){send('sector:generate',{env:b.dataset.env,open:true});return;}
+    if(act==='landmark'){mapView.focusCell(Number(b.dataset.x),Number(b.dataset.y));return;}
+    if(act==='restore'){if(confirm('Restaurar o terreno original? Os espólios serão preservados.'))send('sector:restore',{id:S().sector.id});return;}
+
     if (act === 'open') send('sector:switch', { id });
     else if (act === 'up' || act === 'down') send('sector:move', { id, dir: act === 'up' ? -1 : 1 });
     else if (act === 'reroll' && confirm(t('Make new terrain and new finds for this sector?'))) send('sector:reroll', { id });
@@ -277,14 +253,14 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     if (!st.isGM) return;
 
     const list = st.sectors || [];
+    $('#atlas-cards').innerHTML=catalog.map(a=>`<button class="atlas-card" data-sg="atlas-open" data-env="${esc(a.id)}"><img loading="lazy" src="${esc(a.preview)}" alt="${esc(a.name)}"/><b>${esc(a.name)}</b><span>${a.cols} × ${a.rows} · ${a.floors} pisos</span></button>`).join('');
     $('#sg-list').innerHTML = list.length
       ? list.map((s, i) => `<li class="${s.id === sec?.id ? 'on' : ''}">
           <span class="grow"><b>${i + 1}. ${esc(s.name)}</b><br><span class="muted">${esc(ENV_NAME[s.env] || s.env)} · ${s.cols}×${s.rows} · ${s.found}/${s.total} ${t('found')}</span></span>
           ${s.id === sec?.id ? `<span class="pill">${t('On the table')}</span>` : `<button class="btn primary" data-sg="open" data-id="${s.id}">${t('Open')}</button>`}
           <button class="btn" data-sg="up" data-id="${s.id}" title="↑">↑</button><button class="btn" data-sg="down" data-id="${s.id}" title="↓">↓</button>
-          <button class="btn" data-sg="reroll" data-id="${s.id}" title="${t('New terrain')}">🎲</button>
           <button class="btn" data-sg="del" data-id="${s.id}" title="${t('Delete')}">✕</button></li>`).join('')
-      : `<li class="muted">${t('No sectors yet. Generate one, or the whole pack.')}</li>`;
+      : `<li class="muted">${'Selecione um local no atlas para começar.'}</li>`;
 
     const cur = $('#sg-current');
     if (!sec) { cur.innerHTML = ''; return; }
@@ -294,6 +270,8 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     const found = sec.items.filter((i) => i.found).length;
     cur.innerHTML = `
       <h4>${esc(sec.name)}</h4>
+      ${sec.templateId?`<button class="btn" data-sg="restore">Restaurar terreno original</button>`:''}
+      <div class="row">${(sec.labels||[]).map(l=>`<button class="btn" data-sg="landmark" data-x="${l.x}" data-y="${l.y}">${esc(l.text)}</button>`).join('')}</div>
       <div class="grid2">
         <label>${t('Sector name')}<input data-sf="name" value="${esc(sec.name)}" maxlength="40" /></label>
         <label>${t('Rot level')}<select data-sf="rot">${['Rot 0 · oasis', 'Rot 1 · weak', 'Rot 2 · strong', 'Rot 3 · hotspot'].map((n, i) => `<option value="${i}" ${i === sec.rot ? 'selected' : ''}>${t(n)}</option>`).join('')}</select></label>
@@ -314,9 +292,9 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
           <span class="grow"><b>${f.level > 0 ? '+' : ''}${f.level}</b> ${esc(f.name)}</span>
           ${i === sec.floor ? `<span class="pill">${t('On the table')}</span>` : `<button class="btn primary" data-sg="fl-go" data-i="${i}">${t('Go')}</button>`}
           <button class="btn" data-sg="fl-ren" data-i="${i}" title="${t('Rename')}">✎</button>
-          ${f.level !== 0 ? `<button class="btn" data-sg="fl-del" data-i="${i}" title="${t('Delete')}">✕</button>` : ''}</li>`).join('')}</ul>
-      <div class="row"><button class="btn" data-sg="fl-up">${t('+ Floor above')}</button><button class="btn" data-sg="fl-down">${t('+ Basement')}</button></div>
-      <p class="muted">${t('New floors are drawn over the buildings of the ground floor, with stairs (▤) in the same spot on both. Each floor keeps its own fog, finds and NPC tokens; player tokens go along.')}</p>
+          ${!sec.templateId && f.level !== 0 ? `<button class="btn" data-sg="fl-del" data-i="${i}" title="${t('Delete')}">✕</button>` : ''}</li>`).join('')}</ul>
+      ${!sec.templateId?`<div class="row"><button class="btn" data-sg="fl-up">${t('+ Floor above')}</button><button class="btn" data-sg="fl-down">${t('+ Basement')}</button></div>`:''}
+      <p class="muted">${sec.templateId?'Andares permanentes. Cada piso conserva os seus espólios e a exploração.':t('Floors')}</p>
       <h4>${t('Hidden finds')} <span class="muted">${found}/${sec.items.length} ${t('found')}</span></h4>
       <p class="muted">${t('Pick a kind, then use the ◆ tool and click the map to hide it. Players find it by moving a token next to it.')}</p>
       <div class="row kinds">${KINDS.map(([k, n]) => `<button class="btn ${k === itemKind ? 'on' : ''}" data-sg="kind" data-kind="${k}"><img src="${icon(k)}" alt="" class="px" /> ${t(n)}</button>`).join('')}</div>

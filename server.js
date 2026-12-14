@@ -258,7 +258,15 @@ function broadcast(room) {
   soon.delete(room.code);
   for (const s of live.get(room.code) || []) {
     const p = room.players[s.data.pid];
-    if (p) s.emit('state', view(room, p, s));
+    if (p) {
+      const state=view(room,p,s),sec=state.sector;
+      if(s.data.atlasCache && sec?.templateId){
+        const signature=JSON.stringify([sec.id,sec.floor,sec.tiles,sec.below,sec.details,sec.buildings]);
+        if(s.data.terrain===signature){sec.cachedTerrain=true;delete sec.tiles;delete sec.below;delete sec.details;delete sec.buildings;}
+        else s.data.terrain=signature;
+      }else delete s.data.terrain;
+      s.emit('state',state);
+    }
   }
   save();
 }
@@ -382,6 +390,7 @@ const http = createServer(app);
 const io = new Server(http, { maxHttpBufferSize: 8e6, allowRequest: auth.allowSocket });
 
 io.on('connection', (socket) => {
+  socket.on('atlas:cache',()=>{socket.data.atlasCache=true;delete socket.data.terrain;});
   const ctx = () => {
     const room = rooms[socket.data.code];
     const p = room?.players[socket.data.pid];
