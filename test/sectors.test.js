@@ -331,7 +331,8 @@ test(
     const seat = await emit(pl, 'room:join', { code: room.code, name: 'João' });
     await emit(gm, 'sector:generate', { env: 'arca', seed: 42, open: true });
     await emit(gm, 'map:settings', { dynamicLight: true, lightRadius: 5, arkNight: true });
-    let wait = nextState(pl);
+    // wait for the state that has the token: an earlier update can still be on its way
+    let wait = nextState(pl, (st) => st.tokens.some((t) => t.owner === seat.playerId));
     await emit(pl, 'token:add', { x: 0, y: 0 });
     const start = await wait;
     const id = start.tokens.find((t) => t.owner === seat.playerId).id;
@@ -340,13 +341,14 @@ test(
     assert.ok(!start.tokens.some((t) => t.label === 'Mercante'));
     await emit(gm, 'token:move', { id, x: 59, y: 49 });
     await emit(gm, 'token:move', { id, x: 64, y: 56 });
-    wait = nextState(pl);
+    // moves are sent a moment later in one batch: wait for the state with the new wall
+    wait = nextState(pl, (st) => st.sector.walls['64,55'] === 'b');
     await emit(gm, 'sector:walls', { cells: [[64, 55]], mode: 'b' });
     const wall = await wait;
     assert.equal(wall.map.revealed['64,55'], 1);
     assert.ok(!wall.map.revealed['64,54']);
     assert.ok(!wall.sector.items.some((i) => i.story));
-    wait = nextState(pl);
+    wait = nextState(pl, (st) => st.sector.walls['64,55'] !== 'b');
     await emit(gm, 'sector:walls', { cells: [[64, 55]], mode: 'p' });
     const merchant = (await wait).tokens.find((t) => t.label === 'Mercante');
     assert.ok(merchant);
