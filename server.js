@@ -253,12 +253,29 @@ function broadcastSoon(room) {
   if (soon.has(room.code)) return;
   soon.set(room.code, setTimeout(() => broadcast(room), 40));
 }
+// Atlas maps are large and their terrain rarely changes, so a socket that has
+// opted in (atlas:cache) gets the terrain only when it differs from the last
+// copy sent to it. The comparison uses the same strings and arrays the room
+// holds, so it costs a few reference checks rather than a serialization.
+const TERRAIN = ['tiles', 'below', 'details', 'buildings'];
+function sendState(room, p, s) {
+  const state = view(room, p, s), sec = state.sector;
+  if (s.data.atlasCache && sec?.templateId) {
+    const mark = [sec.id, sec.floor, ...TERRAIN.map((k) => sec[k])];
+    const last = s.data.terrain;
+    if (last && last.length === mark.length && last.every((v, i) => v === mark[i])) {
+      sec.cachedTerrain = true;
+      for (const k of TERRAIN) delete sec[k];
+    } else s.data.terrain = mark;
+  } else delete s.data.terrain;
+  s.emit('state', state);
+}
 function broadcast(room) {
   clearTimeout(soon.get(room.code));
   soon.delete(room.code);
   for (const s of live.get(room.code) || []) {
     const p = room.players[s.data.pid];
-    if (p) s.emit('state', view(room, p, s));
+    if (p) sendState(room, p, s);
   }
   save();
 }
@@ -382,6 +399,13 @@ const http = createServer(app);
 const io = new Server(http, { maxHttpBufferSize: 8e6, allowRequest: auth.allowSocket });
 
 io.on('connection', (socket) => {
+  // The client asks for the full terrain again when its copy does not match.
+  socket.on('atlas:cache', () => {
+    socket.data.atlasCache = true;
+    delete socket.data.terrain;
+    const room = rooms[socket.data.code], p = room?.players[socket.data.pid];
+    if (p) sendState(room, p, socket);
+  });
   const ctx = () => {
     const room = rooms[socket.data.code];
     const p = room?.players[socket.data.pid];
@@ -464,7 +488,8 @@ io.on('connection', (socket) => {
       live.get(socket.data.code)?.delete(socket);
       socket.leave(socket.data.code);
     }
-    socket.data = { code, pid: p.id };
+    // a new seat starts without a terrain copy; the cache opt-in stays
+    socket.data = { code, pid: p.id, atlasCache: socket.data.atlasCache };
     socket.join(code);
     if (!live.has(code)) live.set(code, new Set());
     live.get(code).add(socket);
@@ -591,11 +616,11 @@ io.on('connection', (socket) => {
     if (p.isGM || typeof id !== 'string') return { error: 'Selecione o Mercante.' };
     socket.data.merchant = id;
     if (!visiting(room, p, socket)) return { error: 'O Mercante só atende na Arca, fora de combate.' };
-    socket.emit('state', view(room, p, socket));
+    sendState(room, p, socket);
   });
   on('merchant:close', {}, (room, p) => {
     delete socket.data.merchant;
-    socket.emit('state', view(room, p, socket));
+    sendState(room, p, socket);
   });
 
   on('mesa', {}, (room, p, z) => {

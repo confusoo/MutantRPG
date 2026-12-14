@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Zone sectors: large pixel-art tile maps the GM switches between as the
 // group moves through the Zone. Each sector keeps its own tiles, fog and
 // hidden finds (artifacts, scrap, grub, water) that players uncover by
@@ -900,6 +901,12 @@ function place(g, r, kind, taken, ok = () => true) {
   return null;
 }
 
+const atlas = new Map(Object.keys(ENVIRONMENTS).map(env => [env, JSON.parse(readFileSync(new URL(`./maps/${env}.json`, import.meta.url), 'utf8'))]));
+export function loadAtlasSector(env) {
+  const template = atlas.get(env);
+  return template ? structuredClone(template) : null;
+}
+
 export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, grub, water, rot, cols, rows } = {}) {
   if (!GEN[env]) env = 'ruinas_deterioradas';
   [cols, rows] = cols && rows ? [cols, rows] : SIZES[size] || SIZES.g;
@@ -996,13 +1003,16 @@ const floorTiles = (s, i) => (i === s.floor ? s.tiles : s.floors[i].tiles);
 export function swapFloor(s, i, revealed) {
   ensureFloors(s);
   const cur = s.floors[s.floor];
-  Object.assign(cur, { tiles: s.tiles, items: s.items, labels: s.labels || [], walls: s.walls || {}, revealed });
+  Object.assign(cur, { tiles: s.tiles, items: s.items, labels: s.labels || [], details:s.details || [], buildings:s.buildings || [], secrets:s.secrets || [], walls: s.walls || {}, revealed });
   const next = s.floors[i];
   s.floor = i;
   s.tiles = next.tiles;
   s.walls = next.walls || {};
   s.items = next.items || [];
   s.labels = next.labels || [];
+  s.details = next.details || [];
+  s.buildings = next.buildings || [];
+  s.secrets = next.secrets || [];
   return next.revealed || {};
 }
 
@@ -1166,7 +1176,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
     ensureFloors(s);
     out.sector = {
-      id: s.id, name: s.name, env: s.env, camp: !!s.camp && currentLevel(room) === 0, tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items,
+      id: s.id, name: s.name, env: s.env, camp: !!s.camp && currentLevel(room) === 0, tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [],
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
@@ -1200,7 +1210,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
   if (p.isGM)
     out.sectors = Object.values(room.sectors || {})
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-      .map(({ id, name, env, cols, rows, seed, rot, items, floors }) => ({ id, name, env, cols, rows, seed, rot, found: items.filter((i) => i.found).length, total: items.length, floors: floors?.length || 1 }));
+      .map(({ id, name, env, cols, rows, seed, rot, items, floors, templateId }) => ({ id, name, env, cols, rows, seed, rot, templateId, found: items.filter((i) => i.found).length, total: items.length, floors: floors?.length || 1 }));
   return out;
 }
 
@@ -1292,6 +1302,14 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       for (const k of v.dim) room.map.revealed[k] ||= 0.5;
     }
     if (!tok.owner) return;
+    for (const secret of s.secrets || []) {
+      const key = `${s.floor}:${secret.id}`;
+      if (Math.abs(tok.x-secret.x)>2 || Math.abs(tok.y-secret.y)>2 || s.storyDiscoveries?.[key]) continue;
+      const view = sight(effective(s.tiles,s.cols,s.walls,campGround(s)),s.cols,s.rows,tok,3,3);
+      if (!view.clear.includes(`${secret.x},${secret.y}`)) continue;
+      (s.storyDiscoveries ||= {})[key] = true;
+      addLog(room,{type:'system',text:'✦ {title} — {story}',args:{title:secret.title,story:secret.text}});
+    }
     const light = currentLight(room, room.players[tok.owner] || {id:tok.owner});
     const visible = (point) => !light || light[point.x + ',' + point.y];
     if (visible(hatch) && s.env==='arca' && currentLevel(room)===0 && !s.discovered &&
@@ -1327,21 +1345,21 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
 
   const getSector = (room, id) => room.sectors?.[id] || null;
 
-  on('sector:generate', { gm: true }, (room, _p, o) => {
+  // opening an atlas location: the stored template, never a random map.
+  // 'sector:generate' stays as the old name of this event for older clients.
+  const openAtlas = (room, _p, o) => {
     ensureSectors(room);
     if (Object.keys(room.sectors).length >= 60) return { error: 'Too many sectors. Delete some first.' };
-    const s = generateSector({
-      env: str(o.env, 30),
-      size: str(o.size, 3),
-      seed: Number(o.seed) || undefined,
-      name: str(o.name, 40) || undefined,
-      artifacts:
-        o.artifacts === undefined || o.artifacts === ''
-          ? room.table?.book
-            ? (room.table.threat?.six ?? 0)
-            : undefined
-          : int(o.artifacts, 0, 10),
-    });
+    const env = str(o.env, 30);
+    const existing = Object.values(room.sectors).find(s => s.templateId === env);
+    if (existing) {
+      if (o.open) switchTo(room, existing.id);
+      broadcast(room);
+      return { ok: true, id: existing.id };
+    }
+    const s = loadAtlasSector(env);
+    if (!s) return { error: 'Unknown atlas location.' };
+    if (o.name) s.name = str(o.name, 40);
     if (room.table) delete room.table.threat;
     s.id = uid();
     s.order = Date.now();
@@ -1350,20 +1368,39 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     if (o.open) switchTo(room, s.id);
     broadcast(room);
     return { ok: true, id: s.id };
+  };
+
+  on('atlas:open', { gm: true }, openAtlas);
+  on('sector:generate', { gm: true }, openAtlas);
+
+  // bring back the stored terrain and props; loot, fog and discoveries stay.
+  // With preview, only report what would change.
+  on('sector:restore', {gm:true}, (room,_p,{id,preview}) => {
+    const s=getSector(room,id), original=s && loadAtlasSector(s.templateId);
+    if(!original)return {error:'Este mapa não pertence ao atlas.'};
+    ensureFloors(s);
+    if(preview){
+      const changes=s.floors.map((f,i)=>{
+        const source=original.floors.find(o=>o.level===f.level);
+        const tiles=i===s.floor?s.tiles:f.tiles, walls=i===s.floor?s.walls:f.walls, details=i===s.floor?s.details:f.details;
+        let cells=0;if(source)for(let k=0;k<source.tiles.length;k++)if(tiles[k]!==source.tiles[k])cells++;
+        // props that differ from the stored ones, in either direction
+        const key=(d)=>`${d.type}@${d.x},${d.y}`, now=new Set((details||[]).map(key)), was=new Set((source?.details||[]).map(key));
+        let props=0;for(const k of now)if(!was.has(k))props++;for(const k of was)if(!now.has(k))props++;
+        return {floor:f.name,cells,walls:Object.keys(walls||{}).length,props};
+      });
+      return {ok:true,changes};
+    }
+    for(let i=0;i<s.floors.length;i++){
+      const target=s.floors[i], source=original.floors.find(f=>f.level===target.level);
+      if(!source)continue;
+      Object.assign(target,{tiles:source.tiles,details:source.details,buildings:source.buildings,labels:source.labels,walls:{}});
+      if(i===s.floor)Object.assign(s,{tiles:source.tiles,details:source.details,buildings:source.buildings,labels:source.labels,walls:{}});
+    }
+    broadcast(room);return {ok:true};
   });
 
-  // regenerate the terrain of an existing sector (new seed), keeping its name
-  on('sector:reroll', { gm: true }, (room, _p, { id, seed }) => {
-    const s = getSector(room, id);
-    if (!s) return { error: 'No such sector.' };
-    const n = generateSector({ env: s.env, cols: s.cols, rows: s.rows, seed: Number(seed) || undefined, name: s.name, rot: s.rot });
-    Object.assign(s, { tiles: n.tiles, camp: n.camp, items: n.items, seed: n.seed, start: n.start, labels: n.labels, floors: n.floors, floor: n.floor, walls: {}, revealed: {} });
-    for (const [tid, t] of Object.entries(room.tokens)) if (!t.owner && t.sector === s.id && (t.resident || (t.level ?? 0) !== 0)) removeNPC(room,tid);
-    delete s.discovered;
-    populate(room,s);
-    if (room.map.sectorId === s.id) { room.map.revealed = {}; switchTo(room, s.id); }
-    broadcast(room);
-  });
+  on('sector:reroll', { gm: true }, () => ({ error: 'Atlas terrain is permanent. Use the map editing tools.' }));
 
   on('sector:switch', { gm: true }, (room, _p, { id, gather }) => {
     ensureSectors(room);
@@ -1418,10 +1455,13 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       if (s.env === 'arca') {
         room.map.fog = currentLevel(room)!==0;
         gatherArk(room,s,hatch);
-      } else for (const t of Object.values(room.tokens)) if (t.owner) explore(room, s, t, null);
+      } else if (s.templateId) {
+        // the group arrives by the stairs and spreads to the nearest free squares
+        gatherArk(room, s, s.floors[s.floor].start || s.start);
+      } else for (const t of Object.values(room.tokens)) if (t.owner) explore(room,s,t,null);
       addLog(room, s.env==='arca'?{type:'system',text:'O grupo mudou de andar.'}:{ type: 'system', text: '🪜 {from} → {to}.', args: { from, to: s.floors[idx].name } });
-    } else if (s.env==='arca' && ['add','remove'].includes(o.op)) {
-      return {error:'A Arca tem dois pisos fixos.'};
+    } else if ((s.templateId || s.env==='arca') && ['add','remove'].includes(o.op)) {
+      return {error:'Este local possui andares permanentes.'};
     } else if (o.op === 'add') {
       if (s.floors.length >= 8) return { error: 'Eight floors is the limit.' };
       const res = generateFloor(s, o.dir === 'down' ? 'down' : 'up', Number(o.seed) || undefined);

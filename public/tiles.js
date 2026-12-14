@@ -1,3 +1,4 @@
+import { drawDetails } from './world-art.js';
 // Original pixel-art tileset for the Zone sectors, drawn in code: every tile is
 // a 16x16 sprite painted pixel by pixel with a seeded random, in a few
 // variants so large maps don't look stamped. Nothing here comes from an image.
@@ -563,13 +564,17 @@ function fence(P, n) {
 }
 
 // Draw a whole sector at 16 px per cell. Returns a canvas.
-export function renderSector({ tiles, cols, rows, below, camp, layers }) {
+// region {x, y, w, h} (in cells) draws only that part, into a canvas of that
+// size: the map view builds the large atlas maps a piece at a time.
+export function renderSector({ tiles, cols, rows, below, camp, layers, details, region }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
-  cv.width = cols * T;
-  cv.height = rows * T;
+  const r = region && !camp ? region : { x: 0, y: 0, w: cols, h: rows };
+  cv.width = r.w * T;
+  cv.height = r.h * T;
   const ctx = cv.getContext('2d');
   ctx.imageSmoothingEnabled = false;
+  ctx.translate(-r.x * T, -r.y * T);
   // Hide legacy one-cell icons under custom props without changing movement or saved tiles.
   const ground = camp ? tiles.replace(/[Ttc]/g, ',').split('') : tiles;
   if (camp) for (const { x, y, tile } of props) {
@@ -577,10 +582,22 @@ export function renderSector({ tiles, cols, rows, below, camp, layers }) {
     if (ground[i] === tile && tile !== 'w' && tile !== 'k') ground[i] = ',';
   }
   const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : ground[y * cols + x]);
-  for (let y = 0; y < rows; y++)
-    for (let x = 0; x < cols; x++) {
-      const ch = at(x, y);
+  // 'Q'/'J' only mark where a solid prop stands: draw the ground around it
+  // (the most common neighbour; a window in a wall gets the wall)
+  const under = (x, y) => {
+    for (let d = 1; d <= 3; d++) {
+      const n = {};
+      for (const [dx, dy] of [[0, -d], [d, 0], [0, d], [-d, 0]]) { const c = at(x + dx, y + dy); if (c && c !== 'Q' && c !== 'J' && c !== '?') n[c] = (n[c] || 0) + (WALLS.includes(c) ? 0.9 : 1); }
+      const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+      if (best) return best[0];
+    }
+    return '.';
+  };
+  for (let y = r.y; y < Math.min(rows, r.y + r.h); y++)
+    for (let x = r.x; x < Math.min(cols, r.x + r.w); x++) {
+      let ch = at(x, y);
       if (ch === '?') continue;
+      if (ch === 'Q' || ch === 'J') ch = under(x, y);
       const row = index[ch] ?? index['.'];
       const v = hash(x, y) % VARIANTS;
       ctx.drawImage(a, v * T, row * T, T, T, x * T, y * T, T, T);
@@ -607,6 +624,8 @@ export function renderSector({ tiles, cols, rows, below, camp, layers }) {
     if (layers) layers.push(draw);
     else draw(ctx, T);
   }
+  // props that reach into this piece (a prop may straddle two pieces)
+  drawDetails(ctx, region && details ? details.filter((d) => d.x < r.x + r.w && d.x + (d.w || 1) > r.x && d.y < r.y + r.h && d.y + (d.h || 1) > r.y) : details, T);
   return cv;
 }
 

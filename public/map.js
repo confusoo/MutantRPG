@@ -1,3 +1,5 @@
+import { drawRoofs } from './world-art.js';
+import { animLayer } from './world-anim.js';
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
@@ -51,7 +53,7 @@ export class MapView {
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.lastLight = 0;
     const loop = (now) => {
-      const flicker = this.night && !this.reducedMotion.matches && now - this.lastLight >= 100 && canvas.clientWidth;
+      const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= 90 && canvas.clientWidth;
       this.walker.tick(now);
       this.chaseCam(now);
       if (this.glides.size) this.dirty = true;
@@ -95,13 +97,41 @@ export class MapView {
     }
     this.state = state;
     const sec = state.sector;
-    const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below || ''}` : '';
+    // props are compared by identity: a cached update reuses the same array,
+    // and serializing thousands of props on every step cost more than drawing
+    if (sec?.details !== this.detailsRef) {
+      const text = JSON.stringify(sec?.details || []);
+      if (text !== this.detailsText) { this.detailsText = text; this.detailsRev = (this.detailsRev || 0) + 1; }
+      this.detailsRef = sec?.details;
+    }
+    const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below || ''}:${this.detailsRev}` : '';
     if (!sec?.camp || !state.map.arkNight) this.night = null;
     else if (!this.night || key !== this.groundKey) this.night = nightLayer(sec.tiles,state.map.cols,state.map.rows);
     if (key !== this.groundKey) {
       this.groundKey = key;
+      this.anim = sec ? animLayer(sec, state.map.cols) : null;
+      this.animSeen = 0;
       this.layers = [];
-      this.ground = sec ? renderSector({ layers: this.layers, camp: sec.camp, tiles: sec.tiles, cols: state.map.cols, rows: state.map.rows, below: sec.below }) : null;
+      const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
+      this.ground = null;
+      if (sec?.camp) {
+        // the camp paints across the whole map at once: draw it whole, then cut it up
+        const source = renderSector(opts), chunks = [];
+        for (let y = 0; y < source.height; y += 512) for (let x = 0; x < source.width; x += 512) {
+          const canvas = document.createElement('canvas'); canvas.width = Math.min(512, source.width - x); canvas.height = Math.min(512, source.height - y);
+          canvas.getContext('2d').drawImage(source, x, y, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+          chunks.push({ canvas, x: x / 16, y: y / 16, w: canvas.width / 16, h: canvas.height / 16 });
+        }
+        this.ground = chunks;
+      } else if (sec) {
+        // other maps: 32×32-cell pieces drawn the first time they come into view,
+        // so opening a large map or painting a tile never redraws all of it
+        const chunks = [];
+        for (let y = 0; y < opts.rows; y += 32) for (let x = 0; x < opts.cols; x += 32)
+          chunks.push({ canvas: null, x, y, w: Math.min(32, opts.cols - x), h: Math.min(32, opts.rows - y) });
+        for (const c of chunks) c.make = () => renderSector({ ...opts, layers: null, region: { x: c.x, y: c.y, w: c.w, h: c.h } });
+        this.ground = chunks;
+      }
       if (sec?.id !== prevSector && this.fitted) this.fit();
       if (!light || prevSector !== sec?.id) this.focusPending = !!sec && !state.isGM;
     }
@@ -397,6 +427,12 @@ export class MapView {
     this.dirty = true;
   }
 
+  focusCell(x,y) {
+    this.cam.z = Math.max(this.cam.z,0.65);
+    this.cam.x = this.c.clientWidth/2-(x+.5)*this.g*this.cam.z;
+    this.cam.y = this.c.clientHeight/2-(y+.5)*this.g*this.cam.z;
+    this.chasing=false;this.dirty=true;
+  }
   draw() {
     this.dirty = false;
     const { ctx, c } = this;
@@ -414,8 +450,19 @@ export class MapView {
     // ground
     if (this.ground) {
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(this.ground, 0, 0, W, H);
+      const left=-this.cam.x/this.cam.z/g,top=-this.cam.y/this.cam.z/g;
+      const right=left+c.clientWidth/this.cam.z/g,bottom=top+c.clientHeight/this.cam.z/g;
+      // a few new pieces per frame at most; the rest follow on the next frames
+      let budget = 6;
+      for (const chunk of this.ground) if (chunk.x + chunk.w >= left && chunk.x <= right && chunk.y + chunk.h >= top && chunk.y <= bottom) {
+        if (!chunk.canvas && budget-- > 0) chunk.canvas = chunk.make();
+        if (chunk.canvas) ctx.drawImage(chunk.canvas, chunk.x * g, chunk.y * g, chunk.w * g, chunk.h * g);
+        else this.dirty = true;
+      }
       for (const draw of this.layers) draw(ctx, g);
+      // flames, lamp glow, bubbles: still when the device asks for less motion
+      if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
+      drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM);
       ctx.imageSmoothingEnabled = true;
     } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
     else {
