@@ -203,6 +203,20 @@ or clues).
 Not done from the plan: animation (fire, lamps, water) and the "830 assets"
 count. There are 96 props with a few honest variants each, not 830.
 
-## Next
+## Phase 8: final acceptance (done)
 
-Phase 8: final acceptance.
+- `npm test`: 79 of 79 pass. Browser review (`scripts/browser-review.cjs`)
+  passes for all 19 locations: GM on desktop, player on a 390 px phone at 4×
+  slower CPU, no page or console errors, no sideways scroll.
+- Screenshots: `review/world-contact-sheet.png` (every location whole),
+  `review/underground-contact-sheet.png`, `review/tile-contact-sheet.png`,
+  and `review/browser-*.png` (GM, atlas, minimap, phone).
+- README has an "Atlas da Zona" section: how the GM opens, reopens and
+  restores places, floors, finds, saves and the version-5 note. The old
+  claim about generating a second Arca is gone.
+- `scripts/demo-video.cjs` records a demo (needs ffmpeg).
+- Fixed on the way: large props could be painted over by later terrain
+  passes (a convoy in the desert vanished); solid props now reserve their
+  squares.
+
+`main` is untouched. Merging this branch into `main` is a separate step.

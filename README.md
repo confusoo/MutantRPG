@@ -28,13 +28,28 @@ Em **Ações → Início → Abrir Arca do Povo**, o Mestre cria ou reabre a Arc
 
 Em **Ações → Arca → Arena do Povo**, o Mestre pode anunciar um pronunciamento, assembleia, festival ou torneio. O aviso aparece para a mesa e fica no diário. **Ver arena** centraliza a câmera sem mover os personagens. O Mestre conduz a atividade e encerra o evento pelo mesmo menu. Mudar de setor também encerra o aviso.
 
-A superfície usa trilhas de terra, abrigos de lona e bancas de feira. Aproxime uma peça de jogador das placas para descobrir histórias no registro da mesa. Para manter uma Arca antiga e visitar o novo assentamento, use **Zona → Arca do Povo → Gerar e abrir** com um nome diferente.
+A superfície usa trilhas de terra, abrigos de lona e bancas de feira. Aproxime uma peça de jogador das placas para descobrir histórias no registro da mesa. Cada campanha tem uma só Arca do atlas: abri-la de novo retoma a mesma, com tudo o que mudou.
 
 O Mestre confirma a maioria da Assembleia para a Expedição à Zona. Definam juntos o setor a partir da distância sorteada. Com jogadores, o Mestre confirma o retorno com os espólios. Sem jogadores, role o retorno a partir da sessão seguinte. Na defesa, o Mestre controla as duas forças, aplica a decisão do grupo de forçar os dados e seleciona os projetos perdidos.
 
 Aproxime a peça de um jogador da passagem indicada ao Mestre para revelar o acesso. O Mestre muda o andar de todo o grupo pela barra do mapa. O subsolo começa com névoa.
 
 No canto inferior esquerdo, acompanhe os atributos atuais e máximos, os dados de Lutar e Atirar, proteção, balas e PM. Modificadores circunstanciais entram na resolução do teste. Em combate, o painel também mostra ação, manobra e condições.
+
+### Atlas da Zona
+
+A Zona tem 19 locais desenhados à mão: 13 ambientes e os 5 setores especiais do livro, além da Arca. Cada um tem a sua planta, 8 marcos com nome, andares permanentes debaixo de prédios e um achado escrito em cada marco. O terreno não é sorteado: o mesmo local é igual em todas as campanhas.
+
+- **Abrir um local.** Em **Zona → Atlas**, o Mestre busca pelo nome de um local ou marco e filtra por ambientes, especiais ou "aqui". Cada cartão diz se o local está na mesa, já foi visitado nesta campanha (reabrir) ou é novo. Abrir de novo retoma o mesmo local, com espólios, névoa e descobertas.
+- **Minimapa.** Mostra a planta do local; um clique leva a câmera até lá. Só o Mestre vê.
+- **Andares.** A barra de andares mostra as miniaturas de cada nível. Ao trocar de andar, o grupo chega ao lado da escada, cada peça numa casa livre, e volta pela mesma escada.
+- **Achados.** Uma peça de jogador perto de um marco revela o achado no registro, uma vez por campanha. A lista de achados do Mestre mostra o tipo, se está visível aos jogadores e em que andar está.
+- **Restaurar terreno.** Desfaz paredes quebradas e pintura do Mestre. Antes, a mesa mostra o que vai mudar em cada andar. Espólios, névoa, PNJs e descobertas ficam.
+- **Objetos.** Móveis, máquinas e veículos que bloqueiam ocupam no mapa exatamente as casas que bloqueiam. Os grandes (ônibus, caminhões, torres d'água, bancas) ocupam várias casas.
+
+**Salvamento e atualização.** Cada campanha guarda a sua cópia de cada local aberto. Quando os mapas do atlas mudam (versão 5 agora), um local já aberto mantém o que estava salvo até o Mestre restaurar o terreno. O nome antigo do evento, `sector:generate`, continua aceito.
+
+**Para quem mexe no código.** Os mapas são JSON em `maps/`, montados por `node scripts/build-world.mjs` a partir de `scripts/world/` (plantas em `layouts.mjs`, porões em `basements.mjs`, textos em `stories.mjs`, objetos grandes em `large.mjs`). Os desenhos e o registro dos objetos ficam em `public/world-art.js`. `node scripts/review-world.mjs` gera as folhas de revisão em `review/`; `node scripts/browser-review.cjs [local]` abre a mesa num navegador como Mestre e como celular. O andamento do plano está em `docs/handcrafted-world-progress.md`.
 
 ### Limites da automação
 
