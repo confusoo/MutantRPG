@@ -175,3 +175,31 @@ test('atlas:open reuses the saved location; restore says what it will change fir
   await emit(t.gm, 'chat', { text: 'x' });
   assert.equal((await st).sector.tiles[1 * 160 + 1], 'B');
 });
+
+test('a find below ground is told once, and stays found after going up and down again', async () => {
+  const t = await table('fabricas');
+  const s = loadAtlasSector('fabricas');
+  const clue = s.floors[1].secrets[0];
+  const tiles = s.floors[1].tiles, cols = s.cols;
+  // a free square next to the find, the GM carries the token there
+  const spot = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]].map(([dx, dy]) => ({ x: clue.x + dx, y: clue.y + dy }))
+    .find((c) => '.,_lduGPNIzAbrxt'.includes(tiles[c.y * cols + c.x]));
+  assert.ok(spot, 'a square to stand on');
+  let wait = nextState(t.gm, (st) => st.sector.floor === 1);
+  await emit(t.gm, 'sector:floor', { op: 'switch', index: 1 });
+  await wait;
+  const told = (st) => st.log.filter((e) => e.args?.story === clue.text).length;
+  wait = nextState(t.gm, (st) => told(st) > 0);
+  await emit(t.gm, 'token:move', { id: t.token.id, ...spot });
+  assert.equal(told(await wait), 1);
+  // up and back down, and walk past it again: nothing new in the log
+  wait = nextState(t.gm, (st) => st.sector.floor === 0);
+  await emit(t.gm, 'sector:floor', { op: 'switch', index: 0 });
+  await wait;
+  wait = nextState(t.gm, (st) => st.sector.floor === 1);
+  await emit(t.gm, 'sector:floor', { op: 'switch', index: 1 });
+  await wait;
+  wait = nextState(t.gm, (st) => st.tokens.some((k) => k.id === t.token.id && k.x === spot.x && k.y === spot.y));
+  await emit(t.gm, 'token:move', { id: t.token.id, ...spot });
+  assert.equal(told(await wait), 1);
+});

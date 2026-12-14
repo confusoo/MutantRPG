@@ -4,28 +4,29 @@ import {makeMap} from './world/kit.mjs';
 import {LAYOUTS} from './world/layouts.mjs';
 import {buildBasements,BASEMENTS} from './world/basements.mjs';
 import {WORLD_PROPS} from '../public/world-art.js';
+import {STORIES} from './world/stories.mjs';
 import {generateSector} from '../sectors.js';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 const specs = [
-['arca',176,144,',','Arca do Povo','Reserva de água|Hortas comunitárias|Oficina de motores|Enfermaria|Curral|Memorial dos ausentes|Arquivo do Ancião|Observatório','Um rádio repete três coordenadas.|O retrato de El Tigre tem uma dedicatória ilegível.|Uma miniatura da Arca possui uma porta extra.|O registro de desaparecidos termina em 047.'],
-['campo',144,112,',','Campo','Casa da família Vale|Silo Horizonte|Moinho parado|Estufa de sementes|Galpão de tratores|Canal de irrigação|Celeiro das andorinhas|Adega enterrada','O espantalho veste um fato com o nome Vale.|Uma fotografia mostra três gerações na mesma colheita.|O livro de contas registra água entregue após o abandono.|O calendário marca uma festa que nunca ocorreu.'],
-['cratera',160,128,'s','Cratera Enorme','Posto de observação|Acampamento de escavação|Laboratório de impacto|Torre do relógio|Abrigo dos geólogos|Depósito de sondas|Evacuação interrompida|Galeria vitrificada','Todos os relógios pararam às 04h07.|Pegadas terminam na borda do lago.|O vidro guarda a impressão de uma mão.|A última transmissão pede que ninguém olhe para cima.'],
-['deserto',176,128,'a','Deserto de Cinzas','Posto Última Paragem|Centro comercial Aurora|Abrigo da rodovia|Garagem soterrada|Escola sob as cinzas|Motel Miragem|Terminal rodoviário|Estação de rádio','Um parquímetro ainda cobra o mesmo minuto.|O anúncio promete amanhã sem preocupações.|Um escorrega emerge da cinza.|Uma mala tem bilhetes para dois destinos incompatíveis.'],
-['fabricas',176,128,'_','Fábricas Abandonadas','Linha de montagem|Administração|Refeitório dos turnos|Armazém químico|Doca de carga|Central elétrica|Oficina de moldes|Arquivo dos operários','O funcionário 047 aparece em todas as fotografias anuais.|Um relógio de ponto conserva a última saída.|Cartas de baralho escondem anotações sobre os turnos.|Uma caixa de reclamações nunca foi aberta.'],
-['mata_densa',160,128,';','Mata Densa','Posto florestal|Casa entre raízes|Acampamento da cascata|Ponte dos vigias|Estação botânica|Cabana das cordas|Refúgio na encosta|Gruta das águas','Desenhos infantis retratam árvores com olhos.|Uma raiz atravessou um anel de casamento.|As marcas na rocha representam uma antiga estrada.|Um livro de aves descreve cantos agora desconhecidos.'],
-['mata_morta',144,112,'s','Mata Morta','Vila queimada|Cabana do caçador|Torre dos sinos|Posto de incêndio|Serraria morta|Abrigo do rio seco|Cemitério dos animais|Toca da cinza','Sinos pequenos pendem de galhos voltados ao norte.|O diário registra silêncio antes do incêndio.|O caçador anotou que os animais partiram juntos.|Uma fotografia preservou a cor do rio.'],
-['matagal',144,112,';','Matagal','Centro de jardinagem|Estufa de vidro|Casa das roseiras|Escola do bairro|Praça dos brinquedos|Casa do jardineiro|Oficina de bicicletas|Entrada da drenagem','Todos os gnomos olham para o poço.|Um arco de casamento conserva flores de plástico.|Uma cidade em miniatura ocupa a sala de estar.|Um recibo pede sementes para um jardim impossível.'],
-['pantano',160,128,'%','Pântano','Aldeia das palafitas|Estação de bombeamento|Laboratório inundado|Casa do pescador|Cais das lanternas|Capela submersa|Abrigo dos barqueiros|Arquivo das marés','Um carro de casamento descansa sob o cais.|O diário de pesca registra uma captura que falou.|Marcas de água sobem até o teto.|Uma carta foi selada em cera para resistir à cheia.'],
-['povoado',160,128,'l','Povoado','Câmara municipal|Escola das acácias|Igreja da praça|Mercearia Pinto|Clínica do vale|Casa dos aniversários|Correios|Arquivo do cemitério','A lousa conserva uma lição sobre o futuro.|A mesa está posta para sete convidados.|O cartaz eleitoral promete água para todos.|A fotografia da família Vale inclui o funcionário 047.'],
-['ruinas_desabando',160,128,'r','Ruínas Desabando','Bloco das varandas|Estacionamento partido|Ponte dos cabos|Escritório de obras|Bombeiros|Passagem do viaduto|Casa sem fachada|Abrigo dos pilares','Um elevador anuncia o andar treze num prédio de quatro pisos.|Uma maquete mostra a ponte intacta.|Cartas pedem reparos anos antes do colapso.|Uma gaiola aberta ficou presa na fachada.'],
-['ruinas_deterioradas',160,128,'_','Ruínas Deterioradas','Cinema Última Sessão|Supermercado Popular|Farmácia Esperança|Restaurante dos noivos|Lavandaria|Hotel Continental|Oficina de televisões|Estação do metrô','O filme anunciado nunca teve estreia.|Um gravador repete a promoção do dia.|Um jantar espera clientes que não chegaram.|Uma televisão mostra apenas a hora 04h07.'],
-['ruinas_encobertas',160,128,';','Ruínas Encobertas','Jardim botânico|Escritórios verdes|Biblioteca das raízes|Estufa municipal|Galeria inundada|Teatro das trepadeiras|Casa do colecionador|Laboratório das sementes','Uma árvore cresceu em torno de um piano.|O catálogo da biblioteca termina com um livro sem autor.|Sementes estão etiquetadas com nomes de pessoas.|Um modelo da cidade indica uma rua desaparecida.'],
-['ruinas_intactas',160,128,'l','Ruínas Intactas','Hotel Alvorada|Hospital Central|Banco da Praça|Apartamento 047|Restaurante Mirante|Museu do Amanhã|Centro telefônico|Arquivo municipal','O prontuário 047 foi transferido para a Estação.|O calendário do banco tem um único dia riscado.|O livro de hóspedes repete a mesma assinatura.|Um jantar mantém lugares reservados há décadas.'],
-['esp_estacao',192,144,'l','A Estação Pura','Recepção de quarentena|Laboratório clínico|Observação|Alojamento técnico|Arquivo de pesquisa|Controle central|Ventilação|Ala restrita','O dossiê 047 está incompleto.|Uma sala de observação tem vidro dos dois lados.|O sistema registra pacientes antes da inauguração.|Uma mensagem pede que os nomes sejam preservados.'],
-['esp_outra_arca',192,144,',','A Outra Arca','Assembleia|Casas das bandeiras|Mercado das trocas|Casa da liderança|Refeitório coletivo|Oficina comunitária|Memorial antigo|Primeiro assentamento','Duas crônicas atribuem a fundação a pessoas diferentes.|Um mural foi pintado sobre outro.|Um memorial conserva nomes proibidos.|As marcas de construção revelam uma terceira muralha.'],
-['esp_culto_nova',192,144,'l','O Culto Nova','Templo principal|Hospedaria dos peregrinos|Câmara ritual|Jardim sagrado|Arquivo das escrituras|Casa das velas|Observatório sagrado|Santuário fechado','Um objeto sagrado conserva instruções de manutenção.|Uma escritura tem páginas substituídas.|Um sino toca com a corrente desligada.|A planta do templo inclui uma sala omitida.'],
-['esp_helldrivers',192,144,'_','Os Helldrivers','Garagem dos campeões|Oficina de motores|Depósito de combustível|Tribuna da corrida|Casas contêineres|Ferro-velho|Salão das apostas|Garagem subterrânea','Um troféu espera o nome do vencedor.|Um carro de luxo foi protegido sob mantas.|Um cartaz de El Tigre anuncia uma corrida sem data.|As contas das apostas terminam empatadas.'],
-['esp_castelo',192,144,'r','Castelo da Ferrugem','Portão das correntes|Torre central|Salão do trono|Prisão dos rebites|Fornos antigos|Terraços habitados|Casa dos elevadores|Fundação selada','Uma estátua do fundador está virada para a parede.|Sob o trono existe uma inscrição anterior ao castelo.|Uma cela tem fechadura do lado de dentro.|Uma planta descreve um elevador além das fundações.']
+['arca',176,144,',','Arca do Povo','Reserva de água|Hortas comunitárias|Oficina de motores|Enfermaria|Curral|Memorial dos ausentes|Arquivo do Ancião|Observatório'],
+['campo',144,112,',','Campo','Casa da família Vale|Silo Horizonte|Moinho parado|Estufa de sementes|Galpão de tratores|Canal de irrigação|Celeiro das andorinhas|Adega enterrada'],
+['cratera',160,128,'s','Cratera Enorme','Posto de observação|Acampamento de escavação|Laboratório de impacto|Torre do relógio|Abrigo dos geólogos|Depósito de sondas|Evacuação interrompida|Galeria vitrificada'],
+['deserto',176,128,'a','Deserto de Cinzas','Posto Última Paragem|Centro comercial Aurora|Abrigo da rodovia|Garagem soterrada|Escola sob as cinzas|Motel Miragem|Terminal rodoviário|Estação de rádio'],
+['fabricas',176,128,'_','Fábricas Abandonadas','Linha de montagem|Administração|Refeitório dos turnos|Armazém químico|Doca de carga|Central elétrica|Oficina de moldes|Arquivo dos operários'],
+['mata_densa',160,128,';','Mata Densa','Posto florestal|Casa entre raízes|Acampamento da cascata|Ponte dos vigias|Estação botânica|Cabana das cordas|Refúgio na encosta|Gruta das águas'],
+['mata_morta',144,112,'s','Mata Morta','Vila queimada|Cabana do caçador|Torre dos sinos|Posto de incêndio|Serraria morta|Abrigo do rio seco|Cemitério dos animais|Toca da cinza'],
+['matagal',144,112,';','Matagal','Centro de jardinagem|Estufa de vidro|Casa das roseiras|Escola do bairro|Praça dos brinquedos|Casa do jardineiro|Oficina de bicicletas|Entrada da drenagem'],
+['pantano',160,128,'%','Pântano','Aldeia das palafitas|Estação de bombeamento|Laboratório inundado|Casa do pescador|Cais das lanternas|Capela submersa|Abrigo dos barqueiros|Arquivo das marés'],
+['povoado',160,128,'l','Povoado','Câmara municipal|Escola das acácias|Igreja da praça|Mercearia Pinto|Clínica do vale|Casa dos aniversários|Correios|Arquivo do cemitério'],
+['ruinas_desabando',160,128,'r','Ruínas Desabando','Bloco das varandas|Estacionamento partido|Ponte dos cabos|Escritório de obras|Bombeiros|Passagem do viaduto|Casa sem fachada|Abrigo dos pilares'],
+['ruinas_deterioradas',160,128,'_','Ruínas Deterioradas','Cinema Última Sessão|Supermercado Popular|Farmácia Esperança|Restaurante dos noivos|Lavandaria|Hotel Continental|Oficina de televisões|Estação do metrô'],
+['ruinas_encobertas',160,128,';','Ruínas Encobertas','Jardim botânico|Escritórios verdes|Biblioteca das raízes|Estufa municipal|Galeria inundada|Teatro das trepadeiras|Casa do colecionador|Laboratório das sementes'],
+['ruinas_intactas',160,128,'l','Ruínas Intactas','Hotel Alvorada|Hospital Central|Banco da Praça|Apartamento 047|Restaurante Mirante|Museu do Amanhã|Centro telefônico|Arquivo municipal'],
+['esp_estacao',192,144,'l','A Estação Pura','Recepção de quarentena|Laboratório clínico|Observação|Alojamento técnico|Arquivo de pesquisa|Controle central|Ventilação|Ala restrita'],
+['esp_outra_arca',192,144,',','A Outra Arca','Assembleia|Casas das bandeiras|Mercado das trocas|Casa da liderança|Refeitório coletivo|Oficina comunitária|Memorial antigo|Primeiro assentamento'],
+['esp_culto_nova',192,144,'l','O Culto Nova','Templo principal|Hospedaria dos peregrinos|Câmara ritual|Jardim sagrado|Arquivo das escrituras|Casa das velas|Observatório sagrado|Santuário fechado'],
+['esp_helldrivers',192,144,'_','Os Helldrivers','Garagem dos campeões|Oficina de motores|Depósito de combustível|Tribuna da corrida|Casas contêineres|Ferro-velho|Salão das apostas|Garagem subterrânea'],
+['esp_castelo',192,144,'r','Castelo da Ferrugem','Portão das correntes|Torre central|Salão do trono|Prisão dos rebites|Fornos antigos|Terraços habitados|Casa dos elevadores|Fundação selada']
 ];
 mkdirSync('public/world',{recursive:true});
 const catalog=[];
@@ -33,7 +34,7 @@ const catalog=[];
 const ALIAS={map:'paper',cake:'plate',book:'books',grate:'vent',hose:'rope',basket:'sack',television:'terminal',trophy:'statue',bench:'chair'};
 const PROPS=new Set(WORLD_PROPS);
 for(let si=0;si<specs.length;si++){
- const [env,cols,rows,ground,name,names,stories]=specs[si];
+ const [env,cols,rows,ground,name,names]=specs[si];
  const old=JSON.parse(readFileSync(env==='arca'?'scripts/arca-source.json':`maps/${env}.json`));
  const m=makeMap(cols,rows,ground,si+1);
  const {out,start,stairs}=LAYOUTS[env](m,names.split('|'),{old});
@@ -41,9 +42,9 @@ for(let si=0;si<specs.length;si++){
  // the landmark buildings only: unnamed houses and buried roofs are scenery
  const buildings=m.buildings.map(({id,name,x,y,w,h,door,roof})=>({id,name,x,y,w,h,door,roof}));
  out.forEach((b,i)=>{
-  const lore=stories.split('|')[i%4]+(i>=4?' Uma anotação no verso indica outro marco deste setor.':'');
-  secrets.push({id:`${env}-secret-${i}`,x:b.clue.x,y:b.clue.y,title:['Vestígio','Registro','Mensagem','Memória'][i%4]+' · '+b.name,text:lore,secret:true});
-  details.push({type:['photo','journal','tape','plaque'][i%4],x:b.clue.x,y:b.clue.y,w:1,h:1,v:i});
+  const [prop,thing,lore]=STORIES[env][i];
+  secrets.push({id:`${env}-secret-${i}`,x:b.clue.x,y:b.clue.y,title:thing+' · '+b.name,text:lore,secret:true});
+  details.push({type:prop,x:b.clue.x,y:b.clue.y,w:1,h:1,v:i});
  });
  for(const d of details){if(!PROPS.has(d.type))d.type=ALIAS[d.type]||'crate';}
  // Retain the individually authored special-sector heart within the larger grounds.
@@ -60,7 +61,7 @@ for(let si=0;si<specs.length;si++){
  const floors=[];
  floors.push({level:0,name:'Superfície',tiles:'',items:[],labels,details,buildings,secrets,revealed:{}});
  // Permanent floors under the building that explains them (scripts/world/basements.mjs).
- const below=buildBasements(env,cols,rows,ground,si,out,stories.split('|'),name);
+ const below=buildBasements(env,cols,rows,ground,si,out,name);
  if(below.floors.length){
   const up=below.stairs[0].up;
   // the stairs and the squares around them stay clear of furniture

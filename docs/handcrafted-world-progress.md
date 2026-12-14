@@ -155,6 +155,26 @@ Known limitation: the floor plans in `public/world/` are static files, so a
 player who guesses their address could see a location's layout (not its loot
 or clues).
 
+## Phase 5: finds and the 047 thread (done)
+
+- Every landmark has its own written find, tied to an object drawn on the map
+  at that spot (a valve, a scarecrow, a time clock...). 152 landmark finds,
+  plus 7 kept from the old special-sector hearts and 35 below ground: 194 in
+  all, and no text repeats anywhere in the atlas (tested).
+- The texts live in `scripts/world/stories.mjs` (`STORIES` for the surface,
+  `DEEP` for each basement level), so they can be edited without touching
+  the layouts. Some basement rooms are left without a find on purpose.
+- The Funcionário 047 thread runs through Fábricas, Povoado, Ruínas Intactas,
+  the Estação and the Arca. Read in any order it is a puzzle; only the
+  envelope under the Ancião's mattress, in the Arca, says whose badge it was.
+- It does not reveal any plot of *Vozes da Arca*. It is a world-level mystery
+  the GM can tie in or ignore.
+- I stopped at 24 floors below ground rather than the plan's 60 hidden areas:
+  each one sits under a building that explains it, and more would have been
+  filler.
+- A find is told once per campaign; walking past it again after changing
+  floors does not repeat it (tested).
+
 ## Next
 
-Phases 4, 5 and 8: art, Easter eggs and final acceptance.
+Phases 4 and 8: art and final acceptance.
