@@ -582,10 +582,22 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details, 
     if (ground[i] === tile && tile !== 'w' && tile !== 'k') ground[i] = ',';
   }
   const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : ground[y * cols + x]);
+  // 'Q'/'J' only mark where a solid prop stands: draw the ground around it
+  // (the most common neighbour; a window in a wall gets the wall)
+  const under = (x, y) => {
+    for (let d = 1; d <= 3; d++) {
+      const n = {};
+      for (const [dx, dy] of [[0, -d], [d, 0], [0, d], [-d, 0]]) { const c = at(x + dx, y + dy); if (c && c !== 'Q' && c !== 'J' && c !== '?') n[c] = (n[c] || 0) + (WALLS.includes(c) ? 0.9 : 1); }
+      const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+      if (best) return best[0];
+    }
+    return '.';
+  };
   for (let y = r.y; y < Math.min(rows, r.y + r.h); y++)
     for (let x = r.x; x < Math.min(cols, r.x + r.w); x++) {
-      const ch = at(x, y);
+      let ch = at(x, y);
       if (ch === '?') continue;
+      if (ch === 'Q' || ch === 'J') ch = under(x, y);
       const row = index[ch] ?? index['.'];
       const v = hash(x, y) % VARIANTS;
       ctx.drawImage(a, v * T, row * T, T, T, x * T, y * T, T, T);

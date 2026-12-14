@@ -16,7 +16,7 @@ test('all atlas templates are fixed, independent and contain no loot', () => {
 });
 
 import { reachable, effective, campGround } from '../sector-rules.js';
-import { WORLD_PROPS } from '../public/world-art.js';
+import { WORLD_PROPS, PROP_INFO } from '../public/world-art.js';
 test('all authored landmarks and floor landings are reachable and within bounds',()=>{
  for(const env of Object.keys(ENVIRONMENTS)){
   const s=loadAtlasSector(env);
@@ -30,7 +30,7 @@ test('all authored landmarks and floor landings are reachable and within bounds'
    if(f.start){const cells=reachable(f.tiles,s.cols,s.rows,f.start,0);assert.ok(cells.size>40,env+' landing');}
   }
  }
- assert.equal(new Set(WORLD_PROPS).size,83);
+ assert.equal(new Set(WORLD_PROPS).size,WORLD_PROPS.length);
 });
 
 // Phase 2: every location has its own layout and no large blank stretch.
@@ -110,4 +110,36 @@ test('every written find in the atlas is its own text, eight per place', () => {
   // whose badge 047 was is said in one place only, the Arca
   const reveal = [...seen].filter(([t]) => /Ancião/.test(t) && /047/.test(t));
   assert.deepEqual(reveal.map(([, env]) => env), ['arca']);
+});
+
+// Phase 4: what is drawn and what is in the way are the same squares
+test('every prop is in the registry and its art covers exactly its blocking squares', () => {
+  const walls = new Set('#BvhWUCXfwZ'.split(''));
+  const used = new Set();
+  for (const env of Object.keys(ENVIRONMENTS)) {
+    const s = loadAtlasSector(env);
+    s.floors.forEach((f, fi) => {
+      const covered = new Set();
+      for (const d of f.details || []) if (PROP_INFO[d.type]?.solid) for (let y = d.y; y < d.y + d.h; y++) for (let x = d.x; x < d.x + d.w; x++) covered.add(y * s.cols + x);
+      const clue = new Set((f.secrets || []).map((c) => `${c.x},${c.y}`));
+      for (const d of f.details || []) {
+        const info = PROP_INFO[d.type];
+        assert.ok(info, `${env}: ${d.type} is not in the registry`);
+        used.add(d.type);
+        if (info.only) assert.ok(info.only.includes(env), `${env}: ${d.type} belongs to ${info.only}`);
+        // a find is a thing to look at up close: its square stays walkable
+        if (clue.has(`${d.x},${d.y}`) && d.w === 1) continue;
+        for (let y = d.y; y < d.y + d.h; y++) for (let x = d.x; x < d.x + d.w; x++) {
+          const ch = f.tiles[y * s.cols + x];
+          if (info.solid) {
+            assert.ok(ch === (info.solid === 2 ? 'J' : 'Q') || walls.has(ch) || ch === 'Q', `${env} floor ${fi}: ${d.type} at ${x},${y} stands on '${ch}'`);
+          } else assert.ok(ch !== 'Q' && ch !== 'J' || covered.has(y * s.cols + x), `${env}: open ${d.type} at ${x},${y} sits on a blocking mark`);
+        }
+      }
+      // and no blocking mark without a solid prop drawn on it
+      for (let i = 0; i < f.tiles.length; i++) if (f.tiles[i] === 'Q' || f.tiles[i] === 'J') assert.ok(covered.has(i), `${env} floor ${fi}: mark at ${i % s.cols},${Math.floor(i / s.cols)} has no prop`);
+    });
+  }
+  // the large props are used, and each place-specific one in its place
+  for (const k of ['car', 'truck', 'bus', 'tractor', 'stall', 'bigtree', 'watertower', 'press', 'tank', 'altar', 'bike', 'throne', 'pod']) assert.ok(used.has(k), k);
 });

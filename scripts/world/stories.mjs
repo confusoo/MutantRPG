@@ -90,7 +90,7 @@ export const STORIES = {
     ['vent', 'Grade', 'Na entrada da drenagem, a grade foi aberta por dentro.'],
   ],
   pantano: [
-    ['boat', 'Carro de casamento', 'Um carro de casamento descansa sob o cais das palafitas, com as latas ainda amarradas.'],
+    ['tire', 'Carro de casamento', 'Um carro de casamento descansa sob o cais das palafitas, com as latas ainda amarradas.'],
     ['gauge', 'Régua de cheia', 'Na estação de bombeamento, a régua de cheia passa do teto. Alguém continuou a escala a caneta.'],
     ['journal', 'Diário de pesca', 'O diário de pesca registra uma captura que falou. A anotação seguinte só diz "soltei".'],
     ['net', 'Rede', 'O pescador remendou a rede com fios de cabelo trançado.'],

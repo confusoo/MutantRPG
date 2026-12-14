@@ -93,7 +93,7 @@ export const LAYOUTS = {
     for (let x = 4; x < 40; x += 3) { m.put(x, 53, 'T'); }
     for (let x = 64; x < 110; x += 4) { m.put(x, 24, 'T'); }
     // broken machinery left in the fields
-    for (const [x, y] of [[18, 14], [52, 12], [96, 92], [20, 80]]) { m.put(x, y, 'c'); m.prop('engine', x, y, 2, 1, 2); }
+    for (const [x, y, v] of [[18, 14, 1], [52, 12, 8], [96, 92, 3], [20, 80, 9]]) m.big('tractor', x, y, v);
     for (const [x, y] of [[118, 38], [130, 46]]) { m.put(x, y, 'm'); m.prop('tire', x + 1, y, 1, 1, 3); }
     // the windmill hill and its pole
     m.blob(98, 12, 9, 6, (x, y) => m.soft(x, y, 'd'));
@@ -132,7 +132,7 @@ export const LAYOUTS = {
     // a second, shorter and riskier way through the pools from the west
     m.path([[2, 66], [30, 66]], 3, '.'); m.path([[30, 66], [56, 64], [76, 66]], 2, 'r');
     // excavation equipment along the rim
-    for (const [x, y] of [[36, 30], [124, 30], [130, 96], [28, 102]]) { m.put(x, y, 'm'); m.prop('engine', x, y, 2, 2, 4); }
+    for (const [x, y, v] of [[36, 30, 1], [124, 30, 8], [130, 96, 3], [28, 102, 9]]) m.big('truck', x, y, v);
     for (let x = 20; x < 140; x += 12) { m.put(x, 8, 'E'); }
     const out = [
       m.building({ env, name: names[0], x: 72, y: 4, w: 16, h: 8, wall: '#', floor: 'x', layout: 'split', door: 's', at: 7, props: ['console', 'antenna', 'journal', 'lamp', 'satellite'] }),
@@ -146,7 +146,7 @@ export const LAYOUTS = {
     ];
     // vehicles of the interrupted evacuation, in a line on the old south road
     m.path([[2, 116], [60, 116]], 4, '_');
-    for (let x = 8; x < 58; x += 9) { m.put(x, 116, 'c'); m.prop('engine', x, 116, 2, 1, x % 10); }
+    for (let x = 6, i = 0; x < 58; x += i % 3 === 1 ? 8 : 5, i++) m.big(i % 3 === 1 ? 'bus' : 'car', x, i % 3 === 1 ? 115 : 116, (x * 7) % 10);
     return { out, start: { x: 2, y: 66 }, stairs: { x: out[2].x + 2, y: out[2].y + 2 } };
   },
 
@@ -203,12 +203,12 @@ export const LAYOUTS = {
     for (let x = 100; x < 146; x += 7) { m.rect(x, 104, 5, 2, 'K'); m.rect(x, 108, 5, 2, 'K'); }
     m.scatter(20, 80, 16, 16, 'g', 0.08); m.scatter(56, 66, 30, 10, 'y', 0.05);
     const out = [
-      m.building({ env, name: names[0], x: 46, y: 14, w: 56, h: 22, wall: '#', floor: 'x', layout: 'corridor', span: 8, door: 's', back: 'e', props: FACTORY, heavy: ['conveyor', 'generator', 'engine'] }),
+      m.building({ env, name: names[0], x: 46, y: 14, w: 56, h: 22, wall: '#', floor: 'x', layout: 'corridor', span: 8, door: 's', back: 'e', props: FACTORY }),
       m.building({ env, name: names[1], x: 16, y: 12, w: 22, h: 16, wall: 'B', floor: 'I', layout: 'corridor', span: 4, door: 's', props: OFFICE }),
       m.building({ env, name: names[2], x: 16, y: 34, w: 18, h: 14, wall: 'B', floor: 'I', layout: 'split', door: 'e', props: ['table', 'chair', 'plate', 'cup', 'stove', 'kettle', 'table'] }),
       m.building({ env, name: names[3], x: 60, y: 66, w: 24, h: 14, wall: '#', floor: 'x', layout: 'grid', door: 'n', props: ['barrel', 'barrel', 'valve', 'bottle', 'gauge'] }),
       m.building({ env, name: names[4], x: 96, y: 66, w: 40, h: 14, wall: 'h', floor: 'x', layout: 'hall', door: 's', back: 'n', props: ['crate', 'forklift', 'crate', 'sack', 'crate', 'ladder'] }),
-      m.building({ env, name: names[5], x: 130, y: 14, w: 26, h: 20, wall: '#', floor: 'x', layout: 'split', door: 's', props: ['generator', 'battery', 'gauge', 'valve', 'console', 'generator'], heavy: ['generator'] }),
+      m.building({ env, name: names[5], x: 130, y: 14, w: 26, h: 20, wall: '#', floor: 'x', layout: 'split', door: 's', props: ['generator', 'battery', 'gauge', 'valve', 'console', 'generator'] }),
       m.building({ env, name: names[6], x: 108, y: 40, w: 20, h: 10, wall: 'B', floor: 'x', layout: 'hall', door: 'w', props: ['toolbox', 'engine', 'wrench', 'locker', 'lamp'] }),
       m.building({ env, name: names[7], x: 16, y: 86, w: 18, h: 12, wall: 'B', floor: 'N', layout: 'corridor', span: 3, door: 'e', props: ['archive', 'archive', 'photo', 'clock', 'archive', 'journal'] }),
     ];
@@ -428,7 +428,7 @@ export const LAYOUTS = {
     // service alleys behind the shops
     m.path([[0, 22], [160, 22]], 3, '_'); m.path([[0, 100], [160, 100]], 3, '_');
     for (const x of [30, 78, 126]) { m.path([[x, 22], [x, 54]], 2, 'l'); m.path([[x, 68], [x, 100]], 2, 'l'); }
-    for (const [x, y] of [[20, 59], [60, 62], [104, 58], [140, 61]]) { m.put(x, y, 'c'); m.prop('engine', x, y, 2, 1, 5); }
+    for (const [x, y] of [[20, 59], [60, 62], [104, 58], [140, 61]]) m.big('car', x, y, (x + y) % 10);
     // shopfronts side by side: north row opens south, south row opens north
     const out = [
       m.building({ env, name: names[0], x: 34, y: 26, w: 26, h: 28, wall: '#', floor: 'N', layout: 'splitH', ratio: 0.3, door: 's', props: ['chair', 'chair', 'poster', 'chair', 'lamp', 'tape'] }),
