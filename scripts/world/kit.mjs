@@ -3,6 +3,27 @@
 // coordinate chosen by hand in layouts.mjs; the seeded noise only roughens
 // edges so a hand-placed forest or dune does not look like a perfect ellipse.
 
+import { PROP_INFO } from '../../public/world-art.js';
+import { BLOCK } from '../../sector-rules.js';
+
+// tiles nothing can be stood on or built over: walls, bedrock, deep water, void
+const HARD = new Set('#BvhWUCXfwZ'.split(''));
+
+// After later passes (stairs cleared, tunnels dug, breaches opened) a solid
+// prop may stand on squares that are open again: drop it, so nothing is drawn
+// where nothing is in the way. Returns the props that still fit.
+export function reconcile(tiles, cols, details) {
+  return details.filter((d) => {
+    const info = PROP_INFO[d.type];
+    if (!info?.solid) return true;
+    for (let y = d.y; y < d.y + d.h; y++) for (let x = d.x; x < d.x + d.w; x++) {
+      const ch = tiles[y * cols + x];
+      if (ch !== 'Q' && ch !== 'J' && !HARD.has(ch)) return false;
+    }
+    return true;
+  });
+}
+
 const mulberry = (a) => () => {
   a |= 0; a = (a + 0x6d2b79f5) | 0;
   let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -11,7 +32,7 @@ const mulberry = (a) => () => {
 };
 
 // tiles a building's walls and furniture use, so roads and terrain never paint over them
-const SOLID = new Set('#BvhWUCXSgKeyFDm'.split(''));
+const SOLID = new Set('#BvhWUCXSgKeyFDmQJ'.split(''));
 
 export function makeMap(cols, rows, ground, seed) {
   const cells = Array(cols * rows).fill(ground);
@@ -89,15 +110,45 @@ export function makeMap(cols, rows, ground, seed) {
     prop('rope', dir === 'h' ? x : x - 1, dir === 'h' ? y - 1 : y, 1, 1, 2);
   };
   const scatter = (x, y, w, h, ch, p, ok = () => true) => fill(x, y, w, h, (xx, yy) => { if (ok(get(xx, yy), xx, yy) && chance(p)) soft(xx, yy, ch); });
-  const prop = (type, x, y, w = 1, h = 1, v = (x * 3 + y) % 10) => {
+  // a prop from the registry (public/world-art.js). A solid one marks its
+  // whole footprint as blocking ('Q': walking, 'J': walking and sight), so
+  // what is drawn and what is in the way are the same squares. Walls and
+  // water under it stay as they are.
+  const prop = (type, x, y, w, h, v = (x * 3 + y) % 10) => {
+    const info = PROP_INFO[type];
+    w ??= info?.w ?? 1; h ??= info?.h ?? 1;
     if (!inb(x, y) || x + w > cols || y + h > rows) return;
     details.push({ type, x, y, w, h, v });
+    if (info?.solid) for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++)
+      if (!HARD.has(get(xx, yy))) put(xx, yy, info.solid === 2 ? 'J' : 'Q');
+  };
+  // a large prop near (x0, y0): the nearest spot where its footprint is open
+  // ground, touches no other prop, stairs or doorway, and avoid() allows it
+  const big = (type, x0, y0, v = 0, avoid = () => false) => {
+    const { w, h } = PROP_INFO[type];
+    const doors = buildings.filter((b) => b.door).map((b) => b.door);
+    const fits = (x, y) => {
+      if (!inb(x, y) || x + w > cols || y + h > rows || avoid(x, y, w, h)) return false;
+      for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) {
+        const ch = get(xx, yy);
+        if (BLOCK.has(ch) || ch === 'L' || ch === 'H' || ch === '~') return false;
+      }
+      if (doors.some((d) => d.x >= x - 3 && d.x <= x + w + 2 && d.y >= y - 3 && d.y <= y + h + 2)) return false;
+      if (secrets.some((c) => c.x >= x - 1 && c.x <= x + w && c.y >= y - 1 && c.y <= y + h)) return false;
+      return !details.some((d) => d.x < x + w + 1 && d.x + d.w > x - 1 && d.y < y + h + 1 && d.y + d.h > y - 1);
+    };
+    for (let r = 0; r <= 10; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !fits(x0 + dx, y0 + dy)) continue;
+      prop(type, x0 + dx, y0 + dy, w, h, v);
+      return { x: x0 + dx, y: y0 + dy };
+    }
+    return null;
   };
   const label = (x, y, text) => labels.push({ x, y, text });
 
   // ------------------------------------------------------------ buildings
   // o: { x, y, w, h, name, wall, floor, door: 's'|'n'|'e'|'w', at, layout,
-  //      back, windows, props, heavy, secret, roof, yard, porch }
+  //      back, windows, props, secret, roof, yard, porch }
   // layout: hall | split | splitH | grid | corridor | wings | cells
   const building = (o) => {
     const { x, y, w, h, wall = 'B', floor = 'I', layout = 'hall', door = 's', windows = true, roof = buildings.length % 3 } = o;
@@ -173,7 +224,7 @@ export function makeMap(cols, rows, ground, seed) {
     if (windows) {
       for (let xx = x + 3; xx < x + w - 3; xx += o.windowGap || 5) for (const wy of [y, y + h - 1]) {
         if (keep.has(`${xx},${wy}`) || keep.has(`${xx},${wy + (wy === y ? 1 : -1)}`) || get(xx, wy) !== wall) continue;
-        put(xx, wy, 'y'); prop('window', xx, wy, 1, 1, 3);
+        put(xx, wy, 'Q'); prop('window', xx, wy, 1, 1, (xx + wy) % 10);
       }
     }
     // furnishing: props along room walls, never in a doorway lane
@@ -191,10 +242,8 @@ export function makeMap(cols, rows, ground, seed) {
         const [sx, sy] = spots[i];
         if (!free(sx, sy)) continue;
         const type = kit[k++ % kit.length];
+        // the registry says whether it is in the way (a bed is, a cup is not)
         prop(type, sx, sy, 1, 1, (buildings.length + k) % 10);
-        // heavy pieces (shelves, machines) block walking; small things don't
-        if ((o.heavy || ['cabinet', 'archive', 'generator', 'locker', 'fridge', 'stove', 'conveyor', 'engine'])
-          .includes(type) && placed % 2 === 0) put(sx, sy, type === 'archive' || type === 'cabinet' || type === 'locker' ? 'S' : 'e');
         placed++;
       }
     }
@@ -225,5 +274,5 @@ export function makeMap(cols, rows, ground, seed) {
       }
   };
 
-  return { cols, rows, cells, details, buildings, labels, secrets, reserved, rng, chance, pick, noise, inb, get, put, soft, rect, frame, blob, fill, stroke, path, road, river, bridge, scatter, prop, label, building, wallRing };
+  return { cols, rows, cells, details, buildings, labels, secrets, reserved, rng, chance, pick, noise, inb, get, put, soft, rect, frame, blob, fill, stroke, path, road, river, bridge, scatter, prop, big, label, building, wallRing };
 }

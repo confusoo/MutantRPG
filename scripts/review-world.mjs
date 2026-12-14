@@ -2,7 +2,7 @@ import {createCanvas} from '@napi-rs/canvas';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 globalThis.document={createElement:()=>createCanvas(16,16)};
 const {renderSector}=await import('../public/tiles.js');
-const {WORLD_PROPS,paintProp}=await import('../public/world-art.js');
+const {WORLD_PROPS,PROP_INFO,PROP_CATEGORIES,paintProp}=await import('../public/world-art.js');
 mkdirSync('review',{recursive:true});
 const catalog=JSON.parse(readFileSync('public/world/catalog.json'));
 const mosaic=createCanvas(1600,Math.ceil(catalog.length/4)*340),mc=mosaic.getContext('2d');mc.fillStyle='#141b18';mc.fillRect(0,0,mosaic.width,mosaic.height);
@@ -14,9 +14,29 @@ for(let i=0;i<catalog.length;i++){
  const x=(i%4)*400,y=Math.floor(i/4)*340;mc.drawImage(canvas,x+8,y+30,384,290);mc.fillStyle='#e2d9bf';mc.font='18px sans-serif';mc.fillText(s.name,x+10,y+23);
 }
 writeFileSync('review/world-contact-sheet.png',mosaic.toBuffer('image/png'));
-const art=createCanvas(640,Math.ceil(WORLD_PROPS.length/10)*80),ac=art.getContext('2d');ac.fillStyle='#252c27';ac.fillRect(0,0,art.width,art.height);
-WORLD_PROPS.forEach((type,i)=>{paintProp(ac,{type,x:(i%10)*2,y:Math.floor(i/10)*2.5,v:i%10},32)});
-writeFileSync('review/tile-contact-sheet.png',art.toBuffer('image/png'));
+// every prop by category, at 3x the map's size: plain, two variants and worn
+{
+ const S=48,PAD=12,COLS=6,cats=PROP_CATEGORIES.map(c=>[c,WORLD_PROPS.filter(k=>PROP_INFO[k].cat===c)]);
+ const cell=(k)=>Math.max(4,PROP_INFO[k].w*4+1)*S/4;
+ const rowsOf=(list)=>{const out=[];let row=[],wsum=0;for(const k of list){const w=PROP_INFO[k].w*S*4+PAD*5;if(wsum+w>1560&&row.length){out.push(row);row=[];wsum=0}row.push(k);wsum+=w}if(row.length)out.push(row);return out};
+ let H=20;for(const [,l] of cats){H+=34;for(const row of rowsOf(l))H+=Math.max(...row.map(k=>PROP_INFO[k].h))*S+36}
+ const art=createCanvas(1600,H),ac=art.getContext('2d');ac.fillStyle='#252c27';ac.fillRect(0,0,1600,H);ac.imageSmoothingEnabled=false;
+ let y=20;
+ for(const [cat,list] of cats){
+  ac.fillStyle='#e2d9bf';ac.font='bold 20px sans-serif';ac.fillText(cat,16,y+20);y+=34;
+  for(const row of rowsOf(list)){
+   let x=16;const rh=Math.max(...row.map(k=>PROP_INFO[k].h))*S;
+   for(const k of row){
+    const w=PROP_INFO[k].w*S;
+    [0,3,6,8].forEach((v,i)=>{ac.fillStyle='#3a4038';ac.fillRect(x+i*(w+PAD)-2,y-2,w+4,PROP_INFO[k].h*S+4);paintProp(ac,{type:k,x:(x+i*(w+PAD))/S,y:y/S,v},S)});
+    ac.fillStyle='#c8c0a8';ac.font='13px sans-serif';ac.fillText(k+(PROP_INFO[k].solid?' ■'.repeat(PROP_INFO[k].solid):''),x,y+rh+16);
+    x+=4*(w+PAD)+PAD;
+   }
+   y+=rh+36;
+  }
+ }
+ writeFileSync('review/tile-contact-sheet.png',art.toBuffer('image/png'));
+}
 // the permanent floors below each location, one tile per floor
 {
  const below=catalog.flatMap(c=>{const s=JSON.parse(readFileSync(`maps/${c.id}.json`));return s.floors.filter(f=>f.level<0).map(f=>({s,f}))});

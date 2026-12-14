@@ -2,7 +2,7 @@
 // sit under the footprint of the building whose stairs lead down, so the
 // architecture above explains them. A tunnel may run to the cellar of a second
 // building. Some places go one level deeper.
-import { makeMap } from './kit.mjs';
+import { makeMap, reconcile } from './kit.mjs';
 import { DEEP } from './stories.mjs';
 import { openUp } from '../../sector-rules.js';
 
@@ -42,7 +42,7 @@ export const BASEMENTS = {
   esp_castelo: [{ name: 'Poço dos elevadores', under: 6, kind: 'workshop', link: 1, linkKind: 'bunker' }, { name: 'Fundação selada', under: 6, kind: 'vault' }],
 };
 
-const clear = (m, x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ('#BvhWUCXSgKeyFDmc'.includes(m.get(x + dx, y + dy)) && (dx || dy)) m.put(x + dx, y + dy, m.get(x, y) === 'L' ? 'x' : m.get(x, y)); };
+const clear = (m, x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ('#BvhWUCXSgKeyFDmcQJ'.includes(m.get(x + dx, y + dy)) && (dx || dy)) m.put(x + dx, y + dy, m.get(x, y) === 'L' ? 'x' : m.get(x, y)); };
 
 // carve one room set under a building footprint
 function carve(m, env, b, kind, name) {
@@ -94,7 +94,7 @@ export function buildBasements(env, cols, rows, ground, si, out, title) {
     const tiles = openUp(m.cells.join(''), cols, rows, [up]);
     // no props or clues on the stairs squares
     const free = (p) => !(p.x === up.x && p.y === up.y) && !(down && p.x === down.x && p.y === down.y);
-    floors.push({ level: -(li + 1), name: level.name, tiles, items: [], labels: m.labels, details: m.details.filter(free), buildings: [], secrets: secrets.filter(free), revealed: {}, start: up });
+    floors.push({ level: -(li + 1), name: level.name, tiles, items: [], labels: m.labels, details: reconcile(tiles, cols, m.details.filter(free)), buildings: [], secrets: secrets.filter(free), revealed: {}, start: up });
     stairs.push({ up, down });
   });
   return { floors, stairs };

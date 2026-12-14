@@ -1,10 +1,11 @@
 // Offline map authoring. Runtime only reads the committed JSON files.
 import {openUp,reachable,effective} from '../sector-rules.js';
-import {makeMap} from './world/kit.mjs';
+import {makeMap,reconcile} from './world/kit.mjs';
 import {LAYOUTS} from './world/layouts.mjs';
 import {buildBasements,BASEMENTS} from './world/basements.mjs';
 import {WORLD_PROPS} from '../public/world-art.js';
 import {STORIES} from './world/stories.mjs';
+import {LARGE} from './world/large.mjs';
 import {generateSector} from '../sectors.js';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 const specs = [
@@ -47,6 +48,9 @@ for(let si=0;si<specs.length;si++){
   details.push({type:prop,x:b.clue.x,y:b.clue.y,w:1,h:1,v:i});
  });
  for(const d of details){if(!PROPS.has(d.type))d.type=ALIAS[d.type]||'crate';}
+ // the large props; on a special sector, never over the preserved heart
+ const heartArea=env.startsWith('esp_')?(x,y,w,h)=>x<128&&x+w>64&&y<96&&y+h>48:()=>false;
+ for(const [type,x,y,v] of LARGE[env]||[])if(!m.big(type,x,y,v,heartArea))console.warn(`${env}: no room for ${type} near ${x},${y}`);
  // Retain the individually authored special-sector heart within the larger grounds.
  if(env.startsWith('esp_')){
    const heart=generateSector({env,seed:1500}),ox=Math.floor((cols-heart.cols)/2),oy=Math.floor((rows-heart.rows)/2);
@@ -68,7 +72,7 @@ for(let si=0;si<specs.length;si++){
   const b=out[BASEMENTS[env][0].under],tally={};
   for(let y=b.y+1;y<b.y+b.h-1;y++)for(let x=b.x+1;x<b.x+b.w-1;x++)tally[cells[y*cols+x]]=(tally[cells[y*cols+x]]||0)+1;
   const floorTile=Object.entries(tally).sort((p,q)=>q[1]-p[1])[0][0];
-  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const k=(up.y+dy)*cols+up.x+dx;if('eSyFDmcg'.includes(cells[k]))cells[k]=floorTile;}
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const k=(up.y+dy)*cols+up.x+dx;if('eSyFDmcgQJ'.includes(cells[k]))cells[k]=floorTile;}
   cells[up.y*cols+up.x]='L';
   floors[0].start=up;
   floors[0].details=details.filter(d=>!(d.x===up.x&&d.y===up.y));
@@ -77,6 +81,7 @@ for(let si=0;si<specs.length;si++){
   floors.push(...below.floors);
  }
  floors[0].tiles=cells.join('');
+ floors[0].details=reconcile(floors[0].tiles,cols,floors[0].details);
  // a clue placed where nobody can walk (deep water in an old heart) moves to the nearest shore
  if(env!=='arca'){
   const walk=reachable(effective(floors[0].tiles,cols,{},false),cols,rows,start,0),cand=[...walk.keys()].map(k=>k.split(',').map(Number));
@@ -94,10 +99,10 @@ for(let si=0;si<specs.length;si++){
   }
   for(const it of generateSector({env:'arca',seed:42}).items.filter(i=>i.kind==='note'))secrets.push({id:it.id,x:it.x,y:it.y,title:it.name,text:it.story||it.name,secret:true});
  }
- const s={...old,name,cols,rows,templateId:env,templateVersion:4,tiles:cells.join(''),items:[],labels:[...(env==='arca'?old.labels:[]),...labels],details:floors[0].details,buildings,secrets:floors[0].secrets,revealed:{},walls:{},floors,floor:0,start,seed:1};
+ const s={...old,name,cols,rows,templateId:env,templateVersion:5,tiles:cells.join(''),items:[],labels:[...(env==='arca'?old.labels:[]),...labels],details:floors[0].details,buildings,secrets:floors[0].secrets,revealed:{},walls:{},floors,floor:0,start,seed:1};
  delete s.camp;if(env==='arca')s.camp=old.camp;
  writeFileSync(`maps/${env}.json`,JSON.stringify(s));
- const colors={'.':'#746048',',':'#777348',';':'#4a613b','"':'#3f5530','T':'#2f4426','t':'#4d4134','_':'#414345','-':'#8a8a78','l':'#77776c','r':'#6d6258','s':'#4a4540','a':'#999082','d':'#85704f','w':'#2f525a','~':'#4b7172','%':'#4a3f2e','j':'#5b6b3a','R':'#719444','o':'#6c6a63','G':'#8fb0b0','B':'#925e46','W':'#806749','h':'#785d4e','v':'#5d6e45','#':'#8b8b86','U':'#7a4c32','C':'#5a5550','X':'#252b2a','I':'#aaa18b','N':'#8c6b46','x':'#777d7a','k':'#9b7a4d','f':'#5c5446','y':'#6a8f96','e':'#4e3b2a','S':'#4e3b2a','K':'#7b5a38','g':'#8a6a3c','c':'#6e3f2f','m':'#4f5552','E':'#3d3a33','A':'#5a524a','P':'#20201f','n':'#9c8a5c','z':'#3a4a22','u':'#8d6f7d','b':'#d6cfbf','D':'#7d6a4c','H':'#3b5c66','L':'#c9b27c','O':'#141414','p':'#6d6f6a','F':'#d57a2c'};
+ const colors={'Q':'#4a4438','J':'#36322a','.':'#746048',',':'#777348',';':'#4a613b','"':'#3f5530','T':'#2f4426','t':'#4d4134','_':'#414345','-':'#8a8a78','l':'#77776c','r':'#6d6258','s':'#4a4540','a':'#999082','d':'#85704f','w':'#2f525a','~':'#4b7172','%':'#4a3f2e','j':'#5b6b3a','R':'#719444','o':'#6c6a63','G':'#8fb0b0','B':'#925e46','W':'#806749','h':'#785d4e','v':'#5d6e45','#':'#8b8b86','U':'#7a4c32','C':'#5a5550','X':'#252b2a','I':'#aaa18b','N':'#8c6b46','x':'#777d7a','k':'#9b7a4d','f':'#5c5446','y':'#6a8f96','e':'#4e3b2a','S':'#4e3b2a','K':'#7b5a38','g':'#8a6a3c','c':'#6e3f2f','m':'#4f5552','E':'#3d3a33','A':'#5a524a','P':'#20201f','n':'#9c8a5c','z':'#3a4a22','u':'#8d6f7d','b':'#d6cfbf','D':'#7d6a4c','H':'#3b5c66','L':'#c9b27c','O':'#141414','p':'#6d6f6a','F':'#d57a2c'};
  const toSvg=(tiles,bg)=>{
   let svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${cols} ${rows}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="${colors[bg]||'#615e45'}"/>`;
   for(let y=0;y<rows;y++){let st=0;for(let x=1;x<=cols;x++)if(x===cols||tiles[y*cols+x]!==tiles[y*cols+st]){const ch=tiles[y*cols+st];if(ch!==bg)svg+=`<path fill="${colors[ch]||'#615e45'}" d="M${st} ${y}h${x-st}v1H${st}z"/>`;st=x}}

@@ -175,6 +175,34 @@ or clues).
 - A find is told once per campaign; walking past it again after changing
   floors does not repeat it (tested).
 
+## Phase 4: prop art and collision (done)
+
+- `public/world-art.js` now holds a registry, `PROP_INFO`: for each of the
+  96 props its category, its size in squares, what it blocks and, for some,
+  the one place it belongs to. Prop names are the stable ids; old saves keep
+  working (all 83 earlier names are still there).
+- Every prop has its own drawing in one style: seen from above with a small
+  front face, 1-pixel dark outline, shadow to the lower right, fixed
+  materials (wood, metal, rust, cloth, paper, stone). The variant number picks
+  paint or cloth, and variants 8 and 9 are worn or broken (cracked glass, a
+  dead tree, rust). Before, groups of props shared one generic block.
+- 13 large props of several squares: car, truck, bus, tractor, market stall,
+  big tree, water tower, tank, and five made for one place each (press in
+  the Fábricas, pods in the Estação, altar in the Culto, racing bikes at the
+  Helldrivers, throne in the Castelo). `scripts/world/large.mjs` says where;
+  the build finds the nearest spot that fits.
+- Art and collision now cover the same squares. A solid prop marks its whole
+  footprint ('Q' blocks walking, 'J' also sight; the map draws the ground
+  around it there). Before, half the cabinets blocked and half did not, and a
+  two-square car blocked one square. A test checks every prop on every floor.
+- Map template version 5. A location already open in a campaign keeps its
+  saved props until the GM restores it.
+- Contact sheet by category: `review/tile-contact-sheet.png` (each prop
+  plain, two variants and worn).
+
+Not done from the plan: animation (fire, lamps, water) and the "830 assets"
+count. There are 96 props with a few honest variants each, not 830.
+
 ## Next
 
-Phases 4 and 8: art and final acceptance.
+Phase 8: final acceptance.

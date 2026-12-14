@@ -1,0 +1,30 @@
+// The large props of each place, several squares each (see PROP_INFO in
+// public/world-art.js): [type, x, y, variant]. The point is a wish: the
+// build puts each one at the nearest spot where it fits (kit.mjs big()),
+// clear of doors, stairs, finds and other props. Variants 7-9 are worn or
+// broken (a dead tree, a wrecked car).
+export const LARGE = {
+  campo: [['watertower', 82, 36, 1], ['bigtree', 36, 50, 0], ['bigtree', 64, 54, 2], ['bigtree', 112, 30, 1], ['stall', 30, 72, 0]],
+  cratera: [['watertower', 40, 16, 9], ['tank', 120, 108, 2], ['car', 16, 40, 8]],
+  deserto: [['bigtree', 100, 30, 8], ['bigtree', 30, 30, 9], ['watertower', 120, 70, 8], ['truck', 90, 100, 9]],
+  fabricas: [['press', 50, 16, 0], ['press', 68, 16, 2], ['press', 86, 16, 8], ['truck', 100, 84, 1], ['truck', 116, 84, 3], ['truck', 132, 84, 8],
+    ['tank', 62, 84, 0], ['tank', 70, 84, 2], ['watertower', 150, 44, 1], ['car', 40, 40, 4], ['car', 46, 40, 8]],
+  mata_densa: [['bigtree', 40, 20, 0], ['bigtree', 90, 30, 1], ['bigtree', 60, 80, 0], ['bigtree', 30, 80, 2], ['bigtree', 100, 60, 1],
+    ['bigtree', 140, 60, 0], ['bigtree', 80, 100, 2], ['bigtree', 140, 110, 1]],
+  mata_morta: [['bigtree', 40, 30, 7], ['bigtree', 90, 40, 8], ['bigtree', 60, 90, 9], ['bigtree', 120, 80, 7], ['bigtree', 130, 20, 8]],
+  matagal: [['bigtree', 50, 30, 1], ['bigtree', 100, 40, 0], ['bigtree', 60, 70, 2], ['car', 40, 100, 6], ['stall', 90, 80, 1]],
+  pantano: [['tank', 114, 28, 2], ['tank', 120, 28, 1], ['bigtree', 40, 40, 1], ['bigtree', 90, 90, 1], ['boat', 60, 70, 3]],
+  povoado: [['stall', 80, 58, 0], ['stall', 86, 58, 1], ['stall', 92, 58, 2], ['stall', 80, 64, 1], ['bigtree', 70, 66, 0],
+    ['bigtree', 110, 50, 2], ['car', 50, 70, 3], ['car', 130, 70, 8], ['watertower', 30, 40, 1]],
+  ruinas_desabando: [['bus', 60, 60, 8], ['car', 40, 40, 7], ['car', 100, 90, 9], ['truck', 120, 40, 8]],
+  ruinas_deterioradas: [['bus', 70, 100, 9], ['truck', 120, 100, 8], ['bigtree', 40, 80, 8]],
+  ruinas_encobertas: [['bigtree', 40, 40, 1], ['bigtree', 100, 60, 0], ['bigtree', 70, 100, 2], ['car', 120, 30, 9], ['bus', 50, 70, 9]],
+  ruinas_intactas: [['car', 56, 45, 1], ['car', 105, 45, 3], ['car', 56, 85, 0], ['car', 105, 85, 4], ['bus', 60, 42, 0], ['stall', 66, 66, 2]],
+  esp_estacao: [['pod', 70, 27, 0], ['pod', 76, 27, 2], ['pod', 82, 27, 8], ['pod', 88, 27, 1], ['pod', 140, 100, 9], ['pod', 150, 100, 0],
+    ['tank', 110, 110, 0], ['tank', 116, 110, 1]],
+  esp_outra_arca: [['watertower', 40, 30, 9], ['stall', 150, 30, 0], ['stall', 156, 30, 2], ['truck', 30, 110, 8]],
+  esp_culto_nova: [['altar', 94, 30, 0], ['altar', 146, 36, 1], ['bigtree', 40, 110, 2], ['bigtree', 50, 118, 0]],
+  esp_helldrivers: [['bike', 30, 25, 0], ['bike', 36, 25, 1], ['bike', 42, 25, 0], ['bike', 140, 26, 1], ['truck', 74, 120, 8],
+    ['truck', 90, 120, 9], ['bus', 100, 124, 9], ['car', 30, 50, 8]],
+  esp_castelo: [['throne', 58, 39, 0], ['watertower', 170, 20, 9], ['stall', 40, 110, 1]],
+};

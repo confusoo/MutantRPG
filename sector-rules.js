@@ -6,12 +6,13 @@ import { campSolids } from './public/camp.js';
 // walls, fences, bedrock, deep water and open air can't be walked through;
 // nor can barrels 'y', sandbags 'n', power poles 'E', sinkholes 'O',
 // crates 'g', shelves 'S', plank walls 'W' and containers 'K',
-// car wrecks 'c', machinery 'm', furniture 'e', tents 'D' and campfires 'F'
-export const BLOCK = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'w', 'Z', 'y', 'n', 'E', 'O', 'g', 'S', 'W', 'K', 'c', 'm', 'e', 'D', 'F']);
+// car wrecks 'c', machinery 'm', furniture 'e', tents 'D' and campfires 'F',
+// and the ground under a solid atlas prop: 'Q' (low) and 'J' (tall)
+export const BLOCK = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'w', 'Z', 'y', 'n', 'E', 'O', 'g', 'S', 'W', 'K', 'c', 'm', 'e', 'D', 'F', 'Q', 'J']);
 // walls, fences, bedrock and the tall solid things (crates, shelves, plank
 // walls, containers, tents) hide what is behind them; barrels, sandbags,
 // poles, sinkholes, wrecks, machines, furniture and fires are low: you see past them
-export const OPAQUE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'g', 'S', 'W', 'K', 'D']);
+export const OPAQUE = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'g', 'S', 'W', 'K', 'D', 'J']);
 // what blocked walking before solid objects did: the rules never cut off a
 // place that could be reached with these (see solid())
 const WALLS_ONLY = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'f', 'X', 'w', 'Z', 'y', 'n', 'E', 'O', 'g', 'S', 'W', 'K']);
