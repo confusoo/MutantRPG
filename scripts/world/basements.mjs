@@ -2,7 +2,7 @@
 // sit under the footprint of the building whose stairs lead down, so the
 // architecture above explains them. A tunnel may run to the cellar of a second
 // building. Some places go one level deeper.
-import { makeMap, reconcile } from './kit.mjs';
+import { makeMap, reconcile, tidy } from './kit.mjs';
 import { DEEP } from './stories.mjs';
 import { openUp } from '../../sector-rules.js';
 
@@ -94,7 +94,7 @@ export function buildBasements(env, cols, rows, ground, si, out, title) {
     const tiles = openUp(m.cells.join(''), cols, rows, [up]);
     // no props or clues on the stairs squares
     const free = (p) => !(p.x === up.x && p.y === up.y) && !(down && p.x === down.x && p.y === down.y);
-    floors.push({ level: -(li + 1), name: level.name, tiles, items: [], labels: m.labels, details: reconcile(tiles, cols, m.details.filter(free)), buildings: [], secrets: secrets.filter(free), revealed: {}, start: up });
+    floors.push({ level: -(li + 1), name: level.name, tiles, items: [], labels: m.labels, details: tidy(tiles, cols, reconcile(tiles, cols, m.details.filter(free)), secrets.filter(free)), buildings: [], secrets: secrets.filter(free), revealed: {}, start: up });
     stairs.push({ up, down });
   });
   return { floors, stairs };

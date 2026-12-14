@@ -24,6 +24,32 @@ export function reconcile(tiles, cols, details) {
   });
 }
 
+// Last pass on a floor's props: no two props on one square, nothing standing
+// in a wall (except what hangs on one) or in deep water (except what floats).
+// Finds keep their prop first, then windows, then solid things.
+const ON_WALL = new Set(['window', 'vine', 'poster', 'banner', 'plaque', 'clock', 'photo', 'flag']);
+const ON_WATER = new Set(['boat', 'reeds', 'net']);
+export function tidy(tiles, cols, details, secrets = []) {
+  const clue = new Set(secrets.map((c) => `${c.x},${c.y}`));
+  const rank = (d) => (clue.has(`${d.x},${d.y}`) ? 0 : d.type === 'window' ? 1 : PROP_INFO[d.type]?.solid ? 2 : 3);
+  const order = details.map((d, i) => [d, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]);
+  const taken = new Set(), keep = new Set();
+  for (const [d, i] of order) {
+    let ok = true;
+    for (let y = d.y; y < d.y + d.h && ok; y++) for (let x = d.x; x < d.x + d.w && ok; x++) {
+      const ch = tiles[y * cols + x];
+      if (taken.has(y * cols + x)) ok = false;
+      else if (HARD.has(ch) && ch !== 'w' && !ON_WALL.has(d.type)) ok = false;
+      else if (ch === 'w' && !ON_WATER.has(d.type)) ok = false;
+    }
+    if (rank(d) === 0) ok = true; // a find always keeps its object
+    if (!ok) continue;
+    keep.add(i);
+    for (let y = d.y; y < d.y + d.h; y++) for (let x = d.x; x < d.x + d.w; x++) taken.add(y * cols + x);
+  }
+  return details.filter((_, i) => keep.has(i));
+}
+
 const mulberry = (a) => () => {
   a |= 0; a = (a + 0x6d2b79f5) | 0;
   let t = Math.imul(a ^ (a >>> 15), 1 | a);
