@@ -116,6 +116,45 @@ the atlas.
   stair descent and return.
 - `node scripts/review-world.mjs` also draws `review/underground-contact-sheet.png`.
 
+## Phase 6: the GM atlas workflow (done)
+
+- The atlas card list has a search box (place names and landmark names, accents
+  ignored) and filters: all, environments, special sectors, already in this
+  campaign. Each card says whether the place is on the table, already in the
+  campaign (reopening keeps every change) or new.
+- A minimap of the current floor sits in the Zone tab; a tap on it moves the
+  view there. Each floor in the floor list shows its plan. Landmark buttons
+  and these plans are only in the GM's panel.
+- Restore asks the server first and shows exactly what it will change, per
+  floor: terrain squares, wall marks and props. Loot, fog, NPCs and
+  discoveries stay.
+- GM controls no longer mention generating maps. The event is now
+  `atlas:open`; `sector:generate` remains as its old name for older clients
+  and saves, and terrain rerolls are still refused.
+- Each hidden find lists its kind, whether players can see it and the floor
+  it is on. Buttons are larger on phones and the rows wrap.
+
+## Phase 7: rendering and multiplayer (done)
+
+- Atlas maps are drawn in 32 × 32-cell pieces the first time each comes into
+  view, a few per frame. Opening a map or painting a tile no longer redraws
+  the whole map. Longest blocking task while a player joins the 192 × 144
+  castle, on a phone-speed CPU (4× slowdown): 975 ms before, 232 ms after;
+  on desktop 199 ms before, 57 ms after.
+- The Arca still draws whole, because its camp art spans the map: 590 ms on
+  desktop and about 2.7 s at phone speed. This is unchanged from before and
+  is listed as a limitation.
+- Terrain identity uses references (phase 1); dynamic light is cheap at this
+  size (a move reaches six players in 2.5 ms median), so it is not cached.
+- Floors are shared by the whole table (the GM moves the group), so two
+  players on different floors is not a state the game allows.
+- All 19 locations open in one room: 2.3 MB save, 0.2 s server start. Loading
+  sectors on demand is not needed at this size.
+
+Known limitation: the floor plans in `public/world/` are static files, so a
+player who guesses their address could see a location's layout (not its loot
+or clues).
+
 ## Next
 
-Phases 6 and 7: the GM atlas workflow and multiplayer rendering.
+Phases 4, 5 and 8: art, Easter eggs and final acceptance.

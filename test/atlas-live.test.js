@@ -158,3 +158,20 @@ test('going down the stairs: the group lands by the stairs, each on a free squar
   const top = (await up).tokens.find((k) => k.owner === t.seat.playerId);
   assert.ok(Math.abs(top.x - s.floors[0].start.x) <= 2 && Math.abs(top.y - s.floors[0].start.y) <= 2);
 });
+
+test('atlas:open reuses the saved location; restore says what it will change first', async () => {
+  const t = await table('povoado');
+  const again = await emit(t.gm, 'atlas:open', { env: 'povoado' });
+  assert.equal(again.id, t.sectorId, 'the same location is reopened, not made twice');
+  assert.ok((await emit(t.pl, 'atlas:open', { env: 'campo' })).error, 'players cannot open atlas locations');
+  await emit(t.gm, 'sector:paint', { cells: [[1, 1], [2, 1], [3, 1]], tile: 'B' });
+  await emit(t.gm, 'sector:walls', { cells: [[10, 10]], mode: 'b' });
+  const preview = await emit(t.gm, 'sector:restore', { id: t.sectorId, preview: true });
+  const surface = preview.changes.find((c) => c.floor === 'Superfície');
+  assert.equal(surface.cells, 3);
+  assert.equal(surface.walls, 1);
+  // a preview changes nothing
+  const st = nextState(t.gm);
+  await emit(t.gm, 'chat', { text: 'x' });
+  assert.equal((await st).sector.tiles[1 * 160 + 1], 'B');
+});

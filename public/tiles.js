@@ -564,13 +564,17 @@ function fence(P, n) {
 }
 
 // Draw a whole sector at 16 px per cell. Returns a canvas.
-export function renderSector({ tiles, cols, rows, below, camp, layers, details }) {
+// region {x, y, w, h} (in cells) draws only that part, into a canvas of that
+// size: the map view builds the large atlas maps a piece at a time.
+export function renderSector({ tiles, cols, rows, below, camp, layers, details, region }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
-  cv.width = cols * T;
-  cv.height = rows * T;
+  const r = region && !camp ? region : { x: 0, y: 0, w: cols, h: rows };
+  cv.width = r.w * T;
+  cv.height = r.h * T;
   const ctx = cv.getContext('2d');
   ctx.imageSmoothingEnabled = false;
+  ctx.translate(-r.x * T, -r.y * T);
   // Hide legacy one-cell icons under custom props without changing movement or saved tiles.
   const ground = camp ? tiles.replace(/[Ttc]/g, ',').split('') : tiles;
   if (camp) for (const { x, y, tile } of props) {
@@ -578,8 +582,8 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details }
     if (ground[i] === tile && tile !== 'w' && tile !== 'k') ground[i] = ',';
   }
   const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : ground[y * cols + x]);
-  for (let y = 0; y < rows; y++)
-    for (let x = 0; x < cols; x++) {
+  for (let y = r.y; y < Math.min(rows, r.y + r.h); y++)
+    for (let x = r.x; x < Math.min(cols, r.x + r.w); x++) {
       const ch = at(x, y);
       if (ch === '?') continue;
       const row = index[ch] ?? index['.'];
@@ -608,7 +612,8 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details }
     if (layers) layers.push(draw);
     else draw(ctx, T);
   }
-  drawDetails(ctx,details,T);
+  // props that reach into this piece (a prop may straddle two pieces)
+  drawDetails(ctx, region && details ? details.filter((d) => d.x < r.x + r.w && d.x + (d.w || 1) > r.x && d.y < r.y + r.h && d.y + (d.h || 1) > r.y) : details, T);
   return cv;
 }
 

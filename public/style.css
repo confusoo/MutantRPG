@@ -618,3 +618,10 @@ img.px { image-rendering: pixelated; width: 22px; height: 22px; vertical-align: 
 }
 .stick.on .stick-knob { transition: none; }
 .atlas-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;max-height:430px;overflow:auto;margin:12px 0}.atlas-card{border:1px solid #73664e;background:#242923;color:#e4ddc9;border-radius:10px;overflow:hidden;padding:0 0 10px;text-align:left;cursor:pointer}.atlas-card img{width:100%;height:100px;object-fit:cover;image-rendering:pixelated}.atlas-card b,.atlas-card span{display:block;padding:4px 8px}.atlas-card span{font-size:11px;color:#bbb5a6}.atlas-card:hover{border-color:#d6b66e}
+/* atlas: search, filters, state of each card, minimap and floor plans */
+.atlas-q{width:100%;margin:6px 0}.atlas-filter{flex-wrap:wrap;gap:6px}.atlas-filter .btn.on{border-color:#d6b66e;color:#f2d68f}
+.atlas-card .atlas-state{font-size:11px;color:#8fa58a}.atlas-card.here{border-color:#8fa58a}
+.minimap{display:block;width:100%;max-width:360px;image-rendering:pixelated;border:1px solid #73664e;border-radius:6px;cursor:crosshair;margin:4px 0 10px}
+.floor-thumb{width:56px;height:42px;object-fit:cover;image-rendering:pixelated;border:1px solid #4d4638;border-radius:4px;margin-right:8px}
+.find-list li{flex-wrap:wrap}.kinds{flex-wrap:wrap}
+@media (max-width:600px){.atlas-cards{grid-template-columns:repeat(2,1fr)}.find-list li .btn{min-width:40px;min-height:40px}}

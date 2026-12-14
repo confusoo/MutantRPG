@@ -81,6 +81,24 @@ const KINDS = [['artifact', 'Artifact'], ['scrap', 'Scrap'], ['grub', 'Grub'], [
 export function initSectors({ $, $$, esc, send, toast, mapView, getState, setTool }) {
   const S = () => getState();
   let catalog=[];
+  let atlasFilter = 'all', atlasQuery = '';
+  // the atlas cards: search by place or landmark, filter, and say what is already in this campaign
+  const fold = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const renderAtlas = () => {
+    const box = $('#atlas-cards');
+    if (!box) return;
+    const inCampaign = new Map((S()?.sectors || []).filter((x) => x.templateId).map((x) => [x.templateId, x]));
+    const q = fold(atlasQuery.trim());
+    const shown = catalog.filter((a) => (atlasFilter === 'all' || (atlasFilter === 'env' && !a.special) || (atlasFilter === 'special' && a.special) || (atlasFilter === 'here' && inCampaign.has(a.id)))
+      && (!q || fold(a.name).includes(q) || (a.landmarks || []).some((l) => fold(l.text).includes(q))));
+    const onTable = S()?.sector?.templateId;
+    box.innerHTML = shown.map((a) => {
+      const here = inCampaign.get(a.id), hit = q && !fold(a.name).includes(q) ? (a.landmarks || []).find((l) => fold(l.text).includes(q)) : null;
+      return `<button class="atlas-card ${here ? 'here' : ''}" data-sg="atlas-open" data-env="${esc(a.id)}"><img loading="lazy" src="${esc(a.preview)}" alt="${esc(a.name)}"/>
+        <b>${esc(a.name)}</b><span>${a.cols} × ${a.rows} · ${a.floors} ${a.floors > 1 ? 'pisos' : 'piso'}${hit ? ` · ${esc(hit.text)}` : ''}</span>
+        <span class="atlas-state">${a.id === onTable ? 'Na mesa' : here ? 'Na campanha · reabrir' : 'Novo nesta campanha'}</span></button>`;
+    }).join('') || '<p class="muted">Nenhum local encontrado.</p>';
+  };
   fetch('/world/catalog.json').then(r=>r.json()).then(data=>{catalog=data;render();}).catch(()=>{});
   let itemKind = 'artifact';
   let selectedItem = null;
@@ -128,21 +146,17 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   const buildCard = () => {
   card.innerHTML = `
     <h3>Atlas da Zona</h3>
-    <div class="grid2">
-      <label>${t('Environment')}<select id="sg-env"><option value="arca">Arca do Povo · 128×96</option><optgroup label="${t('Zone environments')}">${ENVS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</optgroup>
-        <optgroup label="${t('Special Zone Sectors')}">${SPECIALS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</optgroup></select></label>
-    </div>
-    <div class="row"><button id="sg-open" class="btn primary">Abrir local do atlas</button></div>
-    <p class="muted">Mapas permanentes. Posicione os espólios com a ferramenta ◆. Alterações ficam salvas nesta mesa.</p>
+    <input id="atlas-q" class="atlas-q" type="search" placeholder="Buscar local ou marco…" autocomplete="off" />
+    <div class="row atlas-filter">${[['all', 'Todos'], ['env', 'Ambientes'], ['special', 'Especiais'], ['here', 'Na campanha']]
+      .map(([k, n]) => `<button class="btn ${k === atlasFilter ? 'on' : ''}" data-sg="atlas-filter" data-f="${k}">${n}</button>`).join('')}</div>
+    <p class="muted">Mapas permanentes, iguais em toda campanha. Posicione os espólios com a ferramenta ◆. Suas alterações ficam salvas nesta mesa.</p>
     <div id="atlas-cards" class="atlas-cards"></div>
     <ul id="sg-list" class="sector-list"></ul>
     <div class="row"><button id="sg-prev" class="btn">${t('◀ Previous')}</button><button id="sg-next" class="btn primary">${t('Next sector ▶')}</button><button id="sg-free" class="btn">${t('Free map (image)')}</button></div>
     <div id="sg-current"></div>`;
 
-  $('#sg-open').onclick = async () => {
-    const res = await send('sector:generate', { env: $('#sg-env').value, open: true });
-    if (res?.error) toast(res.error);
-  };
+  $('#atlas-q').value = atlasQuery;
+  $('#atlas-q').oninput = (e) => { atlasQuery = e.target.value; renderAtlas(); };
   const step = (d) => {
     const list = S().sectors || [];
     if (!list.length) return;
@@ -167,9 +181,26 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     if (!b) return;
     const id = b.dataset.id;
     const act = b.dataset.sg;
-    if(act==='atlas-open'){send('sector:generate',{env:b.dataset.env,open:true});return;}
-    if(act==='landmark'){mapView.focusCell(Number(b.dataset.x),Number(b.dataset.y));return;}
-    if(act==='restore'){if(confirm('Restaurar o terreno original? Os espólios serão preservados.'))send('sector:restore',{id:S().sector.id});return;}
+    if (act === 'atlas-open') { send('atlas:open', { env: b.dataset.env, open: true }).then((r) => r?.error && toast(r.error)); return; }
+    if (act === 'atlas-filter') { atlasFilter = b.dataset.f; card.querySelectorAll('.atlas-filter .btn').forEach((x) => x.classList.toggle('on', x === b)); renderAtlas(); return; }
+    if (act === 'landmark') { mapView.focusCell(Number(b.dataset.x), Number(b.dataset.y)); return; }
+    if (act === 'minimap') {
+      const r = b.getBoundingClientRect(), m = S().map;
+      mapView.focusCell(Math.floor(((e.clientX - r.left) / r.width) * m.cols), Math.floor(((e.clientY - r.top) / r.height) * m.rows));
+      return;
+    }
+    if (act === 'restore') {
+      // say exactly what the restore will change before doing it
+      const id = S().sector.id;
+      send('sector:restore', { id, preview: true }).then((r) => {
+        if (!r?.changes) return r?.error && toast(r.error);
+        const lines = r.changes.filter((c) => c.cells || c.walls || c.props)
+          .map((c) => `• ${c.floor}: ${c.cells} casa(s) de terreno${c.walls ? `, ${c.walls} marca(s) de parede` : ''}${c.props ? `, ${c.props} objeto(s)` : ''}`);
+        if (!lines.length) return toast('O terreno já está igual ao original.');
+        if (confirm(`Restaurar o terreno original?\n\n${lines.join('\n')}\n\nEspólios, névoa, PNJs e descobertas ficam como estão.`)) send('sector:restore', { id });
+      });
+      return;
+    }
 
     if (act === 'open') send('sector:switch', { id });
     else if (act === 'up' || act === 'down') send('sector:move', { id, dir: act === 'up' ? -1 : 1 });
@@ -253,7 +284,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     if (!st.isGM) return;
 
     const list = st.sectors || [];
-    $('#atlas-cards').innerHTML=catalog.map(a=>`<button class="atlas-card" data-sg="atlas-open" data-env="${esc(a.id)}"><img loading="lazy" src="${esc(a.preview)}" alt="${esc(a.name)}"/><b>${esc(a.name)}</b><span>${a.cols} × ${a.rows} · ${a.floors} pisos</span></button>`).join('');
+    renderAtlas();
     $('#sg-list').innerHTML = list.length
       ? list.map((s, i) => `<li class="${s.id === sec?.id ? 'on' : ''}">
           <span class="grow"><b>${i + 1}. ${esc(s.name)}</b><br><span class="muted">${esc(ENV_NAME[s.env] || s.env)} · ${s.cols}×${s.rows} · ${s.found}/${s.total} ${t('found')}</span></span>
@@ -268,6 +299,8 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     if (cur.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     const persistent = st.map.dynamicLight ? 'disabled' : '';
     const found = sec.items.filter((i) => i.found).length;
+    const plan = sec.templateId && catalog.find((a) => a.id === sec.templateId)?.floorList;
+    const floorNow = (sec.floors || [])[sec.floor]?.name || '';
     cur.innerHTML = `
       <h4>${esc(sec.name)}</h4>
       ${sec.templateId?`<button class="btn" data-sg="restore">Restaurar terreno original</button>`:''}
@@ -287,20 +320,22 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
         ${Object.keys(sec.walls || {}).length ? `<div class="row"><button class="btn" data-sg="walls-clear">${t('Clear wall marks')} (${Object.keys(sec.walls).length})</button></div>` : ''}
       </div>
       <div class="row"><button class="btn" data-sg="entry">${t('Entry here (map center)')}</button></div>
+      ${plan ? `<h4>Minimapa <span class="muted">toque para ir até o ponto</span></h4><img class="minimap" data-sg="minimap" src="${esc(plan[sec.floor]?.preview || '')}" alt="Planta do piso" />` : ''}
       <h4>${t('Floors')}</h4>
       <ul class="sector-list">${(sec.floors || []).map((f, i) => `<li class="${i === sec.floor ? 'on' : ''}">
+          ${plan?.[i] ? `<img class="floor-thumb" src="${esc(plan[i].preview)}" alt="" />` : ''}
           <span class="grow"><b>${f.level > 0 ? '+' : ''}${f.level}</b> ${esc(f.name)}</span>
           ${i === sec.floor ? `<span class="pill">${t('On the table')}</span>` : `<button class="btn primary" data-sg="fl-go" data-i="${i}">${t('Go')}</button>`}
           <button class="btn" data-sg="fl-ren" data-i="${i}" title="${t('Rename')}">✎</button>
           ${!sec.templateId && f.level !== 0 ? `<button class="btn" data-sg="fl-del" data-i="${i}" title="${t('Delete')}">✕</button>` : ''}</li>`).join('')}</ul>
       ${!sec.templateId?`<div class="row"><button class="btn" data-sg="fl-up">${t('+ Floor above')}</button><button class="btn" data-sg="fl-down">${t('+ Basement')}</button></div>`:''}
       <p class="muted">${sec.templateId?'Andares permanentes. Cada piso conserva os seus espólios e a exploração.':t('Floors')}</p>
-      <h4>${t('Hidden finds')} <span class="muted">${found}/${sec.items.length} ${t('found')}</span></h4>
+      <h4>${t('Hidden finds')} <span class="muted">${found}/${sec.items.length} ${t('found')}${floorNow ? ` · ${esc(floorNow)}` : ''}</span></h4>
       <p class="muted">${t('Pick a kind, then use the ◆ tool and click the map to hide it. Players find it by moving a token next to it.')}</p>
       <div class="row kinds">${KINDS.map(([k, n]) => `<button class="btn ${k === itemKind ? 'on' : ''}" data-sg="kind" data-kind="${k}"><img src="${icon(k)}" alt="" class="px" /> ${t(n)}</button>`).join('')}</div>
       <ul class="find-list">${sec.items.map((it) => `<li class="${it.found ? 'found' : ''} ${it.id === selectedItem ? 'sel' : ''}">
           <img src="${icon(it.kind)}" alt="" class="px" />
-          <span class="grow">${esc(it.name)} <span class="muted">(${it.x},${it.y})</span>${it.note ? `<br><span class="muted">${esc(it.note)}</span>` : ''}</span>
+          <span class="grow">${esc(it.name)} <span class="muted">(${it.x},${it.y})</span><br><span class="muted">${t((KINDS.find(([k]) => k === it.kind) || [, 'Marker'])[1])} · ${it.found ? '👁 visível aos jogadores' : '🔒 escondido'}${floorNow ? ` · ${esc(floorNow)}` : ''}</span>${it.note ? `<br><span class="muted">${esc(it.note)}</span>` : ''}</span>
           <button class="btn" data-sg="goto" data-id="${it.id}" title="${t('Show on map')}">◎</button>
           <button class="btn" data-sg="rename" data-id="${it.id}" title="${t('Rename')}">✎</button>
           <button class="btn" data-sg="note" data-id="${it.id}" title="${t('GM note')}">🗒</button>
