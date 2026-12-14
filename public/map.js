@@ -96,7 +96,14 @@ export class MapView {
     }
     this.state = state;
     const sec = state.sector;
-    const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below || ''}:${JSON.stringify(sec.details||[])}` : '';
+    // props are compared by identity: a cached update reuses the same array,
+    // and serializing thousands of props on every step cost more than drawing
+    if (sec?.details !== this.detailsRef) {
+      const text = JSON.stringify(sec?.details || []);
+      if (text !== this.detailsText) { this.detailsText = text; this.detailsRev = (this.detailsRev || 0) + 1; }
+      this.detailsRef = sec?.details;
+    }
+    const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below || ''}:${this.detailsRev}` : '';
     if (!sec?.camp || !state.map.arkNight) this.night = null;
     else if (!this.night || key !== this.groundKey) this.night = nightLayer(sec.tiles,state.map.cols,state.map.rows);
     if (key !== this.groundKey) {
