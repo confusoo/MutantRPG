@@ -143,3 +143,19 @@ test('every prop is in the registry and its art covers exactly its blocking squa
   // the large props are used, and each place-specific one in its place
   for (const k of ['car', 'truck', 'bus', 'tractor', 'stall', 'bigtree', 'watertower', 'press', 'tank', 'altar', 'bike', 'throne', 'pod']) assert.ok(used.has(k), k);
 });
+
+// what moves on the map: found once, drawn only in view, still at t = 0
+import { animLayer } from '../public/world-anim.js';
+test('animated flames, glows and bubbles are found and drawn only in view', () => {
+  const sec = { tiles: 'F..R' + '....', details: [{ type: 'candle', x: 1, y: 1, w: 1, h: 1, v: 0 }, { type: 'pod', x: 2, y: 0, w: 2, h: 2, v: 0 }, { type: 'pod', x: 0, y: 0, w: 2, h: 2, v: 8 }, { type: 'lamp', x: 0, y: 1, w: 1, h: 1, v: 2 }] };
+  const a = animLayer(sec, 4);
+  assert.equal(a.count, 4, 'fire, pool, candle, one working pod (a broken pod and an unlit lamp do not move)');
+  const calls = [];
+  const ctx = new Proxy({}, { get: (_, k) => (k === 'createRadialGradient' ? () => ({ addColorStop() {} }) : () => calls.push(k)), set: () => true });
+  assert.equal(a.draw(ctx, 16, 0, { left: 0, top: 0, right: 4, bottom: 2 }), 4);
+  assert.ok(calls.includes('fillRect'));
+  assert.equal(a.draw(ctx, 16, 500, { left: 40, top: 40, right: 50, bottom: 50 }), 0, 'nothing in view, nothing drawn');
+  assert.equal(animLayer({ ...sec, camp: true }, 4), null, "the Ark's camp has its own lights");
+  // every atlas place with a burn barrel or a pod has something that moves
+  for (const env of ['esp_estacao', 'esp_helldrivers', 'cratera']) assert.ok(animLayer(loadAtlasSector(env), loadAtlasSector(env).cols)?.count > 0, env);
+});

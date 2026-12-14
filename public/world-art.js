@@ -22,7 +22,7 @@ export const PROP_INFO = {
   // signs, flags and memorials
   sign: R('sign'), mailbox: R('sign'), banner: R('sign'), flag: R('sign'), cross: R('sign'), statue: R('sign', 1), bell: R('sign'),
   // lighting
-  lamp: R('lighting'), candle: R('lighting'),
+  lamp: R('lighting'), candle: R('lighting'), firebarrel: R('lighting', 1),
   // building parts and marks on the ground
   window: R('building', 1), glass: R('mark'), crack: R('mark'), vent: R('mark'), fan: R('building'),
   // machines and electronics
@@ -43,7 +43,7 @@ export const PROP_INFO = {
   boat: R('water', 0, 2, 1), car: R('vehicle', 1, 2, 1), truck: R('vehicle', 2, 3, 2), bus: R('vehicle', 2, 5, 2),
   tractor: R('vehicle', 1, 2, 2, ['campo']), stall: R('large', 1, 2, 2), bigtree: R('plant', 2, 2, 2),
   watertower: R('large', 1, 3, 3), press: R('machine', 2, 2, 2, ['fabricas']), tank: R('large', 2, 2, 2),
-  altar: R('large', 1, 2, 1, ['esp_culto_nova']), bike: R('vehicle', 1, 2, 1, ['esp_helldrivers']),
+  cart: R('vehicle', 1, 2, 1), altar: R('large', 1, 2, 1, ['esp_culto_nova']), bike: R('vehicle', 1, 2, 1, ['esp_helldrivers']),
   throne: R('large', 1, 2, 2, ['esp_castelo']), pod: R('machine', 2, 2, 2, ['esp_estacao']),
 };
 export const WORLD_PROPS = Object.keys(PROP_INFO);
@@ -289,6 +289,13 @@ const ART = {
     k.r(7, 6, 3, 7, O); k.r(8, 7, 1, 5, PAPER[2]); k.px(7, 7, PAPER[0]);
     k.r(8, 3, 1, 3, '#f0b040'); k.px(8, 4, LIGHT); k.px(8, 2, '#c86a2a');
     if (v % 2) { k.r(11, 9, 2, 5, O); k.r(11, 10, 1, 3, PAPER[1]); k.px(11, 8, '#f0b040'); }
+  },
+  firebarrel(k, v) {
+    // a rusted drum burning scrap; the flames on top move (world-anim.js)
+    k.ball(8, 9, 6.5, RUST); k.disc(8, 8.5, 4.8, O); k.disc(8, 8.5, 4, '#3a2418');
+    k.disc(8, 8.5, 2.6, '#c4572a'); k.px(7, 8, '#f2c14e'); k.px(9, 9, '#e08a2c');
+    for (const [x, y] of [[3, 7], [12, 7], [8, 14]]) k.px(x, y, RUST[1]);
+    wear(k, v, 3, 3, 10, 10);
   },
   // -------------------------------------------- building parts and marks
   window(k, v) {
@@ -674,6 +681,16 @@ const ART = {
     k.box(13, 13, 6, 6, MET, false); k.px(15, 15, O);
     k.r(23, 21, 6, 5, '#c8a030'); k.px(25, 22, O); k.px(26, 23, O); k.px(25, 24, O);
     wear(k, v, 6, 6, 20, 20);
+  },
+  cart(k, v) {
+    // a two-wheeled hand cart, load by variant
+    k.sh(1, 2, 30, 12);
+    k.r(25, 6, 7, 1, O); k.r(25, 9, 7, 1, O); k.r(25, 6, 6, 1, WOOD[2]); k.r(25, 9, 6, 1, WOOD[0]);
+    for (const y of [0, 13]) { k.r(9, y, 8, 3, O); k.r(10, y + 1, 6, 1, '#3a3f3c'); }
+    k.box(2, 2, 23, 12, WOOD, false); for (let x = 6; x < 24; x += 4) k.r(x, 3, 1, 10, WOOD[1]);
+    if (v % 3 === 0) { k.ball(8, 7, 3, ['#a08a5a', '#6b5a38', '#c4ad78'], false); k.ball(15, 8, 3, ['#a08a5a', '#6b5a38', '#c4ad78'], false); }
+    if (v % 3 === 1) { k.box(5, 4, 7, 6, WOOD, false); k.ball(17, 8, 3, RUST, false); }
+    wear(k, v, 2, 2, 23, 12);
   },
   altar(k, v) {
     k.sh(1, 2, 30, 12);
