@@ -166,7 +166,8 @@ export function makeMap(cols, rows, ground, seed) {
       }
       return { x: dx, y: dy, out: { x: dx + ox * 2, y: dy + oy * 2 } };
     };
-    const d = doorAt(door, o.at);
+    // door 'none': an underground room entered only by its stairs or a breach
+    const d = door === 'none' ? { x: x + 1, y: y + 1, out: { x: x + Math.floor(w / 2), y: y + Math.floor(h / 2) } } : doorAt(door, o.at);
     if (o.back) doorAt(o.back, o.backAt);
     // windows on the long walls, away from doors
     if (windows) {
@@ -202,9 +203,10 @@ export function makeMap(cols, rows, ground, seed) {
     let sx = big[0] + Math.floor(big[2] / 2), sy = big[1] + Math.floor(big[3] / 2);
     if (!free(sx, sy)) { sx = big[0] + 1; sy = big[1] + 1; }
     for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) reserved.add(yy * cols + xx);
-    const rec = { id: `${o.env}-${buildings.length}`, name: o.name, x, y, w, h, door: { x: d.x, y: d.y }, roof };
+    const rec = { id: `${o.env}-${buildings.length}`, name: o.name, x, y, w, h, door: door === 'none' ? null : { x: d.x, y: d.y }, roof };
     buildings.push(rec);
-    if (o.name) {
+    if (o.name && door === 'none') label(d.out.x, d.out.y, o.name);
+    else if (o.name) {
       label(d.out.x, d.out.y, o.name);
       prop('sign', d.out.x + (door === 'n' || door === 's' ? 2 : 0), d.out.y + (door === 'e' || door === 'w' ? 2 : 0), 1, 1, buildings.length % 10);
     }

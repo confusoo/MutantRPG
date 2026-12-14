@@ -92,9 +92,30 @@ their building footprints. All 19 locations pass the browser smoke test.
 Fixed on the way: the GM's sector panel crashed when the Arca was opened from
 the atlas.
 
-The basements are still the generic two-level layout under each location's
-stairs. Phase 3 replaces them.
+## Phase 3: buildings, interiors and permanent floors (done)
+
+- Every location has its own underground floors (`scripts/world/basements.mjs`),
+  dug under the footprint of the building whose stairs lead down: the silo
+  cellar and tunnel on the farm, a buried lab and the fissure below the crater,
+  the turbine hall and night-shift archive under the power plant, the waterfall
+  galleries, an ossuary, storm drains, the pump house, a crypt and town vault,
+  car parks, the metro platform with its rail tunnel, the seed bank, the
+  hospital's lower ward and morgue, and one or two sealed levels in each
+  special sector. 23 floors in all, plus the Arca's own.
+- Stairs line up: the surface stairs, the landing below and any stairs further
+  down share coordinates. Furniture, props and clues keep off the stairs and
+  the squares around them, and the GM sees a "▼ floor name" label by each
+  staircase before switching.
+- Switching floors places the group on the landing, each player on the nearest
+  free square instead of all on one; coming back up they arrive at the stairs,
+  not at the map edge.
+- A clue that sat where nobody could walk (deep water in a special sector's
+  heart) now sits on the nearest shore.
+- Tests: stairs match between floors, landings are walkable with room for a
+  group of six, every clue on every floor can be reached, and a two-player
+  stair descent and return.
+- `node scripts/review-world.mjs` also draws `review/underground-contact-sheet.png`.
 
 ## Next
 
-Phase 3: buildings, interiors and permanent floors.
+Phases 6 and 7: the GM atlas workflow and multiplayer rendering.

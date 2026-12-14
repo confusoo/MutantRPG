@@ -64,3 +64,35 @@ test('atlas locations are composed differently and have no empty expanses', () =
       assert.ok(both / (a.size + b.size - both) < 0.35, `${envs[i]} and ${envs[j]} share their layout`);
     }
 });
+
+// Phase 3: stairs line up between floors, landings are clear, every clue can be reached.
+test('atlas floors: matching stairs, clear landings, reachable clues', () => {
+  for (const env of Object.keys(ENVIRONMENTS)) {
+    if (env === 'arca') continue; // the Arca keeps its own hatch and lower level
+    const s = loadAtlasSector(env);
+    const at = (tiles, p) => tiles[p.y * s.cols + p.x];
+    for (let i = 0; i < s.floors.length; i++) {
+      const f = s.floors[i], start = i === 0 ? s.start : f.start;
+      const walk = reachable(effective(f.tiles, s.cols, {}, false), s.cols, s.rows, start, 0);
+      if (i > 0) {
+        // the stairs you arrive on are under (or over) stairs on the floor above
+        assert.equal(at(f.tiles, f.start), 'L', `${env} ${f.name} landing`);
+        assert.equal(at(s.floors[i - 1].tiles, f.start), 'L', `${env} ${f.name} stairs above`);
+        assert.equal(at(s.floors[i - 1].tiles, s.floors[i - 1].start || s.start) !== undefined, true);
+        assert.ok(walk.has(`${f.start.x},${f.start.y}`), `${env} ${f.name} landing walkable`);
+      }
+      if (i === 0 && s.floors.length > 1) assert.ok(walk.has(`${f.start.x},${f.start.y}`), `${env}: the stairs down can be reached`);
+      // nothing stands on a landing, and a group of six has room around it
+      const land = i === 0 ? f.start : f.start;
+      if (land) {
+        assert.ok(!(f.details || []).some((d) => d.x === land.x && d.y === land.y), `${env} ${f.name}: prop on the stairs`);
+        let room = 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (walk.has(`${land.x + dx},${land.y + dy}`)) room++;
+        assert.ok(room >= 6, `${env} ${f.name}: only ${room} squares by the stairs`);
+      }
+      // every clue on this floor can be walked up to
+      const near = (x, y) => [-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => walk.has(`${x + dx},${y + dy}`)));
+      for (const c of f.secrets || []) assert.ok(near(c.x, c.y), `${env} ${f.name}: clue at ${c.x},${c.y} out of reach`);
+    }
+  }
+});
