@@ -120,7 +120,7 @@ export function makeMap(cols, rows, ground, seed) {
     if (!inb(x, y) || x + w > cols || y + h > rows) return;
     details.push({ type, x, y, w, h, v });
     if (info?.solid) for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++)
-      if (!HARD.has(get(xx, yy))) put(xx, yy, info.solid === 2 ? 'J' : 'Q');
+      if (!HARD.has(get(xx, yy))) { put(xx, yy, info.solid === 2 ? 'J' : 'Q'); reserved.add(yy * cols + xx); } // later terrain passes leave it alone
   };
   // a large prop near (x0, y0): the nearest spot where its footprint is open
   // ground, touches no other prop, stairs or doorway, and avoid() allows it

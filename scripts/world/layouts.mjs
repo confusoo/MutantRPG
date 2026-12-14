@@ -144,9 +144,7 @@ export const LAYOUTS = {
       m.building({ env, name: names[6], x: 62, y: 112, w: 22, h: 10, wall: '#', floor: 'I', layout: 'wings', door: 'n', props: ['sack', 'bottle', 'paper', 'chair', 'photo'] }),
       m.building({ env, name: names[7], x: 94, y: 62, w: 10, h: 8, wall: '#', floor: 'G', layout: 'hall', door: 'w', windows: false, props: ['glass', 'glass', 'statue', 'lamp'] }),
     ];
-    // vehicles of the interrupted evacuation, in a line on the old south road
-    m.path([[2, 116], [60, 116]], 4, '_');
-    for (let x = 6, i = 0; x < 58; x += i % 3 === 1 ? 8 : 5, i++) m.big(i % 3 === 1 ? 'bus' : 'car', x, i % 3 === 1 ? 115 : 116, (x * 7) % 10);
+    // the vehicles of the interrupted evacuation are in large.mjs
     return { out, start: { x: 2, y: 66 }, stairs: { x: out[2].x + 2, y: out[2].y + 2 } };
   },
 

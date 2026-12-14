@@ -6,7 +6,7 @@
 export const LARGE = {
   campo: [['watertower', 82, 36, 1], ['bigtree', 36, 50, 0], ['bigtree', 64, 54, 2], ['bigtree', 112, 30, 1], ['stall', 30, 72, 0]],
   cratera: [['watertower', 40, 16, 9], ['tank', 120, 108, 2], ['car', 16, 40, 8]],
-  deserto: [['bigtree', 100, 30, 8], ['bigtree', 30, 30, 9], ['watertower', 120, 70, 8], ['truck', 90, 100, 9]],
+  deserto: [['car', 70, 84, 8], ['bus', 75, 84, 9], ['car', 83, 84, 7], ['car', 88, 84, 3], ['bus', 93, 84, 8], ['truck', 101, 84, 9], ['bigtree', 100, 30, 8], ['bigtree', 30, 30, 9], ['watertower', 120, 70, 8], ['truck', 90, 100, 9]],
   fabricas: [['press', 50, 16, 0], ['press', 68, 16, 2], ['press', 86, 16, 8], ['truck', 100, 84, 1], ['truck', 116, 84, 3], ['truck', 132, 84, 8],
     ['tank', 62, 84, 0], ['tank', 70, 84, 2], ['watertower', 150, 44, 1], ['car', 40, 40, 4], ['car', 46, 40, 8]],
   mata_densa: [['bigtree', 40, 20, 0], ['bigtree', 90, 30, 1], ['bigtree', 60, 80, 0], ['bigtree', 30, 80, 2], ['bigtree', 100, 60, 1],
