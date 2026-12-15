@@ -60,12 +60,13 @@ export function march(r, p, t, x, y, step = false) {
     'Aguarde seu turno ou resolva a ação.',
   );
   const sec = activeSector(r);
+  const { size, free, max } = budget(b, down(s));
+  // search as far as the budget reaches (a fast mutant with a spare step can pass 8)
   const distance = sec
-    ? reachable(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, t, 8).get(
+    ? reachable(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, t, Math.max(1, max)).get(
         x + ',' + y,
       )
     : Math.max(Math.abs(x - t.x), Math.abs(y - t.y));
-  const { size, free, max } = budget(b, down(s));
   fail(distance > 0 && distance <= max && (!step || distance === 1), 'Manobras insuficientes.');
   const n = Math.max(0, Math.ceil((distance - free) / size));
   if (n > b.moves) b.action = false;

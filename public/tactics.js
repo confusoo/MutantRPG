@@ -43,12 +43,20 @@ const ratings = {
   K: 5,
   y: 3,
 };
-export function coverAt(tiles, cols, { x, y, size = 1 }) {
-  const at = (a, b) => (a >= 0 && a < cols ? ratings[tiles[b * cols + a]] || 0 : 0);
-  let best = 0;
-  for (let i = 0; i < size; i++)
-    best = Math.max(best, at(x - 1, y + i), at(x + size, y + i), at(x + i, y - 1), at(x + i, y + size));
-  return best;
+const rate = (tiles, cols, a, b) => (a >= 0 && a < cols && b >= 0 ? ratings[tiles[b * cols + a]] || 0 : 0);
+export function coverAt(tiles, cols, tok) {
+  return Math.max(0, ...coverSides(tiles, cols, tok).map((s) => s[2]));
+}
+// [dx, dy, rating] for each side of the token that touches solid scenery
+export function coverSides(tiles, cols, { x, y, size = 1 }) {
+  const best = [0, 0, 0, 0];
+  for (let i = 0; i < size; i++) {
+    best[0] = Math.max(best[0], rate(tiles, cols, x - 1, y + i));
+    best[1] = Math.max(best[1], rate(tiles, cols, x + size, y + i));
+    best[2] = Math.max(best[2], rate(tiles, cols, x + i, y - 1));
+    best[3] = Math.max(best[3], rate(tiles, cols, x + i, y + size));
+  }
+  return [[-1, 0], [1, 0], [0, -1], [0, 1]].map((d, i) => [...d, best[i]]).filter((s) => s[2]);
 }
 // Probability of at least one net success, before push, defense or soak.
 // Negative skill sixes cancel successes from attribute and gear.

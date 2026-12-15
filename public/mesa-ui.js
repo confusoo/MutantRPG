@@ -1404,7 +1404,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     }
     tactical.render(S);
     if (f && q && mine && (q.id !== was?.pending?.id || q.step !== was?.pending?.step)) show('fight');
-    else if (f && !q && open && (screen === 'fight' || !was) && (!was || was.pending || was.active !== f.active)) close();
+    else if (f && !q && open && screen === 'fight' && (!was || was.pending || was.active !== f.active)) close();
     else if (first && m.book && !mobile() && !f) show();
     else if (!f && was) show('start');
     else if (sig !== stamp) paint();

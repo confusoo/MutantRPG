@@ -1,142 +1,264 @@
+/* Conflict dock: a riveted scrap-metal plate over the map, in the table's
+   rust, sand and dice colours. */
 #tactics {
   position: absolute;
   bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(600px, calc(100% - 14px));
-  background: linear-gradient(112deg, #282822f7, #131918fa 75%);
-  color: #f1e7ce;
-  border: 1px solid #736347;
-  border-top: 3px solid #e6aa50;
-  box-shadow: 0 6px 24px #000b;
-  padding: 7px;
-  border-radius: 4px;
-  font: 14px/1.3 system-ui;
+  width: min(640px, calc(100% - 14px));
   z-index: 6;
   box-sizing: border-box;
+  padding: 8px 9px 9px;
+  color: var(--text);
+  font: 500 15px/1.2 'Barlow Condensed', system-ui, sans-serif;
+  background:
+    radial-gradient(circle at 9px 9px, #6b5a44 1.6px, transparent 2.2px),
+    radial-gradient(circle at calc(100% - 9px) 9px, #6b5a44 1.6px, transparent 2.2px),
+    repeating-linear-gradient(115deg, #ffffff05 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #2a231af5, #1a1510f7);
+  border: 2px solid #4a3c2c;
+  border-top: 4px solid var(--rust);
+  border-radius: 6px 6px 8px 8px;
+  box-shadow: 0 10px 28px #000c, inset 0 1px 0 #ffffff12;
 }
-#tactics header,
-#tactics footer,
+#tactics[hidden] { display: none; }
+#tactics svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* name plate, action pips, strength */
+#tactics header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 6px;
+  border-bottom: 1px dashed #4a3c2c;
+}
+.tx-name {
+  display: flex;
+  flex-direction: column;
+  margin-right: auto;
+  min-width: 0;
+  font: 20px/1 'Special Elite', monospace;
+  color: var(--base);
+  text-shadow: 2px 2px 0 var(--rust2);
+  overflow-wrap: anywhere;
+}
+.tx-name small {
+  font: 600 11px/1.2 'Barlow Condensed', sans-serif;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  text-shadow: none;
+  color: var(--muted);
+}
+.tx-stats { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tx-ap { display: flex; align-items: center; gap: 3px; }
+.tx-ap em {
+  font: 600 11px 'Barlow Condensed', sans-serif;
+  font-style: normal;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.tx-pip {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #5b4a37;
+  background: #120f0b;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+.tx-pip.act.on { background: var(--base); border-color: #fff1a8; box-shadow: 0 0 7px #d9b72b99; }
+.tx-pip.man.on { background: var(--skill); border-color: #b5f08a; }
+.tx-pip.hp { width: 7px; height: 13px; transform: none; border-width: 1px; border-radius: 1px; }
+.tx-pip.hp.on { background: var(--rust); border-color: #f08a5a; }
+.tx-tag {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font: 15px 'Special Elite', monospace;
+  padding: 1px 6px 1px 3px;
+  border-radius: 3px;
+  background: #d9b72b22;
+  color: var(--base);
+  border: 1px solid #d9b72b66;
+}
+.tx-tag svg { width: 15px; height: 15px; }
+.tx-tag.aim { color: #b5f08a; border-color: #7fbf4a66; background: #5c9a3a22; }
+.tx-wait { color: var(--muted); font-style: italic; }
+
+/* hint line and the target card */
 .tx-hint {
   display: flex;
   align-items: center;
-  gap: 5px;
   flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 7px 2px;
+  min-height: 22px;
+  color: #d8c9a8;
+  font-size: 15px;
 }
-#tactics strong {
-  color: #ffd181;
+.tx-key { width: 14px; height: 14px; border-radius: 2px; display: inline-block; margin-right: -3px; }
+.tx-key.man { background: #5c9a3a88; border: 1px solid #7fbf4a; }
+.tx-key.act { background: #d9b72b55; border: 1px solid #d9b72b; }
+.tx-key.shield {
+  border-radius: 2px 2px 7px 7px;
+  background: var(--base);
+  border: 1px solid #2b2205;
+}
+.tx-target {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 7px 0;
+}
+.tx-target-name {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font: 17px 'Special Elite', monospace;
+  color: #ffb08a;
+}
+.tx-target-name small { font: 500 14px 'Barlow Condensed', sans-serif; color: var(--muted); }
+.tx-strike {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  min-height: 62px;
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  border: 1px solid #5b4a37;
+  border-left: 5px solid var(--rust);
+  background: linear-gradient(180deg, #3a2a1f, #24190f);
+  box-shadow: inset 0 -3px 0 #0006;
+}
+.tx-strike.good { border-left-color: var(--ok); }
+.tx-strike.fair { border-left-color: var(--base); }
+.tx-strike:not(:disabled):hover { border-color: var(--base); filter: brightness(1.12); }
+.tx-strike:not(:disabled):active { transform: translateY(1px); }
+.tx-strike:disabled { cursor: default; opacity: 0.55; border-left-color: #5b4a37; }
+.tx-strike-head { display: flex; align-items: center; gap: 6px; width: 100%; }
+.tx-strike-head > span {
+  display: flex;
+  flex-direction: column;
   margin-right: auto;
-  overflow-wrap: anywhere;
+  font: 700 16px 'Barlow Condensed', sans-serif;
   text-transform: uppercase;
   letter-spacing: 1px;
 }
-#tactics header span {
-  color: #8ce3cf;
-  font-size: 13px;
+.tx-strike-head small {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  color: var(--muted);
 }
-#tactics button {
-  margin: 0;
-  color: #f5eacc;
-  font: 600 13px system-ui;
-  min-height: 36px;
+.tx-strike-head b { font: 26px/1 'Special Elite', monospace; color: var(--text); }
+.tx-strike.good b { color: #b5f08a; }
+.tx-strike.fair b { color: #ffe27a; }
+.tx-strike.poor b { color: #ff9a74; }
+.tx-why { font-size: 13px; color: #ff9a74; }
+.tx-pool { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tx-dice { display: flex; gap: 2px; align-items: center; }
+.tx-dice b { font: 700 12px sans-serif; color: var(--muted); margin-left: 2px; }
+.tx-die {
+  width: 13px;
+  height: 13px;
   border-radius: 3px;
-  background: #393c34;
-  border: 1px solid #615f50;
-  padding: 4px 8px;
+  box-shadow: inset 0 -2px 0 #0005;
+  position: relative;
 }
-#tactics button:disabled {
-  opacity: 0.48;
-  cursor: default;
+.tx-die::after {
+  content: '';
+  position: absolute;
+  inset: 4.5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
 }
-#tactics button:hover:not(:disabled),
-#tactics button.active {
-  color: #131916;
-  background: #89dacd;
-}
-#tactics footer button {
+.tx-die.base { background: var(--base); color: #2b2205; }
+.tx-die.skill { background: var(--skill); color: #0d1a06; }
+.tx-die.neg { background: var(--neg); color: #fff; }
+.tx-die.gear { background: var(--gear); color: #ddd; border: 1px solid #777; }
+
+/* the command row */
+#tactics footer { display: flex; gap: 5px; }
+.tx-btn {
   flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  margin: 0;
+  padding: 5px 3px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  color: var(--text);
+  font: 600 13px 'Barlow Condensed', sans-serif;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
   white-space: nowrap;
-  min-height: 42px;
+  border-radius: 4px;
+  border: 1px solid #5b4a37;
+  background: linear-gradient(180deg, #3b3024, #261e16);
+  box-shadow: inset 0 1px 0 #ffffff14, inset 0 -3px 0 #0007;
 }
-#tactics .end {
-  background: #edb75d;
-  color: #18160e;
-}
-#tactics .strike {
-  background: #753f32;
-  border-color: #bf694b;
-}
-.tx-hint {
-  margin: 5px 0;
-  padding: 6px;
-  background: #070a0888;
-  color: #d5c9ab;
-  font-size: 13px;
-}
-.tx-hint b {
-  margin-right: auto;
-  overflow-wrap: anywhere;
-}
-.tx-hint small {
-  width: 100%;
-  text-align: right;
-}
+.tx-btn span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tx-btn:not(:disabled):hover { border-color: var(--rust); color: #fff4e0; }
+.tx-btn:not(:disabled):active { transform: translateY(1px); box-shadow: inset 0 2px 0 #0007; }
+.tx-btn:disabled { opacity: 0.4; cursor: default; }
+.tx-btn.on { background: linear-gradient(var(--skill), #3d6b25); border-color: #b5f08a; color: #0d1a06; }
+.tx-btn.end { background: linear-gradient(var(--rust), var(--rust2)); border-color: #5c2610; color: #fff4e0; }
+.tx-btn.ghost { background: #0000; border-style: dashed; color: var(--muted); }
+header .tx-btn { flex: none; min-height: 34px; padding: 3px 8px; flex-direction: row; gap: 4px; }
+header .tx-btn svg { width: 16px; height: 16px; }
+.tx-btn:focus-visible,
+.tx-strike:focus-visible { outline: 2px solid var(--base); outline-offset: 1px; }
+
 #game.mv-book #mapwrap.tactical #hud:not(.hidden),
 #game.mv-open #tactics {
   display: none !important;
 }
-#mapwrap.tactical .stick {
-  bottom: 215px;
-}
+#mapwrap.tactical .stick { bottom: 200px; }
+
 @media (max-width: 640px) {
-  #tactics {
-    bottom: 5px;
-    padding: 5px;
-  }
-  #tactics button {
-    font-size: 12px;
-    padding: 3px 5px;
-  }
-  #tactics header span {
-    order: 3;
-    flex-basis: 100%;
-  }
-  .tx-hint b {
-    width: 100%;
-  }
-  .tx-hint small {
-    width: auto;
-    flex: 1;
-  }
-  #mapwrap.tactical .stick {
-    bottom: 226px;
-    width: 80px;
-    height: 80px;
-  }
+  #tactics { bottom: 5px; padding: 6px; width: calc(100% - 10px); }
+  .tx-name { font-size: 17px; }
+  #tactics header { flex-wrap: wrap; gap: 6px; }
+  .tx-stats { order: 3; flex-basis: 100%; gap: 8px; }
+  .tx-btn { min-height: 46px; font-size: 11px; letter-spacing: 0; }
+  .tx-btn svg { width: 18px; height: 18px; }
+  .tx-strike-head b { font-size: 22px; }
+  #mapwrap.tactical .stick { bottom: 235px; width: 80px; height: 80px; }
 }
 @media (max-height: 500px) {
   #tactics {
     left: auto;
     right: 5px;
     transform: none;
-    width: min(410px, 60%);
-    padding: 4px;
+    width: min(430px, 62%);
+    padding: 5px;
   }
-  #tactics button,
-  #tactics footer button {
-    font-size: 11px;
-    min-height: 31px;
-    padding: 2px 4px;
-  }
-  #mapwrap.tactical .stick {
-    bottom: 12px;
-  }
+  .tx-btn { min-height: 38px; font-size: 10px; }
+  .tx-btn svg { width: 15px; height: 15px; }
+  .tx-strike { min-height: 0; padding: 4px 7px; }
+  #mapwrap.tactical .stick { bottom: 12px; }
 }
-
-#tactics .strike small {
-  display: block;
-  color: #ffddbb;
-  font: 11px/1.3 monospace;
-  width: auto;
-  text-align: center;
+@media (prefers-reduced-motion: reduce) {
+  .tx-btn:active, .tx-strike:active { transform: none; }
 }

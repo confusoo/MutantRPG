@@ -361,6 +361,7 @@ export class MapView {
   }
 
   move(e) {
+    if (this.tactics?.moving && e.pointerType === 'mouse') this.tactics.hover(this.toWorld(e));
     if (!this.pointers.has(e.pointerId)) return;
     this.pointers.set(e.pointerId, this.local(e));
     if (this.pinch && this.pointers.size === 2) {
@@ -684,6 +685,7 @@ export class MapView {
       const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
       this.drawToken(t, x, y, g * t.size, foot);
     }
+    this.tactics?.drawOver?.(ctx, g, this.cam.z);
 
     // A short, local animation of the authoritative result.
     const now = performance.now();

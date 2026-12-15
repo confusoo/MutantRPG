@@ -629,3 +629,10 @@ test('reinforcements placed on a busy square appear on distinct free cells', () 
   const cells = Object.values(r.tokens).map((t) => t.x + ',' + t.y);
   assert.equal(new Set(cells).size, 4);
 });
+test('cover sides name each solid edge so the map can draw a shield there', async () => {
+  const { coverSides } = await import('../public/tactics.js');
+  // a wall (#, 6) west of the square and a bush-like crate (g, 3) to the south
+  const tiles = '...' + '#..' + '.g.';
+  assert.deepEqual(coverSides(tiles, 3, { x: 1, y: 1, size: 1 }), [[-1, 0, 6], [0, 1, 3]]);
+  assert.deepEqual(coverSides(tiles, 3, { x: 2, y: 0, size: 1 }), []);
+});
