@@ -56,7 +56,7 @@ export const LAYOUTS = {
     // guard posts on the palisade
     for (const [x, y] of [[4, 98], [114, 98], [4, 140], [130, 4], [172, 4], [172, 118]]) { m.rect(x, y, 2, 2, 'n', true); m.prop('flag', x, y, 1, 1, 3); }
     // improvised homes inside the walls
-    houses(m, env, [[40, 102, 8, 6], [50, 102, 7, 6], [96, 124, 8, 7], [136, 70, 9, 7, 'w'], [136, 82, 9, 7, 'w'], [160, 88, 9, 7, 'w']], { wall: 'W', floor: 'N' });
+    houses(m, env, [[40, 102, 8, 6], [50, 102, 7, 6], [101, 130, 8, 7], [136, 70, 9, 7, 'w'], [136, 82, 9, 7, 'w'], [160, 88, 9, 7, 'w']], { wall: 'W', floor: 'N' });
     const out = [
       m.building({ env, name: names[0], x: 84, y: 126, w: 14, h: 10, wall: 'W', floor: 'x', layout: 'split', door: 'n', props: ['pump', 'barrel', 'valve', 'gauge', 'pipe', 'lamp'] }),
       m.building({ env, name: names[1], x: 26, y: 104, w: 12, h: 9, wall: 'W', floor: 'N', layout: 'hall', door: 'w', props: FARM }),

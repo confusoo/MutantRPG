@@ -15,6 +15,12 @@ export const PROP_INFO = {
   cabinet: R('furnishing', 2), locker: R('furnishing', 2), archive: R('furnishing', 2), books: R('furnishing', 2),
   rug: R('furnishing'), clock: R('furnishing'), stove: R('furnishing', 1), fridge: R('furnishing', 2),
   sink: R('furnishing'), toilet: R('furnishing'), bath: R('furnishing', 1),
+  counter: R('furnishing',1,2,1), bellpost: R('sign',1),
+  crossing: R('building',0,2,3,['fabricas']), intake: R('machine',0,1,3,['fabricas']),
+  feed: R('machine',0,1,2,['ruinas_intactas']),
+  manifold: R('machine',1,3,1,['fabricas']),
+  bowl: R('small'), bucket: R('water'), arch: R('building',0,1,1,['fabricas']),
+  relay: R('machine',2,2,3,['ruinas_intactas']),
   // tableware and small things
   bottle: R('small'), cup: R('small'), plate: R('small'), pan: R('small'), kettle: R('small'),
   // written and story objects
@@ -185,6 +191,99 @@ const ART = {
   },
   cup(k, v) {
     k.ball(7, 9, 5, v % 2 ? PORC : PAINT[v % 5]); k.disc(7, 9, 3, '#4a3424'); k.r(12, 7, 3, 1, O); k.r(14, 7, 1, 4, O); k.r(12, 10, 3, 1, O);
+  },
+  counter(k,v) {
+    const p = v ? MET : WOOD;
+    k.sh(1,5,30,10);
+    for(const x of [2,27]) k.box(x,9,3,7,p,false);
+    k.box(0,2,32,11,p,false);
+    k.r(1,10,30,2,p[1]);
+    for(const x of [2,29]) k.px(x,10,p[2]);
+    if(v) for(const x of [5,17]) k.r(x,11,8,1,O);
+    else for(const y of [5,8]) k.r(1,y,30,1,WOOD[1]);
+  },
+  bellpost(k) {
+    k.sh(1,12,14,3);
+    for(const x of [0,14]) k.r(x,1,2,15,WOOD[1]);
+    ART.bell(k,1);
+    k.r(12,2,1,12,'#dcac6a'); k.r(11,12,3,2,WOOD[2]);
+  },
+  crossing(k) {
+    // The full width of a two-cell stone bridge fits the navigable deck.
+    for(let i=0;i<8;i++){
+      k.r(0,i*5,32,5,STONE[1]);
+      for(let x=i%2?-8:0;x<32;x+=16) {
+        const a=Math.max(0,x), w=Math.min(x+15,32)-a;
+        k.r(a,i*5,w,4,i%3?STONE[0]:'#817b70');
+        k.r(a,i*5,w,1,'#a49e90');
+      }
+    }
+    for(const x of [0,29]) k.box(x,0,3,42,STONE,false);
+    k.r(0,39,32,9,STONE[1]);
+    for(let x=4;x<28;x++){
+      const y=Math.round(46-7*Math.sqrt(1-((x-16)/12)**2));
+      k.r(x,y,1,48-y,'#162a31'); k.r(x,y-2,1,2,STONE[2]);
+    }
+    k.r(9,46,12,1,'#47747a'); k.r(16,44,8,1,'#35505a');
+  },
+  intake(k) {
+    k.sh(5,0,6,47);
+    k.r(4,0,8,48,O); k.r(5,0,6,48,MET[1]); k.r(6,0,3,48,MET[0]);
+    k.r(6,0,1,48,MET[2]);
+    for(const y of [0,21,43]) k.box(2,y,12,5,RUST,false);
+  },
+  manifold(k) {
+    k.box(0,3,47,12,MET);
+    k.r(4,8,8,8,O); k.r(5,8,6,8,MET[0]);
+    k.r(6,8,1,8,MET[2]); k.box(2,2,12,9,PAINT[0],false);
+    k.r(12,6,27,4,O); k.r(12,7,27,2,RUST[2]);
+    for(let i=4;i<12;i+=2) k.r(i,4,1,5,SCREEN);
+    k.ball(24,8,7,PAINT[1],false); k.disc(24,8,5,O);
+    for(const a of [0,1,2]) {
+      const dx=Math.round(6*Math.cos(a*Math.PI/3)),dy=Math.round(6*Math.sin(a*Math.PI/3));
+      k.line(24-dx,8-dy,24+dx,8+dy,'#d66843');
+    }
+    k.ball(40,6,5,PORC,false); k.line(40,6,42,4,O);
+  },
+  bowl(k) {
+    k.disc(8,10,5,O); k.disc(8,9,5,PORC[1]);
+    k.box(2,5,12,6,PORC,false); k.r(4,7,8,2,PORC[2]);
+    k.r(5,11,6,1,'#476d88');
+  },
+  bucket(k) {
+    k.box(3,5,10,10,MET); k.r(4,6,8,2,SCREEN);
+    k.r(2,3,1,6,O); k.r(13,3,1,6,O); k.r(3,2,10,1,MET[2]);
+    k.r(5,3,6,1,WOOD[1]); k.r(5,10,1,3,MET[2]);
+  },
+  arch(k) {
+    k.r(0,7,16,9,STONE[1]);
+    for (let x=2;x<14;x++) {
+      const y = Math.round(14-Math.sqrt(36-(x-8)**2));
+      k.r(x,y,1,16-y,'#162a31'); k.r(x,y-2,1,2,STONE[2]);
+    }
+    k.r(0,3,16,2,STONE[0]); k.r(0,3,16,1,STONE[2]);
+    k.r(5,14,7,1,'#47747a');
+  },
+  feed(k) {
+    for(const x of [3,6]) {
+      k.line(x,0,x,23,O); k.line(x,23,x-3,26,O); k.line(x-3,26,x-3,31,O);
+      k.line(x+1,0,x+1,23,RUST[0]);
+    }
+    for(const y of [2,17])k.box(1,y,9,4,MET,false);
+  },
+  relay(k) {
+    k.line(16,0,16,6,O);
+    k.line(0,39,11,39,O);
+    k.line(0,41,11,41,RUST[0]);
+    k.box(1,42,30,5,STONE);
+    for (const side of [-1,1]) {
+      const leg = y => 16+side*(2+Math.floor(y/5));
+      for(let y=9;y<=42;y++) k.r(leg(y)-1,y,3,1, y%12<6?RUST[2]:PORC[1]);
+      for(let y=11;y<40;y+=10) k.line(leg(y),y,32-leg(y+10),y+10,MET[2]);
+    }
+    k.r(15,1,2,11,MET[2]); k.r(4,10,24,2,MET[0]);
+    k.r(8,6,16,1,PORC[0]); k.disc(16,2,2,'#ee6036'); k.px(16,1,LIGHT);
+    k.box(12,37,8,9,MET); k.r(14,39,4,2,SCREEN); k.px(15,39,GLOW);
   },
   plate(k, v) {
     k.ball(8, 8, 6.5, PORC); k.disc(8, 8, 4, PORC[2]);
@@ -736,13 +835,39 @@ export function paintProp(c, p, scale = 16) {
   c.scale(scale / 16, scale / 16);
   // older saves may give a prop another size: fit the drawing to it
   if (w !== info.w || h !== info.h) c.scale(w / info.w, h / info.h);
+  // A freestanding terminal or receiver sits on a low equipment case.
+  // Counter contents below use the raw sprite and share one work surface.
+  if (p.type==='terminal' || p.type==='radio') {
+    const k=kit(c);
+    k.box(0,6,16,9,p.type==='radio'?WOOD:MET);
+    k.r(2,12,12,2,O); k.r(6,12,4,1,MET[2]);
+    c.translate(2,0);
+    c.scale(.75,.75);
+  }
+  // The token is one square wide. Loose cups and cutlery should be smaller.
+  if (info.cat==='small' || p.type==='tape' || p.type==='paper') {
+    c.translate(3,4);
+    c.scale(.625,.625);
+  }
   draw(kit(c), v);
+  if(p.type==='counter' && p.top?.length) {
+    const size = p.top.length===4?8:10;
+    p.top.forEach((type,i)=>{
+      const drawItem = ART[type];
+      if (!Object.hasOwn(ART,type)) return;
+      c.save();
+      c.translate(Math.round(32*(i+.5)/p.top.length-size/2),1);
+      c.scale(size/16,size/16);
+      drawItem(kit(c),1);
+      c.restore();
+    });
+  }
   c.restore();
 }
 export function drawDetails(ctx, details, scale = 16) { for (const p of details || []) paintProp(ctx, p, scale); }
 export function drawRoofs(ctx, buildings, g, tokens, isGM) {
   for (const b of buildings || []) {
-    const inside = tokens.some((t) => t.x > b.x && t.x < b.x + b.w && t.y > b.y && t.y < b.y + b.h);
+    const inside = tokens.some((t) => t.x >= b.x && t.x < b.x + b.w && t.y >= b.y && t.y < b.y + b.h);
     if (inside || isGM) continue;
     ctx.fillStyle = ['#635848', '#576261', '#705348'][b.roof % 3]; ctx.fillRect(b.x * g, b.y * g, b.w * g, b.h * g);
     ctx.strokeStyle = '#282d2a88'; ctx.lineWidth = g * 0.06;

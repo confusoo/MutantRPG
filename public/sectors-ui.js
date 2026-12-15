@@ -196,8 +196,9 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
         if (!r?.changes) return r?.error && toast(r.error);
         const lines = r.changes.filter((c) => c.cells || c.walls || c.props)
           .map((c) => `• ${c.floor}: ${c.cells} casa(s) de terreno${c.walls ? `, ${c.walls} marca(s) de parede` : ''}${c.props ? `, ${c.props} objeto(s)` : ''}`);
+        if (r.renameArchivist) lines.push('• A Cronista Lia passa a chamar-se Cronista do Cofre.');
         if (!lines.length) return toast('O terreno já está igual ao original.');
-        if (confirm(`Restaurar o terreno original?\n\n${lines.join('\n')}\n\nEspólios, névoa, PNJs e descobertas ficam como estão.`)) send('sector:restore', { id });
+        if (confirm(`Restaurar o terreno original?\n\n${lines.join('\n')}\n\nAs edições de terreno e paredes serão substituídas. Espólios, névoa, posições dos PNJs e descobertas são preservados.`)) send('sector:restore', { id });
       });
       return;
     }

@@ -1,6 +1,7 @@
 // Offline map authoring. Runtime only reads the committed JSON files.
 import {openUp,reachable,effective} from '../sector-rules.js';
 import {makeMap,reconcile,tidy} from './world/kit.mjs';
+import {voices,chambers} from './world/voices.mjs';
 import {LAYOUTS} from './world/layouts.mjs';
 import {buildBasements,BASEMENTS} from './world/basements.mjs';
 import {WORLD_PROPS} from '../public/world-art.js';
@@ -9,7 +10,7 @@ import {LARGE} from './world/large.mjs';
 import {generateSector} from '../sectors.js';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 const specs = [
-['arca',176,144,',','Arca do Povo','Reserva de água|Hortas comunitárias|Oficina de motores|Enfermaria|Curral|Memorial dos ausentes|Arquivo do Ancião|Observatório'],
+['arca',176,144,',','Arca do Povo','Reserva de água|Hortas comunitárias|Oficina de motores|Enfermaria da Margem Leste|Curral|Memorial dos ausentes|Arquivo do Ancião|Observatório'],
 ['campo',144,112,',','Campo','Casa da família Vale|Silo Horizonte|Moinho parado|Estufa de sementes|Galpão de tratores|Canal de irrigação|Celeiro das andorinhas|Adega enterrada'],
 ['cratera',160,128,'s','Cratera Enorme','Posto de observação|Acampamento de escavação|Laboratório de impacto|Torre do relógio|Abrigo dos geólogos|Depósito de sondas|Evacuação interrompida|Galeria vitrificada'],
 ['deserto',176,128,'a','Deserto de Cinzas','Posto Última Paragem|Centro comercial Aurora|Abrigo da rodovia|Garagem soterrada|Escola sob as cinzas|Motel Miragem|Terminal rodoviário|Estação de rádio'],
@@ -39,6 +40,7 @@ for(let si=0;si<specs.length;si++){
  const old=JSON.parse(readFileSync(env==='arca'?'scripts/arca-source.json':`maps/${env}.json`));
  const m=makeMap(cols,rows,ground,si+1);
  const {out,start,stairs}=LAYOUTS[env](m,names.split('|'),{old});
+ voices(m,env);
  const {details,labels}=m,secrets=[];
  // the landmark buildings only: unnamed houses and buried roofs are scenery
  const buildings=m.buildings.map(({id,name,x,y,w,h,door,roof})=>({id,name,x,y,w,h,door,roof}));
@@ -59,6 +61,17 @@ for(let si=0;si<specs.length;si++){
    for(const it of heart.items.filter(i=>i.kind==='note'))secrets.push({id:`heart-${it.id}`,x:it.x+ox,y:it.y+oy,title:it.name,text:it.story||it.name});
    // the way in to the preserved central compound
    for(let x=ox-4;x<ox+2;x++)for(let y=oy+heart.start.y-1;y<=oy+heart.start.y+1;y++)if(x<ox||!'#BvhWUCXSgK'.includes(m.get(x,y)))m.put(x,y,x<ox?'.':m.get(x,y));
+ }
+ // The inset overwrites the original southern approach with deep water.
+ if(env==='esp_castelo'){
+   m.rect(123,48,6,2,'k',true);
+   const sign=details.find(d=>d.type==='sign'&&d.x===125&&d.y===49);
+   Object.assign(sign,{x:129,y:49});
+ }
+ // Keep the collector's threshold clear of the later vine scatter.
+ if(env==='ruinas_encobertas'){
+   const i=details.findIndex(d=>d.type==='vine'&&d.x===112&&d.y===76);
+   if(i>=0)details.splice(i,1);
  }
  // Make every authored chamber reachable while keeping its outline.
  let cells=openUp(m.cells.join(''),cols,rows,[start]).split('');
@@ -97,10 +110,18 @@ for(let si=0;si<specs.length;si++){
    const t=Array(cols*rows).fill('X');for(let y=0;y<old.rows;y++)for(let x=0;x<old.cols;x++)t[y*cols+x]=f.tiles[y*old.cols+x];
    floors[1]={...f,tiles:t.join(''),items:[],details:[],buildings:[],secrets:[],start:{x:43,y:19}};
   }
+  chambers(floors[1],cols);
   for(const it of generateSector({env:'arca',seed:42}).items.filter(i=>i.kind==='note'))secrets.push({id:it.id,x:it.x,y:it.y,title:it.name,text:it.story||it.name,secret:true});
  }
  const s={...old,name,cols,rows,templateId:env,templateVersion:5,tiles:cells.join(''),items:[],labels:[...(env==='arca'?old.labels:[]),...labels],details:floors[0].details,buildings,secrets:floors[0].secrets,revealed:{},walls:{},floors,floor:0,start,seed:1};
  delete s.camp;if(env==='arca')s.camp=old.camp;
+ if(['arca','fabricas','ruinas_intactas','ruinas_encobertas','esp_castelo'].includes(env))s.templateVersion=6;
+ if(['arca','fabricas','ruinas_intactas'].includes(env))s.templateVersion=7;
+ if(env==='arca'){
+   const market=s.labels.find(l=>l.text==='Feira');
+   Object.assign(market,{x:61,y:54,cx:64,cy:55});
+   floors[0].labels=s.labels;
+ }
  writeFileSync(`maps/${env}.json`,JSON.stringify(s));
  const colors={'Q':'#4a4438','J':'#36322a','.':'#746048',',':'#777348',';':'#4a613b','"':'#3f5530','T':'#2f4426','t':'#4d4134','_':'#414345','-':'#8a8a78','l':'#77776c','r':'#6d6258','s':'#4a4540','a':'#999082','d':'#85704f','w':'#2f525a','~':'#4b7172','%':'#4a3f2e','j':'#5b6b3a','R':'#719444','o':'#6c6a63','G':'#8fb0b0','B':'#925e46','W':'#806749','h':'#785d4e','v':'#5d6e45','#':'#8b8b86','U':'#7a4c32','C':'#5a5550','X':'#252b2a','I':'#aaa18b','N':'#8c6b46','x':'#777d7a','k':'#9b7a4d','f':'#5c5446','y':'#6a8f96','e':'#4e3b2a','S':'#4e3b2a','K':'#7b5a38','g':'#8a6a3c','c':'#6e3f2f','m':'#4f5552','E':'#3d3a33','A':'#5a524a','P':'#20201f','n':'#9c8a5c','z':'#3a4a22','u':'#8d6f7d','b':'#d6cfbf','D':'#7d6a4c','H':'#3b5c66','L':'#c9b27c','O':'#141414','p':'#6d6f6a','F':'#d57a2c'};
  const toSvg=(tiles,bg)=>{
@@ -111,7 +132,7 @@ for(let si=0;si<specs.length;si++){
  writeFileSync(`public/world/${env}.svg`,toSvg(cells,ground));
  // one small plan per floor, for the GM's floor list and minimap
  const floorList=floors.map((f,i)=>{const preview=i?`/world/${env}-${i}.svg`:`/world/${env}.svg`;if(i)writeFileSync(`public/world/${env}-${i}.svg`,toSvg(f.tiles,'X'));return {level:f.level,name:f.name,preview};});
- catalog.push({id:env,name,special:env.startsWith('esp_'),cols,rows,floors:floors.length,floorList,landmarks:labels.filter(l=>names.split('|').includes(l.text)),preview:`/world/${env}.svg`});
+ catalog.push({id:env,name,special:env.startsWith('esp_'),cols,rows,floors:floors.length,floorList,landmarks:labels.filter(l=>names.split('|').includes(l.text)||['Vagão sem rodas','Casa das bombas','Torre de retransmissão'].includes(l.text)),preview:`/world/${env}.svg`});
 }
 writeFileSync('public/world/catalog.json',JSON.stringify(catalog));
 console.log(`Authored ${catalog.length} maps with ${catalog.reduce((a,b)=>a+b.cols*b.rows,0)} surface cells.`);
