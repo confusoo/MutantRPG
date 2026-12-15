@@ -63,3 +63,22 @@ export function softSight(cols, rows, revealed, scale = 8, blur = 2) {
   }
   return { x: x0, y: y0, cols: bc, rows: br, w, h, alpha };
 }
+
+// Guard bilinear samples along the visible side of every hidden boundary.
+// Work from the original mask so the guard cannot spread on repeated reads.
+export function guardedAlpha(s, scale = 8) {
+  const { w, h, alpha } = s;
+  const guarded = alpha.slice();
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y*w+x;
+      if (alpha[i] === 255) continue;
+      const dx = x === 0 || x === w-1 ? 0 : x % scale === 0 ? -1 : x % scale === scale-1 ? 1 : 0;
+      const dy = y === 0 || y === h-1 ? 0 : y % scale === 0 ? -1 : y % scale === scale-1 ? 1 : 0;
+      if (!dx && !dy) continue;
+      if (alpha[i+dx] === 255 || alpha[i+dy*w] === 255 || alpha[i+dx+dy*w] === 255)
+        guarded[i] = 255;
+    }
+  }
+  return guarded;
+}

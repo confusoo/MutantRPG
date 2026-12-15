@@ -69,43 +69,67 @@ function pool(c,s,r){
   c.fillRect(s.x-r,s.y-r,r*2,r*2);
 }
 
-// Compose a small light texture, independent of screen resolution. The map's
-// opaque sight mask is applied afterwards, so no light opens unexplored cells.
-export function nightLayer(tiles,cols,rows){
- const lights=campLights(tiles,cols);
- const texture=document.createElement('canvas'), k=6;
- texture.width=cols*k;texture.height=rows*k;
- const c=texture.getContext('2d');
+// Horizontal runs keep the path small. Use the same line-of-sight rule as
+// the server, including GM overrides. The first wall receives light.
+export function lightRuns(s, cols, rows, visible) {
+  const runs = [], cx = Math.floor(s.x), cy = Math.floor(s.y);
+  const r = Math.ceil(s.radius);
+  for (let y = Math.max(0, cy-r); y <= Math.min(rows-1, cy+r); y++) {
+    let start = -1;
+    const end = Math.min(cols, cx+r+1);
+    for (let x = Math.max(0, cx-r); x <= end; x++) {
+      if (x < end && visible(cx, cy, x, y)) {
+        if (start < 0) start = x;
+      } else if (start >= 0) {
+        runs.push([start, y, x-start]);
+        start = -1;
+      }
+    }
+  }
+  return runs;
+}
+
+export function gridAlpha(editing, dragging, fighting) {
+  return editing ? .20 : dragging ? .15 : fighting ? .10 : .035;
+}
+
+// Cache moonlight and occluded pools in world coordinates. Only the small
+// highlights and flame sprites flicker. No full-size screen buffer is needed.
+export function nightLayer(tiles, cols, rows, visible) {
+ const lights = campLights(tiles, cols);
+ const texture = document.createElement('canvas'), k = 6;
+ texture.width = cols*k;
+ texture.height = rows*k;
+ const c = texture.getContext('2d');
  c.scale(k,k);
- // view: the cells on screen {left,top,right,bottom}. Only that part of the
- // texture is repainted, and only the lights that reach it, so a phone pays
- // for the few torches it shows, not for the whole camp, ten times a second.
+ c.fillStyle = '#34477a';
+ c.fillRect(0,0,cols,rows);
+ for (const s of lights) {
+   s.clip = new Path2D();
+   for (const [x,y,w] of lightRuns(s,cols,rows,visible)) s.clip.rect(x,y,w,1);
+   c.save();
+   c.clip(s.clip);
+   pool(c,s,s.radius);
+   c.restore();
+ }
+ c.globalCompositeOperation = 'lighter';
+ for (const s of lights) {
+   if (s.kind === 'arena' || s.kind === 'window') continue;
+   const r = s.radius*.38;
+   c.save();
+   c.clip(s.clip);
+   const g = c.createRadialGradient(s.x,s.y,0,s.x,s.y,r);
+   g.addColorStop(0,'rgba(90,60,24,.55)');
+   g.addColorStop(1,'rgba(90,60,24,0)');
+   c.fillStyle=g;
+   c.fillRect(s.x-r,s.y-r,r*2,r*2);
+   c.restore();
+ }
  const draw=(ctx,cell,time,view)=>{
-   const x0=Math.max(0,Math.floor(view?view.left:0)), y0=Math.max(0,Math.floor(view?view.top:0));
-   const x1=Math.min(cols,Math.ceil(view?view.right:cols)), y1=Math.min(rows,Math.ceil(view?view.bottom:rows));
+   const x0=Math.max(0,Math.floor(view.left)), y0=Math.max(0,Math.floor(view.top));
+   const x1=Math.min(cols,Math.ceil(view.right)), y1=Math.min(rows,Math.ceil(view.bottom));
    if(x1<=x0||y1<=y0)return;
    const near=(s,r)=>s.x+r>x0&&s.x-r<x1&&s.y+r>y0&&s.y-r<y1;
-   c.save();
-   c.beginPath();c.rect(x0,y0,x1-x0,y1-y0);c.clip();
-   c.globalCompositeOperation='source-over';
-   // moonlight: what an unlit spot of the camp looks like
-   c.fillStyle='#34477a';c.fillRect(x0,y0,x1-x0,y1-y0);
-   for(const s of lights){
-     const beat=Math.sin(time*.006+s.phase)*.6+Math.sin(time*.013+s.phase*.3)*.4;
-     s.pulse=1+beat*s.elastic;
-     if(near(s,s.radius*1.1))pool(c,s,s.radius*s.pulse);
-   }
-   // where pools overlap and right at each flame the light adds up a little
-   c.globalCompositeOperation='lighter';
-   for(const s of lights){
-     if(s.kind==='arena'||s.kind==='window')continue;
-     const r=s.radius*s.pulse*.38;
-     if(!near(s,r))continue;
-     const g=c.createRadialGradient(s.x,s.y,0,s.x,s.y,r);
-     g.addColorStop(0,'rgba(90,60,24,.55)');g.addColorStop(1,'rgba(90,60,24,0)');
-     c.fillStyle=g;c.fillRect(s.x-r,s.y-r,r*2,r*2);
-   }
-   c.restore();
    ctx.save();
    ctx.imageSmoothingEnabled=true;
    ctx.globalCompositeOperation='multiply';
@@ -114,11 +138,16 @@ export function nightLayer(tiles,cols,rows){
    ctx.fillStyle='#07112a';ctx.fillRect(x0*cell,y0*cell,(x1-x0)*cell,(y1-y0)*cell);
    ctx.scale(cell,cell);
    for(const s of lights){
-     const {x,y,kind,pulse}=s;
-     if(kind==='arena'||!near(s,3))continue;
+     const {x,y,kind}=s;
+     if(kind==='arena'||!near(s,3.2))continue;
+     const beat=Math.sin(time*.006+s.phase)*.6+Math.sin(time*.013+s.phase*.3)*.4;
+     const pulse=1+beat*s.elastic;
      const flame=kind==='fire'||kind==='torch';
      const radius=kind==='fire'?2.8:kind==='window'?.72:1.55;
+     ctx.save();
+     ctx.clip(s.clip);
      glow(ctx,x,y,radius*pulse,flame?'#ffb32dd9':'#ffb65399','#ff661523');
+     ctx.restore();
      if(!flame)continue;
      ctx.save();
      ctx.translate(x,y);
@@ -137,6 +166,22 @@ export function nightLayer(tiles,cols,rows){
    }
    ctx.restore();
  };
+ // Clip only idle animation frames. A camera, token or state change
+ // always repaints the complete viewport.
+ draw.clipIdle = (ctx, cell, view) => {
+   ctx.beginPath();
+   for (const s of lights) {
+     if (s.kind === 'arena') continue;
+     const r = s.kind === 'fire' ? 3.2 : s.kind === 'window' ? 1 : 1.8;
+     if (s.x+r<view.left || s.x-r>view.right || s.y+r<view.top || s.y-r>view.bottom) continue;
+     // Integer device pixels avoid repeated alpha blending at clip edges.
+     const x = Math.floor((s.x-r-view.left)*cell);
+     const y = Math.floor((s.y-r-view.top)*cell);
+     const size = Math.ceil(2*r*cell)+1;
+     ctx.rect(x,y,size,size);
+   }
+   ctx.clip();
+ };
  draw.lights=lights;
  return draw;
 }
@@ -145,13 +190,18 @@ export function nightLayer(tiles,cols,rows){
 // player's own light is black, but a torch or a campfire still shows from
 // afar as a soft glow and a speck of flame. Only light, never the ground
 // around it, so nothing hidden is revealed. Drawn over the sight mask.
-export function farLights(ctx,lights,cell,time,view){
+export function farLights(ctx,lights,cell,time,view,revealed,eye){
   ctx.save();
   ctx.globalCompositeOperation='lighter';
   for(const s of lights){
     if(s.kind==='arena'&&s.radius<10)continue;
-    const big=s.kind==='arena', r=(big?5.5:s.kind==='fire'?2.6:s.kind==='window'?.9:1.6)*(s.pulse||1);
+    if(revealed[Math.floor(s.x)+','+Math.floor(s.y)])continue;
+    const big=s.kind==='arena', r=(big?5.5:s.kind==='fire'?2.6:s.kind==='window'?.9:1.6);
     if(s.x+r<view.left||s.x-r>view.right||s.y+r<view.top||s.y-r>view.bottom)continue;
+    // Fade distant beacons in as they leave the player's radius.
+    ctx.globalAlpha = eye ? Math.min(1,Math.max(0,
+      (Math.hypot(s.x-eye.x,s.y-eye.y)-eye.radius+.5)/1.5)) : 1;
+    if (!ctx.globalAlpha) continue;
     const a=big?.1:s.kind==='window'?.16:.22, x=s.x*cell, y=s.y*cell;
     const g=ctx.createRadialGradient(x,y,0,x,y,r*cell);
     g.addColorStop(0,`rgba(255,170,70,${a})`);

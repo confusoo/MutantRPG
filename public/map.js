@@ -3,13 +3,13 @@ import { animLayer } from './world-anim.js';
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
-import { nightLayer, farLights } from './night.js';
-import { softSight } from './soft-light.js';
+import { nightLayer, farLights, gridAlpha } from './night.js';
+import { softSight, guardedAlpha } from './soft-light.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS } from './walk.js';
-import { reachable, checkMove, effective, campGround, objectCells, BLOCK, blockedBy } from '/shared/sector-rules.js';
+import { lineOfSight, reachable, checkMove, effective, campGround, objectCells, BLOCK, blockedBy } from '/shared/sector-rules.js';
 
 export class MapView {
   constructor(canvas, api) {
@@ -33,7 +33,7 @@ export class MapView {
     this.brush = '.';
     this.glides = new Map(); // token id -> { fx, fy, start, n }: a step shown as a short walk
     this.strides = new Map(); // token id -> steps taken, to alternate the feet
-    this.serverPos = new Map(); // token id -> where the server last put it
+    this.serverPos = new Map();
     this.walker = new Walker(this);
 
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -52,13 +52,25 @@ export class MapView {
     }, { passive: false });
     this.reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     this.lastLight = 0;
+    let interval = 90, frameStart;
     const loop = (now) => {
-      const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= 90 && canvas.clientWidth;
+      // Only throttle decorative flicker, never input, movement or state.
+      if (frameStart !== undefined && this.night && !document.hidden) {
+        const elapsed = now - frameStart;
+        if (elapsed > 45) interval = Math.min(500, interval + 80);
+        else if (elapsed < 25) interval = Math.max(90, interval - 10);
+      }
+      frameStart = undefined;
+      const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= (this.night ? interval : 90) && canvas.clientWidth;
       this.walker.tick(now);
       this.chaseCam(now);
       if (this.glides.size) this.dirty = true;
       if (this.dirty || this.pings.length || this.impact || flicker) {
-        this.draw();
+        frameStart = now;
+        const idle = this.night && !this.dirty && !this.pings.length && !this.impact;
+        this.ctx.save();
+        this.draw(idle);
+        this.ctx.restore();
         this.lastLight = now;
       }
       requestAnimationFrame(loop);
@@ -105,8 +117,17 @@ export class MapView {
       this.detailsRef = sec?.details;
     }
     const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below || ''}:${this.detailsRev}` : '';
-    if (!sec?.camp || !state.map.arkNight) this.night = null;
-    else if (!this.night || key !== this.groundKey) this.night = nightLayer(sec.tiles,state.map.cols,state.map.rows);
+    if (!campGround(sec) || !state.map.arkNight) this.night = null;
+    else {
+      const walls = JSON.stringify(sec.walls || {});
+      if (!this.night || key !== this.groundKey || walls !== this.nightWalls) {
+        const { cols, rows } = state.map;
+        const terrain = effective(sec.tiles, cols, sec.walls, true);
+        this.night = nightLayer(sec.tiles, cols, rows,
+          (x,y,u,v) => lineOfSight(terrain, cols, rows, x,y,u,v));
+        this.nightWalls = walls;
+      }
+    }
     if (key !== this.groundKey) {
       this.groundKey = key;
       this.anim = sec ? animLayer(sec, state.map.cols) : null;
@@ -433,10 +454,17 @@ export class MapView {
     this.cam.y = this.c.clientHeight/2-(y+.5)*this.g*this.cam.z;
     this.chasing=false;this.dirty=true;
   }
-  draw() {
+  draw(idle = false) {
     this.dirty = false;
     const { ctx, c } = this;
     const dpr = window.devicePixelRatio || 1;
+    const unit = this.cam.z * this.g;
+    const left = -this.cam.x/unit, top = -this.cam.y/unit;
+    const view = { left, top, right: left+c.clientWidth/unit, bottom: top+c.clientHeight/unit };
+    if (idle) {
+      ctx.resetTransform();
+      this.night.clipIdle(ctx, dpr*unit, view);
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.night && this.state?.map.dynamicLight && !this.state.isGM ? '#080b14' : '#0d0b08';
     ctx.fillRect(0, 0, c.width, c.height);
@@ -450,8 +478,7 @@ export class MapView {
     // ground
     if (this.ground) {
       ctx.imageSmoothingEnabled = false;
-      const left=-this.cam.x/this.cam.z/g,top=-this.cam.y/this.cam.z/g;
-      const right=left+c.clientWidth/this.cam.z/g,bottom=top+c.clientHeight/this.cam.z/g;
+      const { right, bottom } = view;
       // a few new pieces per frame at most; the rest follow on the next frames
       let budget = 6;
       for (const chunk of this.ground) if (chunk.x + chunk.w >= left && chunk.x <= right && chunk.y + chunk.h >= top && chunk.y <= bottom) {
@@ -473,11 +500,7 @@ export class MapView {
         for (let y = 0; y < map.rows; y++) if ((x * 7 + y * 13) % 5 === 0) ctx.fillRect(x * g + 6, y * g + 9, g * 0.4, g * 0.25);
     }
 
-    if (this.night) {
-      const left = -this.cam.x / this.cam.z / g, top = -this.cam.y / this.cam.z / g;
-      this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now(),
-        { left, top, right: left + c.clientWidth / this.cam.z / g, bottom: top + c.clientHeight / this.cam.z / g });
-    }
+    if (this.night) this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), view);
 
     // tiles being painted (preview until the server confirms)
     if (this.paint?.tile) {
@@ -522,8 +545,9 @@ export class MapView {
     }
 
     // grid
-    // at the Ark's night the grid stays a faint hint, not a net over the dark
-    ctx.strokeStyle = this.night ? 'rgba(232,220,196,0.035)' : this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
+    const editing = isGM && ['wall','paint','item','break','hide','reveal'].includes(this.tool);
+    const alpha = gridAlpha(editing, this.drag?.type === 'token', this.state.table?.fight?.active);
+    ctx.strokeStyle = this.night ? `rgba(232,220,196,${alpha})` : this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
     ctx.lineWidth = 1 / this.cam.z;
     ctx.beginPath();
     for (let x = 0; x <= map.cols; x++) {
@@ -540,15 +564,14 @@ export class MapView {
     const light = map.dynamicLight && !isGM;
     // the dark beyond sight: warm black by day, a deep night blue at the Ark's night
     const dark = this.night ? '8,11,20' : '13,11,8';
-    // while our token walks, its pool of light slides along with it instead of
-    // jumping a square when the server's new sight arrives
-    const eyeTok = light && tokens.filter((t) => t.owner === this.state.me).length === 1 && tokens.find((t) => t.owner === this.state.me);
-    const eyeAt = eyeTok && (this.glidePos(eyeTok.id) || eyeTok);
-    const seen = eyeTok && this.serverPos.get(eyeTok.id);
-    const ox = seen ? (eyeAt.x - seen.x) * g : 0, oy = seen ? (eyeAt.y - seen.y) * g : 0;
+    // The soft radial fade follows movement, but obstacle edges stay
+    // anchored to the authoritative cells even during predicted steps.
+    const eyes = light ? tokens.filter(t => t.owner === this.state.me) : [];
+    const eye = eyes.length === 1 ? eyes[0] : null;
+    const eyeAt = eye && (this.glidePos(eye.id) || eye);
+    let mask;
     if (light || (!map.dynamicLight && map.fog)) {
       ctx.save();
-      ctx.translate(ox, oy);
       // fog: one pixel per cell, scaled up smoothly so the edge of what is seen fades out.
       // dynamic sight: a finer, blurred mask so the lit area has a soft, round rim.
       ctx.imageSmoothingEnabled = true;
@@ -556,7 +579,7 @@ export class MapView {
       else {
         // the open camp has no one-cell corridors to lose, so it gets a wider blur:
         // the shadows behind tents and trees come out round instead of boxy
-        const m = this.sightImage(map, dark, this.state.sector?.camp ? 3 : 2);
+        const m = mask = this.sightImage(map, dark, this.state.sector?.camp ? 3 : 2);
         ctx.fillStyle = `rgb(${dark})`;
         if (!m) ctx.fillRect(0, 0, W, H);
         else {
@@ -570,21 +593,13 @@ export class MapView {
         }
       }
       ctx.restore();
-      if (ox || oy) {
-        // cover the strip the slide uncovers at the map's edge
-        ctx.fillStyle = `rgb(${dark})`;
-        if (ox > 0) ctx.fillRect(0, 0, ox, H);
-        if (ox < 0) ctx.fillRect(W + ox, 0, -ox, H);
-        if (oy > 0) ctx.fillRect(0, 0, W, oy);
-        if (oy < 0) ctx.fillRect(0, H + oy, W, -oy);
-      }
     }
 
     if (light) {
-      // Fade only the inside rim. Cells outside sight stay fully opaque.
-      const eyes = tokens.filter(t => t.owner === this.state.me);
-      if (eyes.length === 1) {
-        const eye=eyes[0], x=(eyeAt.x+eye.size/2)*g, y=(eyeAt.y+eye.size/2)*g;
+      let centre;
+      if (eye) {
+        centre = { x: eyeAt.x+eye.size/2, y: eyeAt.y+eye.size/2, radius: map.lightRadius || 5 };
+        const x=centre.x*g, y=centre.y*g;
         // fully dark a little inside the outermost seen cells, so the rim is a circle, not their stair steps
         const radius=Math.max(eye.size/2+.5,(map.lightRadius||5)-.1)*g;
         const shade=ctx.createRadialGradient(x,y,radius*.35,x,y,radius);
@@ -597,9 +612,12 @@ export class MapView {
         ctx.fillRect(0,0,W,H);
       }
       if (this.night) {
-        const left = -this.cam.x / this.cam.z / g, top = -this.cam.y / this.cam.z / g;
-        farLights(ctx, this.night.lights, g, this.reducedMotion.matches ? 0 : performance.now(),
-          { left, top, right: left + c.clientWidth / this.cam.z / g, bottom: top + c.clientHeight / this.cam.z / g });
+        ctx.save();
+        ctx.scale(g,g);
+        if (mask) ctx.clip(mask.outside, 'evenodd');
+        farLights(ctx, this.night.lights, 1, this.reducedMotion.matches ? 0 : performance.now(),
+          view, map.revealed, centre);
+        ctx.restore();
       }
     }
 
@@ -718,11 +736,19 @@ export class MapView {
     if (f.width !== s.w || f.height !== s.h) { f.width = s.w; f.height = s.h; }
     const fc = f.getContext('2d');
     const img = fc.createImageData(s.w, s.h), rgb = dark.split(',').map(Number);
-    for (let i = 0, j = 0; i < s.alpha.length; i++, j += 4) {
-      img.data[j] = rgb[0]; img.data[j + 1] = rgb[1]; img.data[j + 2] = rgb[2]; img.data[j + 3] = s.alpha[i];
+    const pixels = guardedAlpha(s);
+    for (let i = 0, j = 0; i < pixels.length; i++, j += 4) {
+      img.data[j] = rgb[0]; img.data[j + 1] = rgb[1]; img.data[j + 2] = rgb[2]; img.data[j + 3] = pixels[i];
     }
     fc.putImageData(img, 0, 0);
-    return (this.sight = { canvas: f, x: s.x, y: s.y, cols: s.cols, rows: s.rows });
+    const outside = new Path2D();
+    outside.rect(0,0,cols,rows);
+    for (const key of Object.keys(revealed)) {
+      if (!revealed[key]) continue;
+      const [x,y] = key.split(',').map(Number);
+      outside.rect(x,y,1,1);
+    }
+    return (this.sight = { outside, canvas: f, x: s.x, y: s.y, cols: s.cols, rows: s.rows });
   }
 
   // fog as a tiny canvas: unseen cells dark, barely seen (0.5) cells half dark
