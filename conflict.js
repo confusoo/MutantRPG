@@ -1,8 +1,8 @@
 import { has, beasts } from './public/livro.js';
 import { slotFits, SLOTS } from './items.js';
 import { blankSheet } from './sheet.js';
-import { tokenOnMap, activeSector } from './sectors.js';
-import { effective, campGround, lineOfSight, reachable } from './sector-rules.js';
+import { tokenOnMap, activeSector, tokenVisible } from './sectors.js';
+import { effective, campGround, lineOfSight, reachable, fits, blockedBy } from './sector-rules.js';
 import {
   id,
   fail,
@@ -22,7 +22,7 @@ import {
   getItem,
   take,
 } from './mesa-core.js';
-import { gap } from './blackjack.js';
+import { gap, range, modifier, budget, coverAt } from './public/tactics.js';
 import { weapon, protectionLayers } from './public/combat-stats.js';
 export function initiative(r, entries) {
   const groups = new Map();
@@ -42,9 +42,6 @@ export function initiative(r, entries) {
 function sort(list) {
   return list.sort((a, b) => b.value - a.value || b.agi - a.agi || a.tie - b.tie);
 }
-function range(d, scale) {
-  return d <= 1 ? 0 : d <= scale ? 1 : d <= Math.max(15, scale) ? 2 : 3;
-}
 // step = one square walked with the keyboard or joystick: one manoeuvre pays
 // for a stride of 2 squares (4 when fast), the same rate as a drag
 export function march(r, p, t, x, y, step = false) {
@@ -62,28 +59,19 @@ export function march(r, p, t, x, y, step = false) {
       !Object.keys(r.table.jobs).length,
     'Aguarde seu turno ou resolva a ação.',
   );
-  if (step) {
-    if (b.stride > 0) b.stride--;
-    else {
-      fail(b.moves + (b.action && !down(s) ? 1 : 0) >= 1 && (b.strides || 0) < 2, 'Manobras insuficientes.');
-      if (b.moves < 1) b.action = false;
-      b.moves = Math.max(0, b.moves - 1);
-      b.strides = (b.strides || 0) + 1;
-      b.stride = (b.fast ? 4 : 2) - 1;
-    }
-    b.cover = 0;
-    b.aim = 0;
-    return;
-  }
-  b.stride = 0;
   const sec = activeSector(r);
   const distance = sec
-    ? reachable(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, t, 8).get(x + ',' + y)
+    ? reachable(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, t, 8).get(
+        x + ',' + y,
+      )
     : Math.max(Math.abs(x - t.x), Math.abs(y - t.y));
-  const n = Math.ceil(distance / (b.fast ? 4 : 2));
-  fail(n > 0 && n < 3 && n <= b.moves + (b.action && !down(s) ? 1 : 0), 'Manobras insuficientes.');
+  const { size, free, max } = budget(b, down(s));
+  fail(distance > 0 && distance <= max && (!step || distance === 1), 'Manobras insuficientes.');
+  const n = Math.max(0, Math.ceil((distance - free) / size));
   if (n > b.moves) b.action = false;
   b.moves = Math.max(0, b.moves - n);
+  b.strides = (b.strides || 0) + n;
+  b.stride = free + n * size - distance;
   b.cover = 0;
   b.aim = 0;
 }
@@ -246,6 +234,18 @@ export function conflict(r, p, z) {
       tile.sector = sec.id;
       tile.level = sec.floors[sec.floor].level;
     }
+    const floor = sec ? effective(sec.tiles, sec.cols, sec.walls, campGround(sec)) : '';
+    const occupied = Object.values(t).filter((o) => tokenOnMap(r, o));
+    const valid = (x, y) => fits(floor, r.map.cols, r.map.rows, x, y) && !blockedBy(occupied, tile, x, y);
+    if (!valid(tile.x, tile.y)) {
+      // Prefer the closest available square instead of stacking new NPCs.
+      const cells = reachable(floor, r.map.cols, r.map.rows, tile, 6);
+      const spot = Array.from(cells.keys(), (cell) => cell.split(',').map(Number)).find(([x, y]) =>
+        valid(x, y),
+      );
+      fail(spot, 'Sem espaço livre por perto. Escolha outro ponto.');
+      [tile.x, tile.y] = spot;
+    }
     t[key] = tile;
     return s.name + ' entrou em cena';
   }
@@ -253,7 +253,8 @@ export function conflict(r, p, z) {
     gm();
     fail(!f);
     const entries = Object.values(t).filter(
-      (x) => tokenOnMap(r, x) && !x.hidden && z.ids?.includes(x.id) && (x.owner ? r.sheets[x.owner] : m.npc[x.id]),
+      (x) =>
+        tokenOnMap(r, x) && !x.hidden && z.ids?.includes(x.id) && (x.owner ? r.sheets[x.owner] : m.npc[x.id]),
     );
     fail(
       new Set(entries.map((t) => t.owner || t.id)).size === entries.length,
@@ -367,9 +368,14 @@ export function conflict(r, p, z) {
     if (b.moves) b.moves--;
     else b.action = false;
     switch (z.kind) {
-      case 'cover':
-        b.cover = num(z.n, 2, 7);
+      case 'cover': {
+        const sec = activeSector(r);
+        const rating =
+          sec && coverAt(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, t[k]);
+        if (sec && !p.isGM) fail(rating, 'Sem cobertura adjacente.');
+        b.cover = sec && !p.isGM ? rating : num(z.n, 2, 7);
         return 'Cobertura ' + b.cover;
+      }
       case 'aim':
         b.aim = b.cover ? 2 : 1;
         return 'Mira +' + b.aim;
@@ -408,7 +414,16 @@ export function conflict(r, p, z) {
   fail(z.op === 'attack' && b.action && !down(s) && !s.prone, 'Sem ação disponível ou personagem caído.');
   const to = z.to,
     T = actor(to);
-  fail(to !== k && T && f.turn[to] && !down(T) && !t[to].hidden, 'Selecione um alvo ativo.');
+  fail(
+    to !== k &&
+      T &&
+      f.turn[to] &&
+      !down(T) &&
+      !t[to].hidden &&
+      tokenOnMap(r, t[to]) &&
+      tokenVisible(r, t[to], p),
+    'Selecione um alvo ativo.',
+  );
   const kind = z.kind;
   fail(['fight', 'shoot'].includes(kind));
   fail(!b.heldBy && (!b.holds || (b.holds === to && kind === 'fight')), 'Resolva o agarrão.');
@@ -417,7 +432,15 @@ export function conflict(r, p, z) {
   const sec = activeSector(r);
   if (sec)
     fail(
-      lineOfSight(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, t[k].x, t[k].y, t[to].x, t[to].y),
+      lineOfSight(
+        effective(sec.tiles, sec.cols, sec.walls, campGround(sec)),
+        sec.cols,
+        sec.rows,
+        t[k].x,
+        t[k].y,
+        t[to].x,
+        t[to].y,
+      ),
       'Obstáculo bloqueando a visão.',
     );
   fail(d <= (tool ? ['arm', 'near', 'short', 'long'].indexOf(tool.range || 'arm') : 0), 'Fora de alcance.');
@@ -441,7 +464,7 @@ export function conflict(r, p, z) {
     armed: !!tool,
     hold: !!b.holds,
     step: 'react',
-    mod: b.holds ? 2 : shot ? [-3, 0, -1, -2][d] + (b.aim || 0) : 0,
+    mod: modifier(b, kind, d),
   });
   b.aim = 0;
   if (shot || b.holds || f.turn[to].defended || f.turn[to].heldBy || f.turn[to].holds) {

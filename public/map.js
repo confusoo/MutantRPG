@@ -348,7 +348,7 @@ export class MapView {
       return;
     }
     const t = this.tokenAt(w);
-    if (t) this.inspectStart = { t, x: e.clientX, y: e.clientY };
+    if (t || this.tactics?.moving) this.inspectStart = { t, w, x: e.clientX, y: e.clientY };
     if (t && this.canMove(t)) this.walker.pilot = t.id;
     if (t && this.canMove(t)) {
       this.drag = { type: 'token', t, ox: w.x - t.x * this.g, oy: w.y - t.y * this.g, wx: t.x * this.g, wy: t.y * this.g, reach: this.reachOf(t) };
@@ -389,7 +389,7 @@ export class MapView {
     this.inspectStart = null;
     if (tap && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 6) {
       this.drag = null;
-      this.api.inspect?.(tap.t);
+      if (!this.tactics?.tap(tap.t, tap.w) && tap.t) this.api.inspect?.(tap.t);
     }
     this.pointers.delete(e.pointerId);
     if (this.pointers.size < 2) this.pinch = null;
@@ -409,6 +409,9 @@ export class MapView {
       if (nx === t.x && ny === t.y) { /* dropped where it was */ }
       else if (!this.state.isGM && blockedBy(this.state.tokens || [], t, nx, ny)) {
         this.api.notice?.('That square is taken.'); // the server would refuse it too
+      } else if (this.state.table?.fight && this.tactics && !this.tactics.allowDrop(t,
+          reach ? reach.get(nx+','+ny) : Math.max(Math.abs(nx-t.x),Math.abs(ny-t.y)))) {
+        // A cancelled or over-budget drop stays at its original cell.
       } else if (reach && !reach.has(`${nx},${ny}`)) {
         // the server would refuse it too: snap back and say why
         const n = this.state.sector.moveLimit ?? 4;
@@ -432,7 +435,9 @@ export class MapView {
     const sec = this.state.sector;
     if (!sec || this.state.isGM) return null;
     const { cols, rows } = this.state.map;
-    return reachable(effective(sec.tiles, cols, sec.walls, campGround(sec)), cols, rows, t, sec.moveLimit ?? 4);
+    const limit = this.state.table?.fight && this.tactics ? this.tactics.dragLimit(t) : (sec.moveLimit ?? 4);
+    if (!limit && this.state.table?.fight) return new Map();
+    return reachable(effective(sec.tiles, cols, sec.walls, campGround(sec)), cols, rows, t, limit);
   }
 
   paintCell(w) {
@@ -620,6 +625,8 @@ export class MapView {
         ctx.restore();
       }
     }
+
+    this.tactics?.draw(ctx, g);
 
     // where a dragged token can go this move
     if (this.drag?.type === 'token' && this.drag.reach) {

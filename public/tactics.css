@@ -1,0 +1,142 @@
+#tactics {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(600px, calc(100% - 14px));
+  background: linear-gradient(112deg, #282822f7, #131918fa 75%);
+  color: #f1e7ce;
+  border: 1px solid #736347;
+  border-top: 3px solid #e6aa50;
+  box-shadow: 0 6px 24px #000b;
+  padding: 7px;
+  border-radius: 4px;
+  font: 14px/1.3 system-ui;
+  z-index: 6;
+  box-sizing: border-box;
+}
+#tactics header,
+#tactics footer,
+.tx-hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#tactics strong {
+  color: #ffd181;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+#tactics header span {
+  color: #8ce3cf;
+  font-size: 13px;
+}
+#tactics button {
+  margin: 0;
+  color: #f5eacc;
+  font: 600 13px system-ui;
+  min-height: 36px;
+  border-radius: 3px;
+  background: #393c34;
+  border: 1px solid #615f50;
+  padding: 4px 8px;
+}
+#tactics button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#tactics button:hover:not(:disabled),
+#tactics button.active {
+  color: #131916;
+  background: #89dacd;
+}
+#tactics footer button {
+  flex: 1;
+  white-space: nowrap;
+  min-height: 42px;
+}
+#tactics .end {
+  background: #edb75d;
+  color: #18160e;
+}
+#tactics .strike {
+  background: #753f32;
+  border-color: #bf694b;
+}
+.tx-hint {
+  margin: 5px 0;
+  padding: 6px;
+  background: #070a0888;
+  color: #d5c9ab;
+  font-size: 13px;
+}
+.tx-hint b {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.tx-hint small {
+  width: 100%;
+  text-align: right;
+}
+#game.mv-book #mapwrap.tactical #hud:not(.hidden),
+#game.mv-open #tactics {
+  display: none !important;
+}
+#mapwrap.tactical .stick {
+  bottom: 215px;
+}
+@media (max-width: 640px) {
+  #tactics {
+    bottom: 5px;
+    padding: 5px;
+  }
+  #tactics button {
+    font-size: 12px;
+    padding: 3px 5px;
+  }
+  #tactics header span {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .tx-hint b {
+    width: 100%;
+  }
+  .tx-hint small {
+    width: auto;
+    flex: 1;
+  }
+  #mapwrap.tactical .stick {
+    bottom: 226px;
+    width: 80px;
+    height: 80px;
+  }
+}
+@media (max-height: 500px) {
+  #tactics {
+    left: auto;
+    right: 5px;
+    transform: none;
+    width: min(410px, 60%);
+    padding: 4px;
+  }
+  #tactics button,
+  #tactics footer button {
+    font-size: 11px;
+    min-height: 31px;
+    padding: 2px 4px;
+  }
+  #mapwrap.tactical .stick {
+    bottom: 12px;
+  }
+}
+
+#tactics .strike small {
+  display: block;
+  color: #ffddbb;
+  font: 11px/1.3 monospace;
+  width: auto;
+  text-align: center;
+}

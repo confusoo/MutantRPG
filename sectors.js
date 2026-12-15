@@ -1568,3 +1568,16 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
 
   return { explore, switchTo };
 }
+
+export function tokenVisible(room, tok, p, light = currentLight(room,p)) {
+  if (p.isGM || tok.owner === p.id || (!light && tok.handler === p.id)) return true;
+  if (tok.hidden) return false;
+  if (!light && !room.map.fog) return true;
+  for (let dx = 0; dx < tok.size; dx++)
+    for (let dy = 0; dy < tok.size; dy++) {
+      // a cell barely seen (0.5) shows the group's own tokens but hides NPCs and threats
+      const v = (light || room.map.revealed)[`${tok.x + dx},${tok.y + dy}`];
+      if (tok.owner ? v : v === 1) return true;
+    }
+  return false;
+}

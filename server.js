@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
 import { createAuth } from './auth.js';
-import { ensureSectors, activeSector, tokenOnMap, currentLevel, currentLight, sectorView, sectorMove, registerSectorHandlers } from './sectors.js';
+import { ensureSectors, activeSector, tokenOnMap, currentLevel, currentLight, tokenVisible, sectorView, sectorMove, registerSectorHandlers } from './sectors.js';
 import { blockedBy } from './sector-rules.js';
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
@@ -130,19 +130,6 @@ function ping(room, marker) {
     const light = currentLight(room, player);
     if (!light || light[key]) socket.emit('ping', marker);
   }
-}
-
-function tokenVisible(room, tok, p, light = currentLight(room,p)) {
-  if (p.isGM || tok.owner === p.id || (!light && tok.handler === p.id)) return true;
-  if (tok.hidden) return false;
-  if (!light && !room.map.fog) return true;
-  for (let dx = 0; dx < tok.size; dx++)
-    for (let dy = 0; dy < tok.size; dy++) {
-      // a cell barely seen (0.5) shows the group's own tokens but hides NPCs and threats
-      const v = (light || room.map.revealed)[`${tok.x + dx},${tok.y + dy}`];
-      if (tok.owner ? v : v === 1) return true;
-    }
-  return false;
 }
 
 // A visit belongs to a single connected seat and ends when the NPC leaves view.
@@ -313,6 +300,7 @@ createAdmin({
 app.use(express.static(path.join(__dirname, 'public')));
 for (const f of ['sheet.js', 'items.js', 'sector-rules.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
 // sector-rules.js imports the camp's props from ./public/camp.js
+app.get('/shared/public/relics.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/relics.js')));
 app.get('/shared/public/camp.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/camp.js')));
 // ----- rules book: the GM's own PDF, stored on this server only, GM-only access -----
 const BOOK_DIR = path.join(DATA_DIR, 'books');
@@ -691,7 +679,8 @@ io.on('connection', (socket) => {
 
   const canTouch = (p, tok) => tok && (p.isGM || tok.owner === p.id || tok.handler === p.id);
 
-  on('token:move', {}, (room, p, { id, x, y, dir, step }) => {
+  on('token:move', {}, (room, p, { id, x, y, dir, step, tactical }) => {
+    const override = p.isGM && !tactical;
     const tok = room.tokens[id];
     if (!canTouch(p, tok)) return { error: 'Not your token.' };
     const nx = int(x, 0, room.map.cols - tok.size), ny = int(y, 0, room.map.rows - tok.size);
@@ -705,19 +694,19 @@ io.on('connection', (socket) => {
     if (step && nx === tok.x && ny === tok.y) return broadcastSoon(room);
     const sector = activeSector(room);
     // on a sector map players walk a few squares at a time and never through walls
-    const rule = sector && tokenOnMap(room, tok) ? sectorMove(sector, tok, nx, ny, p.isGM) : { ok: true };
+    const rule = sector && tokenOnMap(room, tok) ? sectorMove(sector, tok, nx, ny, override) : { ok: true };
     if (rule.error) {
       broadcast(room); // put the token back where it was on every screen
       return rule;
     }
-    if (!p.isGM && tokenOnMap(room, tok) && blockedBy(Object.values(room.tokens).filter((o) => tokenOnMap(room, o)), tok, nx, ny)) {
+    if (!override && tokenOnMap(room, tok) && blockedBy(Object.values(room.tokens).filter((o) => tokenOnMap(room, o)), tok, nx, ny)) {
       broadcast(room);
       return { error: 'That square is taken.' };
     }
     try {
       if (tok.handler && !p.isGM && room.table?.fight)
         throw new Error('Em combate, peça ao mestre para mover o cão.');
-      march(room, p, tok, nx, ny, step);
+      march(room, override ? p : { ...p, isGM: false }, tok, nx, ny, step);
     } catch (err) {
       broadcast(room);
       return { error: err.message };
