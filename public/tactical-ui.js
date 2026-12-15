@@ -22,13 +22,19 @@ const ICON = {
   more: 'M4 6h16M4 12h16M4 18h10',
   next: 'M5 5l8 7-8 7zM15 5v14M19 5v14',
   focus: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 12h.01',
+  cancel: 'M6 6l12 12M18 6L6 18',
 };
 const icon = (k) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
-const button = (id, label, { off = false, style = '', key = id, hint = '' } = {}) =>
+const button = (id, label, { off = false, style = '', key = id, hint = '', kbd = '' } = {}) =>
   `<button type="button" data-order="${id}" class="tx-btn ${style}" ${off ? 'disabled' : ''} ${
     hint ? `title="${hint}"` : ''
-  }>${icon(key)}<span>${label}</span></button>`;
+  }><span class="tx-ico">${icon(key)}</span><span class="tx-lbl">${label}</span>${
+    kbd ? `<kbd>${kbd}</kbd>` : ''
+  }</button>`;
+// keys for the command row; arrows and WASD stay with walking
+const KEYS = { 1: 'move', 2: 'target', 3: 'aim', 4: 'cover', 5: 'more', 6: 'next', q: 'fight', e: 'shoot', tab: 'target' };
+const STEPS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
 // A row of blank Mutant dice: yellow base, green skill (red when negative), black gear.
 function pool(base, skill, gear) {
@@ -70,7 +76,9 @@ function forecast(s, b, d, kind, clear) {
 function strike(f) {
   const name = f.kind === 'shoot' ? 'Atirar' : 'Lutar';
   const heat = f.pct >= 65 ? 'good' : f.pct >= 35 ? 'fair' : 'poor';
-  return `<button type="button" data-order="${f.kind}" class="tx-strike ${f.why ? '' : heat}" ${
+  return `<button type="button" data-order="${f.kind}" class="tx-strike ${f.why ? '' : heat}" title="Tecla ${
+    f.kind === 'shoot' ? 'E' : 'Q'
+  }" ${
     f.why ? 'disabled' : ''
   }>
     <span class="tx-strike-head">${icon(f.kind)}<span>${name}${
@@ -102,7 +110,45 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     limit = 0,
     terrain = '',
     hover = null,
+    pick = null,
+    full = new Map(),
+    seen = null,
+    turn = null,
     chances = new Map();
+  const banner = document.createElement('div');
+  banner.id = 'tx-banner';
+  banner.dataset.noi18n = '';
+  wrap.append(banner);
+  // a short stencilled announcement whenever the turn passes to someone else
+  function announce(text, mine) {
+    banner.innerHTML = `<span>${text}</span>`;
+    banner.className = mine ? 'mine' : '';
+    void banner.offsetWidth;
+    banner.classList.add('show');
+  }
+  // the squares walked to reach a cell, from the actor outwards
+  function path(cell) {
+    const out = [];
+    let [x, y] = cell.split(',').map(Number),
+      n = full.get(cell);
+    if (n === undefined) return out;
+    out.push([x, y]);
+    while (n > 0) {
+      const next = STEPS.map(([dx, dy]) => [x + dx, y + dy]).find(([a, b]) => full.get(a + ',' + b) === n - 1);
+      if (!next) break;
+      [x, y] = next;
+      n--;
+      out.push([x, y]);
+    }
+    return out.reverse();
+  }
+  function costOf(n) {
+    const b = state.table.fight.turn[actor.id],
+      { size, free } = budget(b, false);
+    const m = Math.max(0, Math.ceil((n - free) / size));
+    if (n > normal) return { text: 'Gasta a ação', act: true };
+    return { text: m ? m + (m > 1 ? ' manobras' : ' manobra') : 'Sem custo', act: false };
+  }
   const sheetOf = (t) => (t.owner ? state.sheets[t.owner] : state.table.npc[t.id]);
   const title = (t) => e(t.label || sheetOf(t)?.name || 'Mutante');
 
@@ -115,11 +161,21 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     if (key !== turnKey) {
       target = null;
       moving = false;
+      pick = null;
       turnKey = key;
     }
     const find = (id) => S.tokens.find((t) => t.id === id && !t.hidden);
     actor = f && !f.pending && find(f.active);
     view.dirty = true;
+    const who = f && [S.campaign.init.round, f.active].join('/');
+    if (actor && who !== turn) {
+      const me = actor.owner === S.me;
+      announce(
+        me ? 'Sua vez' : actor.owner ? 'Vez de ' + title(actor) : S.isGM ? title(actor) + ' age' : 'A Zona age',
+        me,
+      );
+    }
+    turn = actor ? who : null;
     dock.hidden = !actor;
     wrap.classList.toggle('tactical', !!actor);
     choices = [];
@@ -128,6 +184,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     if (!actor) {
       target = null;
       moving = false;
+      pick = null;
       return;
     }
     const s = sheetOf(actor),
@@ -160,7 +217,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     limit = max;
     if (!max) moving = false;
     if (moving) {
-      reach = reachable(terrain, cols, rows, actor, max);
+      full = reachable(terrain, cols, rows, actor, max);
+      reach = new Map(full);
       for (const [k, n] of reach) {
         const [x, y] = k.split(',').map(Number);
         if (
@@ -170,7 +228,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         )
           reach.delete(k);
       }
-    }
+      if (pick && !reach.has(pick)) pick = null;
+    } else pick = null;
     rating = sec ? coverAt(terrain, cols, actor) : 0;
     choices = canAct
       ? S.tokens
@@ -192,8 +251,11 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     const locked = !!held || (!b.moves && !cost);
     const shot = weapon(s, 'shoot');
     const ready = shot && b.reload[shot.id];
+    const picked = pick && costOf(reach.get(pick));
     let hint = moving
-      ? `<span class="tx-key man"></span>manobra <span class="tx-key act"></span>gasta a ação <span class="tx-key shield"></span>abrigo`
+      ? picked
+        ? `<b>${reach.get(pick)} ${reach.get(pick) > 1 ? 'casas' : 'casa'} · ${picked.text}</b> Toque de novo na casa ou confirme.`
+        : `Escolha uma casa. <span class="tx-key man"></span>manobra <span class="tx-key act"></span>gasta a ação <span class="tx-key shield"></span>abrigo`
       : held
         ? 'Agarrão em andamento. Resolva em Detalhes.'
         : out(s)
@@ -224,26 +286,36 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       plate +
       (card || `<div class="tx-hint">${hint}</div>`) +
       '<footer>' +
-      button('move', moving ? 'Cancelar' : 'Mover', {
+      (moving
+        ? button('move', 'Cancelar', { style: 'ghost', key: 'cancel', kbd: 'Esc' }) +
+          button('go', picked ? 'Ir · ' + picked.text : 'Escolha a casa', {
+            off: !picked,
+            style: picked?.act ? 'end wide' : 'on wide',
+            key: 'move',
+            kbd: 'Enter',
+          })
+        : button('move', 'Mover', {
         off: !max,
-        style: moving ? 'on' : '',
         hint: max ? 'Até ' + max + ' casas' : 'Sem movimento',
+        kbd: '1',
       }) +
       button('target', choices.length > 1 && target ? 'Próximo' : 'Alvo', {
         off: !choices.length,
         hint: choices.length + ' alvo(s)',
+        kbd: '2',
       }) +
       (s.prone
-        ? button('stand', 'Levantar', { off: locked })
+        ? button('stand', 'Levantar', { off: locked, kbd: '3' })
         : ready
-          ? button('ready', 'Recarregar', { off: locked, key: 'ready' })
-          : button('aim', b.aim ? 'Mira +' + b.aim : 'Mirar', { off: locked || !!b.aim || !shot })) +
+          ? button('ready', 'Recarregar', { off: locked, key: 'ready', kbd: '3' })
+          : button('aim', b.aim ? 'Mira +' + b.aim : 'Mirar', { off: locked || !!b.aim || !shot, kbd: '3' })) +
       button('cover', rating ? 'Abrigo ' + rating : 'Abrigo', {
         off: locked || (!rating && !!sec) || !!b.cover,
         hint: rating ? 'Abrigar-se atrás do obstáculo' : 'Fique colado a um obstáculo',
+        kbd: '4',
       }) +
-      button('more', 'Detalhes', { style: 'ghost' }) +
-      button('next', 'Passar', { style: 'end', hint: 'Encerrar o turno' }) +
+      button('more', 'Detalhes', { style: 'ghost', kbd: '5' }) +
+      button('next', 'Passar', { style: 'end', hint: 'Encerrar o turno', kbd: '6' })) +
       '</footer>';
   }
   async function submit(event, data) {
@@ -255,6 +327,39 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       busy = false;
     }
   }
+  function go() {
+    if (!pick || !reach.get(pick)) return;
+    const [x, y] = pick.split(',').map(Number);
+    moving = false;
+    pick = null;
+    render(state);
+    submit('token:move', { id: actor.id, x, y, tactical: true });
+  }
+  addEventListener('keydown', (ev) => {
+    if (dock.hidden || !actor || busy || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('#game.mv-open, dialog[open]'))
+      return;
+    const k = ev.key.toLowerCase();
+    if (moving && k === 'escape') {
+      ev.preventDefault();
+      moving = false;
+      pick = null;
+      return render(state);
+    }
+    if (k === 'escape' && target) {
+      target = null;
+      return render(state);
+    }
+    if (moving && k === 'enter') {
+      ev.preventDefault();
+      return go();
+    }
+    const cmd = KEYS[k];
+    const el = cmd && !moving && dock.querySelector(`[data-order="${cmd}"]:not(:disabled)`);
+    if (!el) return;
+    ev.preventDefault();
+    el.click();
+  });
   function focus(t) {
     view.focusCell(t.x + (t.size - 1) / 2, t.y + (t.size - 1) / 2);
   }
@@ -266,9 +371,11 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     if (cmd === 'move') {
       moving = !moving;
       target = null;
+      pick = null;
       if (moving) focus(actor);
       return render(state);
     }
+    if (cmd === 'go') return go();
     if (cmd === 'target') {
       moving = false;
       target = choices[(choices.indexOf(target) + 1) % choices.length];
@@ -276,6 +383,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       return render(state);
     }
     const b = state.table.fight.turn[actor.id];
+    if (['fight', 'shoot'].includes(cmd) && !target) return;
     if (cmd === 'next' && b.action && !out(sheetOf(actor)) && !confirm('Passar o turno sem usar a ação?')) return;
     const z =
       cmd === 'next'
@@ -368,17 +476,17 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         return true;
       }
       if (!moving || (t && t.id !== actor.id)) return false;
-      const x = Math.floor(w.x / view.g),
-        y = Math.floor(w.y / view.g),
-        n = reach.get(x + ',' + y);
-      if (!n) {
+      const cell = Math.floor(w.x / view.g) + ',' + Math.floor(w.y / view.g);
+      if (!reach.get(cell)) {
         toast('Escolha uma casa destacada.');
         return true;
       }
-      if (n > normal && !confirm('Gastar a ação em movimento?')) return true;
-      moving = false;
-      render(state);
-      submit('token:move', { id: actor.id, x, y, tactical: true });
+      // first touch shows the path and its cost, the second one walks
+      if (pick === cell) go();
+      else {
+        pick = cell;
+        render(state);
+      }
       return true;
     },
     // under the tokens: walking range, cover and the line of fire
@@ -401,12 +509,33 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
             const [x, y] = k.split(',').map(Number);
             sides(ctx, x, y, actor.size);
           }
-        const n = hover && reach.get(hover);
+        const end = pick || hover;
+        const n = end && reach.get(end);
         if (n) {
-          const [x, y] = hover.split(',').map(Number);
-          ctx.strokeStyle = n > normal ? '#ffd264' : '#b5f08a';
-          ctx.lineWidth = 0.08;
-          ctx.strokeRect(x + 0.04, y + 0.04, actor.size - 0.08, actor.size - 0.08);
+          const far = n > normal,
+            color = far ? '#ffd264' : '#b5f08a',
+            o = actor.size / 2;
+          const steps = path(end);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 0.09;
+          ctx.setLineDash(pick ? [] : [0.18, 0.12]);
+          ctx.beginPath();
+          steps.forEach(([x, y], i) => (i ? ctx.lineTo(x + o, y + o) : ctx.moveTo(x + o, y + o)));
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = color;
+          for (const [x, y] of steps.slice(1, -1)) {
+            ctx.beginPath();
+            ctx.arc(x + o, y + o, 0.09, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const [x, y] = end.split(',').map(Number);
+          ctx.lineWidth = pick ? 0.1 : 0.06;
+          ctx.strokeRect(x + 0.05, y + 0.05, actor.size - 0.1, actor.size - 0.1);
+          ctx.beginPath();
+          ctx.ellipse(x + o, y + actor.size * 0.86, actor.size * 0.34, actor.size * 0.13, 0, 0, Math.PI * 2);
+          ctx.fillStyle = far ? '#d9b72b66' : '#5c9a3a88';
+          ctx.fill();
         }
       }
       if (state.sector && !moving) sides(ctx, actor.x, actor.y, actor.size);
@@ -419,6 +548,24 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       };
       ring(actor, '#d9b72b');
       if (target) {
+        // crosshair brackets around the chosen enemy
+        const { x, y, size: z } = target,
+          k = 0.28 * z,
+          p = 0.06;
+        ctx.strokeStyle = '#ff6a3d';
+        ctx.lineWidth = 0.08;
+        ctx.beginPath();
+        for (const [cx, cy, sx, sy] of [
+          [x - p, y - p, 1, 1],
+          [x + z + p, y - p, -1, 1],
+          [x - p, y + z + p, 1, -1],
+          [x + z + p, y + z + p, -1, -1],
+        ]) {
+          ctx.moveTo(cx, cy + sy * k);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx + sx * k, cy);
+        }
+        ctx.stroke();
         ring(target, '#c4572a', 0.1);
         ctx.setLineDash([0.16, 0.12]);
         ctx.strokeStyle = chances.get(target.id)?.clear === false ? '#a82222' : '#e8dcc4';
@@ -432,9 +579,17 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     },
     // above the tokens: the chance to hit every enemy
     drawOver(ctx, g, z) {
-      if (!actor || moving) return;
+      if (!actor) return;
       ctx.save();
       ctx.scale(g, g);
+      const end = moving && (pick || hover),
+        n = end && reach.get(end);
+      if (n) {
+        const [x, y] = end.split(',').map(Number),
+          c = costOf(n);
+        badge(ctx, z * g, x + actor.size / 2, y - 0.12, c.text.toUpperCase(), c.act ? '#d9b72b' : '#7fbf4a');
+      }
+      if (moving) return ctx.restore();
       for (const t of choices) {
         const o = chances.get(t.id);
         if (!o) continue;

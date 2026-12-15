@@ -194,41 +194,111 @@
 .tx-die.neg { background: var(--neg); color: #fff; }
 .tx-die.gear { background: var(--gear); color: #ddd; border: 1px solid #777; }
 
-/* the command row */
-#tactics footer { display: flex; gap: 5px; }
+/* the command row: round riveted dials with a label and, on desktop, a key */
+#tactics footer { display: flex; gap: 4px; justify-content: space-between; padding-top: 2px; }
 .tx-btn {
   flex: 1;
   min-width: 0;
-  min-height: 50px;
   margin: 0;
-  padding: 5px 3px 4px;
+  padding: 2px 0 0;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
+  gap: 3px;
   cursor: pointer;
   color: var(--text);
-  font: 600 13px 'Barlow Condensed', sans-serif;
-  letter-spacing: 0.5px;
+  background: none;
+  border: 0;
+  font: 600 12px 'Barlow Condensed', sans-serif;
+  letter-spacing: 0.6px;
   text-transform: uppercase;
   white-space: nowrap;
-  border-radius: 4px;
-  border: 1px solid #5b4a37;
-  background: linear-gradient(180deg, #3b3024, #261e16);
-  box-shadow: inset 0 1px 0 #ffffff14, inset 0 -3px 0 #0007;
 }
-.tx-btn span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.tx-btn:not(:disabled):hover { border-color: var(--rust); color: #fff4e0; }
-.tx-btn:not(:disabled):active { transform: translateY(1px); box-shadow: inset 0 2px 0 #0007; }
-.tx-btn:disabled { opacity: 0.4; cursor: default; }
-.tx-btn.on { background: linear-gradient(var(--skill), #3d6b25); border-color: #b5f08a; color: #0d1a06; }
-.tx-btn.end { background: linear-gradient(var(--rust), var(--rust2)); border-color: #5c2610; color: #fff4e0; }
-.tx-btn.ghost { background: #0000; border-style: dashed; color: var(--muted); }
-header .tx-btn { flex: none; min-height: 34px; padding: 3px 8px; flex-direction: row; gap: 4px; }
+.tx-ico {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid #6b5a44;
+  background: radial-gradient(circle at 35% 30%, #4a3c2c, #1f1811 70%);
+  box-shadow: inset 0 -3px 0 #0008, inset 0 2px 0 #ffffff18, 0 2px 6px #0009;
+  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+}
+.tx-ico svg { width: 22px; height: 22px; }
+.tx-lbl { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tx-btn kbd {
+  position: absolute;
+  top: 0;
+  right: calc(50% - 30px);
+  min-width: 16px;
+  padding: 0 3px;
+  font: 700 10px/15px 'Barlow Condensed', sans-serif;
+  color: #14110d;
+  background: var(--text);
+  border-radius: 3px;
+  box-shadow: 0 2px 0 #6b5a44;
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) { .tx-btn kbd { display: block; } }
+.tx-btn:not(:disabled):hover .tx-ico { border-color: var(--base); transform: translateY(-2px); }
+.tx-btn:not(:disabled):hover { color: #fff4e0; }
+.tx-btn:not(:disabled):active .tx-ico { transform: translateY(1px); box-shadow: inset 0 2px 4px #000a; }
+.tx-btn:disabled { opacity: 0.38; cursor: default; }
+.tx-btn.on .tx-ico { background: radial-gradient(circle at 35% 30%, #7fbf4a, #3d6b25 75%); border-color: #b5f08a; color: #0d1a06; }
+.tx-btn.end .tx-ico { background: radial-gradient(circle at 35% 30%, #e06a35, var(--rust2) 75%); border-color: #f0a070; color: #fff4e0; }
+.tx-btn.ghost .tx-ico { background: #0000; border-style: dashed; color: var(--muted); box-shadow: none; }
+/* the confirm control while choosing a square is a long plate, not a dial */
+.tx-btn.wide { flex: 3; flex-direction: row; justify-content: center; gap: 8px; min-height: 50px;
+  border-radius: 25px; border: 2px solid #b5f08a; background: linear-gradient(#5c9a3a, #34581f); color: #0d1a06;
+  font-size: 15px; box-shadow: inset 0 -3px 0 #0006; }
+.tx-btn.wide.end { border-color: #f0a070; background: linear-gradient(var(--rust), var(--rust2)); color: #fff4e0; }
+.tx-btn.wide .tx-ico { width: auto; height: auto; border: 0; background: none; box-shadow: none; }
+.tx-btn.wide kbd { position: static; }
+.tx-btn.wide:disabled { background: #2a231a; border-color: #5b4a37; color: var(--muted); opacity: 0.8; }
+header .tx-btn { flex: none; flex-direction: row; gap: 4px; padding: 3px 8px; border: 1px dashed #5b4a37; border-radius: 4px; color: var(--muted); }
+header .tx-btn .tx-ico { width: auto; height: auto; border: 0; background: none; box-shadow: none; }
 header .tx-btn svg { width: 16px; height: 16px; }
-.tx-btn:focus-visible,
-.tx-strike:focus-visible { outline: 2px solid var(--base); outline-offset: 1px; }
+.tx-btn:focus-visible .tx-ico,
+.tx-strike:focus-visible { outline: 2px solid var(--base); outline-offset: 2px; }
+
+/* turn announcement: a stencilled strip across the map */
+#tx-banner {
+  position: absolute;
+  top: 34%;
+  left: 0;
+  right: 0;
+  z-index: 7;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+}
+#tx-banner span {
+  padding: 10px 48px;
+  font: clamp(30px, 6vw, 54px)/1 'Special Elite', monospace;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  color: #e8dcc4;
+  text-shadow: 3px 3px 0 #000;
+  background: linear-gradient(90deg, #0000, #8e3a17e6 18%, #8e3a17e6 82%, #0000);
+  border-top: 2px solid #c4572a;
+  border-bottom: 2px solid #c4572a;
+}
+#tx-banner.mine span {
+  color: #2b2205;
+  text-shadow: 2px 2px 0 #fff1a8;
+  background: linear-gradient(90deg, #0000, #d9b72bee 18%, #d9b72bee 82%, #0000);
+  border-color: #fff1a8;
+}
+#tx-banner.show { animation: tx-banner 1.7s ease-out forwards; }
+@keyframes tx-banner {
+  0% { opacity: 0; transform: scaleY(0.2); }
+  12% { opacity: 1; transform: none; }
+  75% { opacity: 1; }
+  100% { opacity: 0; }
+}
 
 #game.mv-book #mapwrap.tactical #hud:not(.hidden),
 #game.mv-open #tactics {
@@ -241,8 +311,9 @@ header .tx-btn svg { width: 16px; height: 16px; }
   .tx-name { font-size: 17px; }
   #tactics header { flex-wrap: wrap; gap: 6px; }
   .tx-stats { order: 3; flex-basis: 100%; gap: 8px; }
-  .tx-btn { min-height: 46px; font-size: 11px; letter-spacing: 0; }
-  .tx-btn svg { width: 18px; height: 18px; }
+  .tx-btn { font-size: 11px; letter-spacing: 0; }
+  .tx-ico { width: 42px; height: 42px; }
+  .tx-ico svg { width: 20px; height: 20px; }
   .tx-strike-head b { font-size: 22px; }
   #mapwrap.tactical .stick { bottom: 235px; width: 80px; height: 80px; }
 }
@@ -254,11 +325,13 @@ header .tx-btn svg { width: 16px; height: 16px; }
     width: min(430px, 62%);
     padding: 5px;
   }
-  .tx-btn { min-height: 38px; font-size: 10px; }
-  .tx-btn svg { width: 15px; height: 15px; }
+  .tx-btn { font-size: 10px; }
+  .tx-ico { width: 34px; height: 34px; }
+  .tx-ico svg { width: 17px; height: 17px; }
   .tx-strike { min-height: 0; padding: 4px 7px; }
   #mapwrap.tactical .stick { bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tx-btn:active, .tx-strike:active { transform: none; }
+  .tx-strike:active, .tx-ico { transform: none !important; transition: none; }
+  #tx-banner.show { animation-duration: 2.2s; animation-timing-function: steps(1); }
 }
