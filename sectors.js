@@ -1379,6 +1379,13 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     const s=getSector(room,id), original=s && loadAtlasSector(s.templateId);
     if(!original)return {error:'Este mapa não pertence ao atlas.'};
     ensureFloors(s);
+    // Apply the same exception to preview and restore. The template is a private copy.
+    if (s.env==='arca' && s.discovered) {
+      const surface=original.floors.find(f=>f.level===0), k=hatch.y*s.cols+hatch.x;
+      surface.tiles=surface.tiles.slice(0,k)+'H'+surface.tiles.slice(k+1);
+    }
+    const legacy = s.env==='arca' && s.templateVersion<6 && Object.values(room.tokens).find(t=>
+      t.sector===s.id && t.resident && t.icon==='archivist' && t.label==='Cronista Lia');
     if(preview){
       const changes=s.floors.map((f,i)=>{
         const source=original.floors.find(o=>o.level===f.level);
@@ -1389,13 +1396,19 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
         let props=0;for(const k of now)if(!was.has(k))props++;for(const k of was)if(!now.has(k))props++;
         return {floor:f.name,cells,walls:Object.keys(walls||{}).length,props};
       });
-      return {ok:true,changes};
+      return {ok:true,changes,renameArchivist:!!legacy};
     }
     for(let i=0;i<s.floors.length;i++){
       const target=s.floors[i], source=original.floors.find(f=>f.level===target.level);
       if(!source)continue;
       Object.assign(target,{tiles:source.tiles,details:source.details,buildings:source.buildings,labels:source.labels,walls:{}});
       if(i===s.floor)Object.assign(s,{tiles:source.tiles,details:source.details,buildings:source.buildings,labels:source.labels,walls:{}});
+    }
+    s.templateVersion=original.templateVersion;
+    if (legacy) {
+      const sheet=room.table?.npc?.[legacy.id];
+      if (sheet?.name===legacy.label) sheet.name='Cronista do Cofre';
+      legacy.label='Cronista do Cofre';
     }
     broadcast(room);return {ok:true};
   });

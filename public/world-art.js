@@ -15,6 +15,8 @@ export const PROP_INFO = {
   cabinet: R('furnishing', 2), locker: R('furnishing', 2), archive: R('furnishing', 2), books: R('furnishing', 2),
   rug: R('furnishing'), clock: R('furnishing'), stove: R('furnishing', 1), fridge: R('furnishing', 2),
   sink: R('furnishing'), toilet: R('furnishing'), bath: R('furnishing', 1),
+  bowl: R('small'), bucket: R('water'), arch: R('building',0,1,1,['fabricas']),
+  relay: R('machine',2,2,3,['ruinas_intactas']),
   // tableware and small things
   bottle: R('small'), cup: R('small'), plate: R('small'), pan: R('small'), kettle: R('small'),
   // written and story objects
@@ -185,6 +187,36 @@ const ART = {
   },
   cup(k, v) {
     k.ball(7, 9, 5, v % 2 ? PORC : PAINT[v % 5]); k.disc(7, 9, 3, '#4a3424'); k.r(12, 7, 3, 1, O); k.r(14, 7, 1, 4, O); k.r(12, 10, 3, 1, O);
+  },
+  bowl(k) {
+    k.disc(8,10,5,O); k.disc(8,9,5,PORC[1]);
+    k.box(2,5,12,6,PORC,false); k.r(4,7,8,2,PORC[2]);
+    k.r(5,11,6,1,'#476d88');
+  },
+  bucket(k) {
+    k.box(3,5,10,10,MET); k.r(4,6,8,2,SCREEN);
+    k.r(2,3,1,6,O); k.r(13,3,1,6,O); k.r(3,2,10,1,MET[2]);
+    k.r(5,3,6,1,WOOD[1]); k.r(5,10,1,3,MET[2]);
+  },
+  arch(k) {
+    k.r(0,7,16,9,STONE[1]);
+    for (let x=2;x<14;x++) {
+      const y = Math.round(14-Math.sqrt(36-(x-8)**2));
+      k.r(x,y,1,16-y,'#162a31'); k.r(x,y-2,1,2,STONE[2]);
+    }
+    k.r(0,3,16,2,STONE[0]); k.r(0,3,16,1,STONE[2]);
+    k.r(5,14,7,1,'#47747a');
+  },
+  relay(k) {
+    k.box(1,42,30,5,STONE);
+    for (const side of [-1,1]) {
+      const leg = y => 16+side*(2+Math.floor(y/5));
+      for(let y=9;y<=42;y++) k.r(leg(y)-1,y,3,1, y%12<6?RUST[2]:PORC[1]);
+      for(let y=11;y<40;y+=10) k.line(leg(y),y,32-leg(y+10),y+10,MET[2]);
+    }
+    k.r(15,1,2,11,MET[2]); k.r(4,10,24,2,MET[0]);
+    k.r(8,6,16,1,PORC[0]); k.disc(16,2,2,'#ee6036'); k.px(16,1,LIGHT);
+    k.box(12,37,8,9,MET); k.r(14,39,4,2,SCREEN); k.px(15,39,GLOW);
   },
   plate(k, v) {
     k.ball(8, 8, 6.5, PORC); k.disc(8, 8, 4, PORC[2]);
@@ -742,7 +774,7 @@ export function paintProp(c, p, scale = 16) {
 export function drawDetails(ctx, details, scale = 16) { for (const p of details || []) paintProp(ctx, p, scale); }
 export function drawRoofs(ctx, buildings, g, tokens, isGM) {
   for (const b of buildings || []) {
-    const inside = tokens.some((t) => t.x > b.x && t.x < b.x + b.w && t.y > b.y && t.y < b.y + b.h);
+    const inside = tokens.some((t) => t.x >= b.x && t.x < b.x + b.w && t.y >= b.y && t.y < b.y + b.h);
     if (inside || isGM) continue;
     ctx.fillStyle = ['#635848', '#576261', '#705348'][b.roof % 3]; ctx.fillRect(b.x * g, b.y * g, b.w * g, b.h * g);
     ctx.strokeStyle = '#282d2a88'; ctx.lineWidth = g * 0.06;
