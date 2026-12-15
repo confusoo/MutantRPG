@@ -186,7 +186,12 @@ export const LAYOUTS = {
   fabricas(m, names) {
     const env = 'fabricas';
     m.fill(0, 0, 176, 128, (x, y) => m.put(x, y, x > 10 && x < 170 && y > 6 && y < 122 ? 'l' : m.noise(x, y, 5) > 0.6 ? 'r' : '.'));
-    m.fill(0, 0, 176, 128, (x, y) => { if (m.noise(x + 40, y, 2) > 0.9) m.put(x, y, 'P'); else if (m.noise(x, y + 30, 4) > 0.84) m.put(x, y, 'r'); });
+    // the yard: oil stains where the trucks stood, weeds breaking the slabs, rubble drifts
+    m.fill(0, 0, 176, 128, (x, y) => {
+      if (m.noise(x + 40, y, 2) > 0.93) m.put(x, y, 'P');
+      else if (m.noise(x, y + 30, 4) > 0.84) m.put(x, y, 'r');
+      else if (m.get(x, y) === 'l' && m.noise(x + 90, y + 7, 6) > 0.7) m.put(x, y, m.noise(x, y, 2) > 0.55 ? '"' : ';');
+    });
     // the campus fence, the gate on the west road, the rail spur to the docks
     m.wallRing(10, 6, 160, 116, 'f', [['w', 52, 6], ['s', 30, 5]]);
     m.road([[0, 58], [40, 58], [40, 100], [140, 100]], 6, { mark: false });

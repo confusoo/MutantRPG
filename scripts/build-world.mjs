@@ -2,6 +2,7 @@
 import {openUp,reachable,effective} from '../sector-rules.js';
 import {makeMap,reconcile,tidy} from './world/kit.mjs';
 import {voices,chambers} from './world/voices.mjs';
+import {dress} from './world/dressing.mjs';
 import {LAYOUTS} from './world/layouts.mjs';
 import {buildBasements,BASEMENTS} from './world/basements.mjs';
 import {WORLD_PROPS} from '../public/world-art.js';
@@ -41,6 +42,7 @@ for(let si=0;si<specs.length;si++){
  const m=makeMap(cols,rows,ground,si+1);
  const {out,start,stairs}=LAYOUTS[env](m,names.split('|'),{old});
  voices(m,env);
+ dress(m,env,{out,start}); // scripts/world/dressing.mjs: storytelling and interactive spots
  const {details,labels}=m,secrets=[];
  // the landmark buildings only: unnamed houses and buried roofs are scenery
  const buildings=m.buildings.map(({id,name,x,y,w,h,door,roof})=>({id,name,x,y,w,h,door,roof}));
