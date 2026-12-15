@@ -71,11 +71,7 @@ export function isDealer(tok) {
 }
 
 // squares between two tokens, counting diagonals (0 = touching... overlapping)
-export function gap(a, b) {
-  const dx = Math.max(0, a.x - (b.x + b.size - 1), b.x - (a.x + a.size - 1));
-  const dy = Math.max(0, a.y - (b.y + b.size - 1), b.y - (a.y + a.size - 1));
-  return Math.max(dx, dy);
-}
+export { gap } from './public/tactics.js';
 
 // ---- one hand of blackjack, as plain state changes (tested on its own) ----
 export function deal(rand = randomInt) {

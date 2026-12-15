@@ -182,7 +182,7 @@ function command(r, p, z) {
     return msg;
   }
   if (['check', 'push', 'finish'].includes(z.op)) return check(r, p, z);
-  if (['trade', 'offer', 'store', 'price', 'order', 'answer'].includes(z.op)) return commerce(r, p, z);
+  if (['trade', 'offer', 'store', 'price', 'order', 'answer', 'reforge'].includes(z.op)) return commerce(r, p, z);
   switch (z.op) {
     case 'drawOrigin':
     case 'create': {

@@ -1,6 +1,8 @@
+import { relics } from './public/relics.js';
 // Items, artifacts, scrap and the Gearhead's workbench. Shared by the server
 // (rules and sanitizing) and the browser (lists and labels).
-// Numbers follow the rulebook's tables; every description and teaser here is
+// Relics are optional campaign gear. Other numbers follow the rulebook tables.
+// Every description and teaser here is
 // our own wording, written for this table.
 
 // Where an item can be worn or held in the backpack window.
@@ -51,6 +53,7 @@ export const GEAR = [
   T('scrapcannon', 'Scrap cannon', 'Canhão de sucata', 'weapon', 'shoot', 1, 4, 'long', 2, { ammo: true, note: 'Too heavy to carry around.' }),
   T('scraparmor', 'Scrap armor', 'Armadura de sucata', 'armor', '', 0, 0, '', 1, { prot: 3 }),
   T('shield', 'Shield', 'Escudo', 'armor', '', 0, 0, '', 1, { prot: 3 }),
+  ...relics.filter(r => r.tier === 0),
 ];
 
 // ---------- jury-rig recipes ----------
@@ -61,7 +64,7 @@ export const RECIPES = [
  R('suit','Rot suit','Traje anti-Podridão',1,true,G({prot:3,weight:1})),
  R('camo','Camouflage','Camuflagem',1,true,G({skill:'sneak',bonus:2,weight:1})),
  R('still','Still','Destilador',1,true,G({weight:1,notePt:'D6 doses em algumas horas'})),
-  ...GEAR.filter((g) => g.key !== 'scrapcannon').map((g) => R(g.key, g.name, g.pt, g.weight >= 2 ? 3 : g.weight >= 1 ? 2 : 1, false, g)),
+  ...GEAR.filter((g) => !g.line && g.key !== 'scrapcannon').map((g) => R(g.key, g.name, g.pt, g.weight >= 2 ? 3 : g.weight >= 1 ? 2 : 1, false, g)),
   R('scrapcannon', 'Scrap cannon', 'Canhão de sucata', 4, false, GEAR.find((g) => g.key === 'scrapcannon'), 'A long pipe and a few days of work', 'Um cano comprido e alguns dias de trabalho'),
   R('signshield', 'Road-sign shield', 'Escudo de placa de trânsito', 1, false, { kind: 'armor', prot: 3, weight: 1, name: 'Road-sign shield', pt: 'Escudo de placa de trânsito' }),
   R('warmclothes', 'Warm clothes', 'Roupas quentes', 1, true, G({ name: 'Warm clothes', pt: 'Roupas quentes', skill:'endure',bonus:3,notePt:'Somente contra frio' })),

@@ -1,3 +1,4 @@
+import { relics } from './relics.js';
 // Brazilian print page numbers. No server state or random rolls here.
 export const resources = { grub: 'Grude', water: 'Água', bullets: 'Balas', booze: 'Birita' };
 export const dev = { food: 'Comida', tech: 'Tecnologia', culture: 'Cultura', war: 'Guerra' };
@@ -111,7 +112,7 @@ export function goods(a) {
     max,
     note,
     requires: { flashlight: 'Oficina', mount: 'Estábulos', pig: 'Chiqueiro' }[key],
-  }));
+  })).concat(relics.filter(r=>r.tier===0));
 }
 // name, labour per PC, skills, prerequisites, development dice, required projects, narrative check
 export const projects = [

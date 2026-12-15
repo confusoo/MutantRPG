@@ -156,6 +156,20 @@ const SCRAP_KEYS = { chain: 'chain', helmet: 'bikehelmet', battery: 'battery' };
 
 const KIND = { weapon: 'scrapknife', armor: 'scraparmor', gear: 'toolbox', artifact: 'mystery', scrap: 'gears', consumable: 'painkillers', vehicle: 'cart', gadget: 'lamp' };
 
+// Relics carry the same etched rank marks in the market and inventory.
+for (const [j, ink] of ['#c77d52', '#7ed1ba', '#ffd264'].entries()) {
+  const grade = j + 1;
+  const rank = Array.from({length:grade}, (_,n)=>R(42+n*6,47,5,12,1,ink)).join('');
+  D['echo'+grade] = () => P('M7 25 36 13 56 18 53 31 30 36 20 52 9 48 15 34Z',dsteel) +
+    C(31,26,10,ink)+C(31,26,4,K)+L('M42 20l8 1M9 29l8 -3',ink,3)+rank;
+  D['rift'+grade] = () => P('M6 48 24 30 21 20 53 6 46 32 33 37 15 57Z',rust) +
+    P('M25 21 53 6 38 26 33 20 29 30Z',ink)+L('M12 43l9 8M18 37l8 8')+rank;
+  D['dawn'+grade] = () => P('M7 17 20 7 32 16 44 7 57 17 50 42 32 56 14 42Z',leather) +
+    P('M13 18 31 25 51 18 46 37 31 47 17 37Z',ink)+L('M31 25v21M17 29l14 7 16 -7')+rank;
+  D['trace'+grade] = () => R(5,16,54,30,9,leather)+C(21,31,13,dsteel)+C(21,31,9,ink)+
+    C(44,30,9,ink)+shine('M16 31q0 -5 5 -5')+rank;
+}
+
 function drawingFor(item) {
   const key = item.key || '';
   if (item.src === 'scrap' && SCRAP_KEYS[key]) return D[SCRAP_KEYS[key]];

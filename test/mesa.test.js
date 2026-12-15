@@ -13,7 +13,11 @@ function game() {
     map: { rows: 20, cols: 20 },
     table: { book: true },
     tokens: {},
-    campaign: { phase: 'ark', init: { list: [] }, ark: { projects: [], food: 0, culture: 0, tech: 0, war: 0 } },
+    campaign: {
+      phase: 'ark',
+      init: { list: [] },
+      ark: { projects: [], food: 0, culture: 0, tech: 0, war: 0 },
+    },
     sheets: {},
   };
   for (const [j, key] of ['a', 'b'].entries()) {
@@ -276,7 +280,8 @@ test('eight starting roles get legal editable builds, one roll and no duplicate 
       14,
     );
     assert.equal(Object.values(s.skills).reduce((a, b) => a + b) + s.roleSkill.value, 10);
-    for (const [k, n] of Object.entries({ bullets, grub, water })) assert.ok(s.res[k] >= n && s.res[k] <= 6 * n);
+    for (const [k, n] of Object.entries({ bullets, grub, water }))
+      assert.ok(s.res[k] >= n && s.res[k] <= 6 * n);
     assert.throws(() => send(role, 'create', opts));
     powers.add(s.mutations);
   }
@@ -494,8 +499,13 @@ test('Arena announcements belong to the GM on the camp surface and leave a journ
 test('walking square by square: one manoeuvre pays for two squares, two strides at most', () => {
   const { r, start } = game();
   start();
-  const id = r.table.fight.active, t = r.tokens[id], b = r.table.fight.turn[id];
-  const walk = () => { march(r, { id }, t, t.x + 1, t.y, true); t.x++; };
+  const id = r.table.fight.active,
+    t = r.tokens[id],
+    b = r.table.fight.turn[id];
+  const walk = () => {
+    march(r, { id }, t, t.x + 1, t.y, true);
+    t.x++;
+  };
   walk();
   assert.equal(b.moves, 0);
   assert.equal(b.action, true);
@@ -505,4 +515,124 @@ test('walking square by square: one manoeuvre pays for two squares, two strides 
   assert.equal(b.action, false);
   walk();
   assert.throws(walk, /Manobras/);
+});
+
+import { odds, gap, range, budget, coverAt } from '../public/tactics.js';
+import { relics, nextRelic } from '../public/relics.js';
+import { itemIconSvg } from '../public/item-icons.js';
+
+test('forecast counts net successes and measures between token edges', () => {
+  assert.equal(odds(0, -1, 0), 0);
+  assert.ok(Math.abs(odds(1, -1, 0) - 5 / 36) < 1e-10);
+  assert.ok(Math.abs(odds(3, 2, 1) - (1 - (5 / 6) ** 6)) < 1e-10);
+  assert.equal(gap({ x: 1, y: 1, size: 3 }, { x: 4, y: 3, size: 1 }), 1);
+  assert.deepEqual(
+    [1, 2, 3, 15, 16].map((n) => range(n, 2)),
+    [0, 1, 2, 2, 3],
+  );
+});
+test('mixed drag and step consume the same stride, preserving partial movement', () => {
+  const { r, start } = game();
+  const [id] = start(),
+    t = r.tokens[id],
+    b = r.table.fight.turn[id];
+  b.cover = 4;
+  b.aim = 1;
+  march(r, { id }, t, t.x, 6, true);
+  t.y = 6;
+  assert.equal(b.cover + b.aim, 0);
+  assert.equal(budget(b, false).normal, 1);
+  march(r, { id }, t, t.x, 7);
+  t.y = 7;
+  assert.equal(b.action, true);
+  march(r, { id }, t, t.x, 8);
+  t.y = 8;
+  assert.equal(b.action, false);
+  assert.equal(budget(b, false).max, 1);
+  assert.throws(() => march(r, { id }, t, t.x, 10));
+  march(r, { id }, t, t.x, 9, true);
+  t.y = 9;
+  assert.equal(budget(b, false).max, 0);
+  assert.throws(() => march(r, { id }, t, t.x, 10, true));
+});
+test('sector cover requires adjacent solid terrain and ignores inflated player ratings', () => {
+  const { r, start, send } = game();
+  const [id] = start(),
+    t = r.tokens[id];
+  r.map.sectorId = 'z';
+  r.sectors = { z: { id: 'z', cols: 20, rows: 20, tiles: '.'.repeat(400), walls: {} } };
+  assert.throws(() => send(id, 'maneuver', { kind: 'cover', n: 7 }), /adjacente/);
+  assert.equal(r.table.fight.turn[id].moves, 1);
+  const a = r.sectors.z.tiles.split('');
+  a[(t.y - 1) * 20 + t.x] = 'g';
+  r.sectors.z.tiles = a.join('');
+  send(id, 'maneuver', { kind: 'cover', n: 7 });
+  assert.equal(r.table.fight.turn[id].cover, 3);
+  assert.equal(coverAt('..#...', 3, { x: 0, y: 1, size: 1 }), 0);
+});
+test('an unseen target cannot be attacked by id even when initiative is public', () => {
+  const { r, start, send } = game();
+  const [id, to] = start();
+  r.map.fog = true;
+  r.map.revealed = {};
+  assert.throws(() => send(id, 'attack', { kind: 'fight', to }), /alvo/);
+  assert.equal(r.table.fight.turn[id].action, true);
+  r.map.revealed[r.tokens[to].x + ',5'] = 1;
+  send(id, 'attack', { kind: 'fight', to });
+  assert.equal(r.table.fight.pending.step, 'react');
+});
+test('only entry relics are sold and every upgrade has a unique icon', () => {
+  const { r } = game();
+  assert.equal(new Set(relics.map((it) => itemIconSvg(it))).size, 12);
+  for (const item of relics) {
+    assert.equal(
+      goods(r.campaign.ark).some((x) => x.key === item.key),
+      item.tier === 0,
+    );
+    assert.equal(nextRelic(item)?.tier, item.tier === 2 ? undefined : item.tier + 1);
+  }
+});
+test('workshop charges exact materials and preserves identity, slot and wear through tier III', () => {
+  const { r, send, gm } = game();
+  gm('price', { key: 'echo1', price: 4, left: 1 });
+  send('a', 'order', { key: 'echo1', cost: 4 });
+  const s = r.sheets.a,
+    gear = s.items.find((x) => x.key === 'echo1');
+  assert.equal(gear.kind, 'weapon');
+  gear.slot = 'main';
+  gear.bonus = 0;
+  const item = gear.id;
+  const ids = Array.from({ length: 6 }, (_, i) => 'part' + i);
+  s.items.push(...ids.map((k) => sanitizeItem({ kind: 'scrap', src: 'scrap' }, k)));
+  assert.throws(() => send('a', 'reforge', { item, scrap: [ids[0], ids[0]] }));
+  assert.throws(() => send('a', 'reforge', { item, scrap: [ids[0], item] }));
+  assert.equal(r.sheets.a.res.bullets, 1);
+  send('a', 'reforge', { item, scrap: ids.slice(0, 2) });
+  const current = () => r.sheets.a.items.find((x) => x.id === item);
+  assert.equal(current().key, 'echo2');
+  assert.equal(current().bonus, 1);
+  assert.equal(current().slot, 'main');
+  assert.equal(r.sheets.a.res.bullets, 0);
+  assert.throws(() => send('a', 'reforge', { item, scrap: ids.slice(2) }));
+  r.sheets.a.res.bullets = 2;
+  send('a', 'reforge', { item, scrap: ids.slice(2) });
+  assert.equal(current().key, 'echo3');
+  assert.equal(current().dmg, 2);
+  assert.equal(current().bonus, 1);
+  assert.equal(r.sheets.a.items.filter((x) => ids.includes(x.id)).length, 0);
+  assert.throws(() => send('a', 'reforge', { item, scrap: [] }));
+});
+test('reinforcements placed on a busy square appear on distinct free cells', () => {
+  const { r, gm } = game();
+  gm('npc', { kind: 'ghoul', x: 3, y: 5 });
+  gm('npc', { kind: 'ghoul', x: 3, y: 5 });
+  const cells = Object.values(r.tokens).map((t) => t.x + ',' + t.y);
+  assert.equal(new Set(cells).size, 4);
+});
+test('cover sides name each solid edge so the map can draw a shield there', async () => {
+  const { coverSides } = await import('../public/tactics.js');
+  // a wall (#, 6) west of the square and a bush-like crate (g, 3) to the south
+  const tiles = '...' + '#..' + '.g.';
+  assert.deepEqual(coverSides(tiles, 3, { x: 1, y: 1, size: 1 }), [[-1, 0, 6], [0, 1, 3]]);
+  assert.deepEqual(coverSides(tiles, 3, { x: 2, y: 0, size: 1 }), []);
 });

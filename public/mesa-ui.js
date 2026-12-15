@@ -1,3 +1,5 @@
+import { initTactics } from './tactical-ui.js';
+import { relics, nextRelic } from './relics.js';
 import { dieFace } from './die-face.js';
 import { arena, events } from './camp.js';
 import { vitals } from './vitals.js';
@@ -29,6 +31,7 @@ import {
 } from './livro.js';
 
 export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterCell }) {
+  const tactical = initTactics({mapView, send, toast, e, details: () => show('fight')});
   let S,
     m,
     a,
@@ -241,7 +244,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
           ['fight', 'shield', 'Conflito', 'Turnos e façanhas'],
           ['checks', 'map', 'Testes', 'Ações e exploração'],
           ['trade', 'hubcap', 'Trocas', 'Entre jogadores'],
-          ['bench', 'toolbox', 'Bancada', 'Gambiarras e reparos'],
+          ['bench', 'toolbox', 'Bancada', 'Evoluções, gambiarras e reparos'],
           ['cards', 'diary', 'Mutante', 'Poderes e talentos'],
         ];
     const fresh = canCreate(s, m);
@@ -288,7 +291,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       return gm
         ? box(
             'Preparar conflito',
-            eligible.map((t) => cb('ids', t.id, face(t.id) + title(t.id), true)).join('') +
+            eligible.map((t) => cb('ids', t.id, face(t.id) + title(t.id), !t.resident)).join('') +
               number('scale', 'Quadrados até Perto', 2, 2, 20) +
               b('Rolar iniciativa', 'begin', {}, 'hot'),
             'D6 • desempate por Agilidade atual • p. 83',
@@ -368,7 +371,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     } else if (own(k)) {
       const unit = S.sheets[t?.owner] || m.npc[k];
       const items = (unit?.items || []).filter((i) => !i.spent && i.understood);
-      const targets = i.list.filter((x) => x.id !== k && (!turn.holds || x.id === turn.holds));
+      const targets = i.list.filter((x) => coords(x.id) && x.id !== k && (!turn.holds || x.id === turn.holds));
       const manage = items
         .map((it) => {
           const slots = Object.entries({
@@ -419,7 +422,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
           ((turn.moves || turn.action) && !turn.holds && !turn.heldBy
             ? group(
                 row(
-                  sel('n', 'Cobertura', {
+                  S.sector && !gm ? 'Abrigo adjacente' : sel('n', 'Cobertura', {
                     2: 'Arbustos · 2',
                     3: 'Mobília · 3',
                     4: 'Porta · 4',
@@ -469,7 +472,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     return h + (gm ? b('Finalizar conflito', 'end', {}, 'danger') : '');
   }
   function shop() {
-    const list = goods(a);
+    const list = goods(a).sort((a, b) => Number(!!b.line) - Number(!!a.line));
     if (!gm && !m.merchant) return '';
     if (!['ark', 'home'].includes(S.campaign.phase) && !gm)
       return box(
@@ -527,7 +530,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
               g.n + ' × ' + g.name,
               info +
                 ' • ' +
-                (g.note || (g.skill && '+' + g.bonus + ' ' + (skillLabels[g.skill] || 'Gambiarra')) || 'lote'),
+                (g.line ? g.note + ' · I → II → III na Bancada' : g.note || (g.skill && '+' + g.bonus + ' ' + (skillLabels[g.skill] || 'Gambiarra')) || 'lote'),
               missing
                 ? '<small>' + e(g.requires) + '</small>'
                 : gm
@@ -614,6 +617,23 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       '': 'Sem equipamento',
       ...choices(s.items.filter((x) => x.understood && !x.spent && x.bonus && (x.skill === key || !key))),
     });
+  function workshop(parts) {
+    const owned = s.items.filter(i => i.src === 'gear' && relics.some(r => r.key === i.key));
+    if (!owned.length) return '';
+    const available = parts.filter(i => !i.spent && !i.slot);
+    const home = ['ark', 'home'].includes(S.campaign.phase);
+    return box('Relíquias da Zona · campanha', owned.map(i => {
+      const next = nextRelic(i);
+      if (!next) return tile(i.key, i.pt, 'Nível máximo · III', '');
+      const [need, cost] = next.price;
+      const price = need + ' sucatas + ' + cost + ' bala(s)';
+      return group(tile(next.key, i.pt + ' → ' + next.pt, next.note, ''), note(price),
+        !home ? note('Volte à Arca para evoluir.') :
+        available.length < need || s.res.bullets < cost ? note('Faltam recursos.') :
+        available.map(x => cb('scrap', x.id, e(label(x)))).join('') +
+        b('Evoluir · ' + price, 'reforge', {item:i.id}, 'hot'));
+    }).join(''), 'Selecione as sucatas que serão consumidas. O desgaste permanece.');
+  }
   function bench() {
     if (!s)
       return note(
@@ -656,6 +676,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
         )
       : note('Para fabricar e reparar, selecione Engenhoqueiro na ficha.');
     return (
+      workshop(parts) +
       craft +
       box(
         'Equipamentos',
@@ -1381,8 +1402,10 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       screen = 'start';
       paint(true);
     }
-    if (first && m.book && !mobile()) show();
-    else if (f && (!was || (mine && (q?.step !== was?.pending?.step || f.active !== was?.active)))) show('fight');
+    tactical.render(S);
+    if (f && q && mine && (q.id !== was?.pending?.id || q.step !== was?.pending?.step)) show('fight');
+    else if (f && !q && open && screen === 'fight' && (!was || was.pending || was.active !== f.active)) close();
+    else if (first && m.book && !mobile() && !f) show();
     else if (!f && was) show('start');
     else if (sig !== stamp) paint();
     first = false;
@@ -1507,6 +1530,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       return close();
     }
     const single = [
+      'reforge',
       'arenaStart',
       'arenaEnd',
       'expedition',
@@ -1564,7 +1588,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
         z[k] = x.type === 'checkbox' ? x.checked : x.value;
       }
     if (
-      ['create', 'evolve', 'undo', 'endSession', 'end', 'tune', 'siegeEnd', 'ruinProject'].includes(z.op) &&
+      ['reforge', 'create', 'evolve', 'undo', 'endSession', 'end', 'tune', 'siegeEnd', 'ruinProject'].includes(z.op) &&
       !confirm(z.op === 'undo' ? 'Desfazer a última ação assistida?' : 'Confirmar esta decisão?')
     )
       return;
@@ -1577,6 +1601,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       const result = await send('mesa', { ...z, seq: m.seq });
       if (result?.ok) {
         const reset = [
+          'reforge',
           'create',
           'check',
           'push',

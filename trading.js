@@ -1,3 +1,4 @@
+import { nextRelic } from './public/relics.js';
 import { goods, resources } from './public/livro.js';
 import { RES, sanitizeItem } from './items.js';
 import { id, num, fail, text, change, take, getItem, give, teachable } from './mesa-core.js';
@@ -30,6 +31,34 @@ export function commerce(r, p, z) {
     gs = goods(a);
   const home = ['ark', 'home'].includes(r.campaign.phase);
   const product = gs.find((g) => g.key === z.key);
+  if (z.op === 'reforge') {
+    fail(s && home && !m.fight && !m.jobs[who], 'Volte à Arca e termine a ação.');
+    const item = getItem(s, z.item),
+      next = nextRelic(item);
+    fail(next && item.understood && !item.spent && item.src === 'gear', 'Sem evolução disponível.');
+    const [parts, currency] = next.price;
+    fail(Array.isArray(z.scrap), 'Selecione as sucatas.');
+    const ids = new Set(z.scrap);
+    fail(ids.size === parts && z.scrap.length === parts, 'Escolha exatamente ' + parts + ' sucatas.');
+    for (const k of ids) {
+      const part = getItem(s, k);
+      fail(part.kind === 'scrap' && !part.slot && !part.spent, 'Sucata indisponível.');
+    }
+    fail(
+      !Object.values(m.offers).some((o) =>
+        [o.from?.item, o.to?.item].some((k) => k === item.id || ids.has(k)),
+      ),
+      'Conclua a troca antes de evoluir.',
+    );
+    change(s, 'bullets', -currency);
+    for (const k of ids) take(s, k);
+    const upgraded = sanitizeItem({ ...next, slot: item.slot, upgrades: next.tier }, item.id);
+    // Keep wear on the new tier; repair still belongs to the Gearhead.
+    upgraded.bonus = Math.max(0, upgraded.bonusMax - (item.bonusMax - item.bonus));
+    upgraded.prot = Math.max(0, upgraded.protMax - (item.protMax - item.prot));
+    s.items[s.items.indexOf(item)] = upgraded;
+    return item.pt + ' → ' + next.pt + ' · ' + next.note;
+  }
   if (z.op === 'price') {
     fail(p.isGM && product);
     m.stock[z.key] = { price: num(z.price, 1, 999), left: num(z.left), vendor: text(z.vendor || 'Arca', 35) };
@@ -40,7 +69,10 @@ export function commerce(r, p, z) {
       fail(s && product && home, 'Volte à Arca.');
       const stock = m.stock[z.key],
         lots = num(z.lots || 1, 1, 25);
-      fail(!product.requires || a.projects.some((x) => x.done && x.name === product.requires), 'Falta projeto.');
+      fail(
+        !product.requires || a.projects.some((x) => x.done && x.name === product.requires),
+        'Falta projeto.',
+      );
       if (z.key === 'flashlight')
         fail(
           s.items.some((i) => i.key === 'battery'),
@@ -95,8 +127,8 @@ export function commerce(r, p, z) {
             {
               ...g,
               pt: g.name,
-              kind: 'gear',
-              prot: g.key === 'suit' ? 3 : 0,
+              kind: g.kind || 'gear',
+              prot: g.key === 'suit' ? 3 : g.prot || 0,
               notePt: g.note,
               oneUse: g.key === 'torch',
             },
