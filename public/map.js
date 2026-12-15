@@ -9,6 +9,8 @@ import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS } from './walk.js';
+import { spotList, spotAt, cellBox, spotTitle } from './spots.js';
+import { SHOPS } from './shops.js';
 import { lineOfSight, reachable, checkMove, effective, campGround, objectCells, BLOCK, blockedBy } from '/shared/sector-rules.js';
 
 export class MapView {
@@ -41,6 +43,7 @@ export class MapView {
     canvas.addEventListener('pointermove', (e) => this.move(e));
     canvas.addEventListener('pointerup', (e) => this.up(e));
     canvas.addEventListener('pointercancel', (e) => this.up(e));
+    canvas.addEventListener('pointerleave', () => { if (this.hover) { this.hover = null; this.dirty = true; } });
     canvas.addEventListener('dblclick', (e) => {
       const w = this.toWorld(e);
       this.api.ping(w.x / this.g, w.y / this.g);
@@ -130,6 +133,8 @@ export class MapView {
     }
     if (key !== this.groundKey) {
       this.groundKey = key;
+      this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
+      this.hover = null;
       this.anim = sec ? animLayer(sec, state.map.cols) : null;
       this.animSeen = 0;
       this.layers = [];
@@ -298,6 +303,96 @@ export class MapView {
     return under[under.length - 1] || null;
   }
 
+  // the interactive spot at a world point, if the viewer can see it
+  spotHit(w) {
+    if (!this.spots?.length) return null;
+    const s = spotAt(this.spots, w.x / this.g, w.y / this.g);
+    return s && this.spotSeen(s) ? s : null;
+  }
+  spotSeen(s) {
+    const { map, isGM } = this.state;
+    if (isGM || !(map.fog || map.dynamicLight)) return true;
+    const b = cellBox(s);
+    for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) if (map.revealed?.[x + ',' + y]) return true;
+    return false;
+  }
+  // desktop: the object under the mouse glows and the cursor becomes a hand
+  hoverAt(e) {
+    if (!this.state || this.tool !== 'move' || this.state.table?.fight) {
+      if (this.hover) { this.hover = null; this.dirty = true; }
+      return;
+    }
+    const w = this.toWorld(e);
+    const spot = this.tokenAt(w) ? null : this.spotHit(w);
+    if (spot?.id === this.hover?.id) return;
+    this.hover = spot;
+    this.c.style.cursor = spot ? 'pointer' : 'grab';
+    this.dirty = true;
+  }
+  // outline and name tag of the hovered (or just tapped) object
+  drawSpotMark(ctx, g) {
+    const now = performance.now();
+    if (this.flash && now - this.flash.start > 700) this.flash = null;
+    const marks = [];
+    if (this.hover) marks.push([this.hover, 1, true]);
+    if (this.flash && this.flash.spot.id !== this.hover?.id) marks.push([this.flash.spot, 1 - (now - this.flash.start) / 700, false]);
+    if (!marks.length) return;
+    const z = this.cam.z;
+    ctx.save();
+    for (const [s, k, label] of marks) {
+      const pad = 0.12 * g, x = s.x * g - pad, y = s.y * g - pad, w = s.w * g + pad * 2, h = s.h * g + pad * 2;
+      const pulse = label ? 1 : 1 - k;
+      ctx.globalAlpha = k;
+      ctx.fillStyle = `rgba(255,196,96,${0.07 + 0.05 * pulse})`;
+      ctx.fillRect(x, y, w, h);
+      // corner brackets, like a scavenger's eye picking something out
+      const c = Math.min(w, h) * 0.28, lw = Math.max(1.5, 2.2 / z);
+      ctx.lineWidth = lw * 2.2;
+      ctx.strokeStyle = 'rgba(20,12,6,.55)';
+      const corners = () => {
+        ctx.beginPath();
+        ctx.moveTo(x, y + c); ctx.lineTo(x, y); ctx.lineTo(x + c, y);
+        ctx.moveTo(x + w - c, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + c);
+        ctx.moveTo(x + w, y + h - c); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - c, y + h);
+        ctx.moveTo(x + c, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - c);
+        ctx.stroke();
+      };
+      corners();
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = `rgba(255,${200 + 30 * pulse},110,.95)`;
+      corners();
+      if (!label) continue;
+      // the name tag floats above, at a constant size on screen
+      const text = spotTitle(s, SHOPS), sub = s.shop ? 'loja' : s.act && s.act !== 'egg' ? 'usar' : 'examinar';
+      ctx.save();
+      ctx.translate(x + w / 2, y);
+      ctx.scale(1 / z, 1 / z);
+      ctx.font = '700 14px "Barlow Condensed", system-ui, sans-serif';
+      const tw = ctx.measureText(text).width;
+      ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
+      const sw = ctx.measureText(sub.toUpperCase()).width;
+      const bw = tw + sw + 30, bh = 24, bx = -bw / 2, by = -bh - 8;
+      ctx.fillStyle = 'rgba(22,17,12,.92)';
+      ctx.strokeStyle = 'rgba(255,196,96,.9)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 5) : ctx.rect(bx, by, bw, bh);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-5, by + bh); ctx.lineTo(0, by + bh + 6); ctx.lineTo(5, by + bh); ctx.closePath();
+      ctx.fillStyle = 'rgba(255,196,96,.9)'; ctx.fill();
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffd890';
+      ctx.font = '700 14px "Barlow Condensed", system-ui, sans-serif';
+      ctx.fillText(text, bx + 10, by + bh / 2 + 1);
+      ctx.fillStyle = s.shop ? '#7fe0cf' : '#c9b48f';
+      ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
+      ctx.fillText(sub.toUpperCase(), bx + 18 + tw, by + bh / 2 + 1);
+      ctx.restore();
+    }
+    ctx.restore();
+    if (this.flash) this.dirty = true; // the tap ripple fades over a few frames
+  }
+
   canMove(t) { return this.state.isGM || t.owner === this.state.me || t.handler === this.state.me; }
 
   down(e) {
@@ -348,7 +443,9 @@ export class MapView {
       return;
     }
     const t = this.tokenAt(w);
-    if (t || this.tactics?.moving) this.inspectStart = { t, w, x: e.clientX, y: e.clientY };
+    // an interactive object under the finger (tokens stand in front of it)
+    const spot = !t && this.tool === 'move' && !this.state.table?.fight ? this.spotHit(w) : null;
+    if (t || spot || this.tactics?.moving) this.inspectStart = { t, spot, w, x: e.clientX, y: e.clientY };
     if (t && this.canMove(t)) this.walker.pilot = t.id;
     if (t && this.canMove(t)) {
       this.drag = { type: 'token', t, ox: w.x - t.x * this.g, oy: w.y - t.y * this.g, wx: t.x * this.g, wy: t.y * this.g, reach: this.reachOf(t) };
@@ -362,6 +459,7 @@ export class MapView {
 
   move(e) {
     if (this.tactics?.moving && e.pointerType === 'mouse') this.tactics.hover(this.toWorld(e));
+    if (e.pointerType === 'mouse' && !this.pointers.size) this.hoverAt(e);
     if (!this.pointers.has(e.pointerId)) return;
     this.pointers.set(e.pointerId, this.local(e));
     if (this.pinch && this.pointers.size === 2) {
@@ -390,7 +488,13 @@ export class MapView {
     this.inspectStart = null;
     if (tap && e.type === 'pointerup' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 6) {
       this.drag = null;
-      if (!this.tactics?.tap(tap.t, tap.w) && tap.t) this.api.inspect?.(tap.t);
+      if (!this.tactics?.tap(tap.t, tap.w)) {
+        if (tap.t) this.api.inspect?.(tap.t);
+        else if (tap.spot) {
+          this.flash = { spot: tap.spot, start: performance.now() };
+          this.api.spot?.(tap.spot, { x: tap.x, y: tap.y });
+        }
+      }
     }
     this.pointers.delete(e.pointerId);
     if (this.pointers.size < 2) this.pinch = null;
@@ -427,7 +531,7 @@ export class MapView {
       }
     }
     this.drag = null;
-    this.c.style.cursor = this.tool === 'move' ? 'grab' : 'crosshair';
+    this.c.style.cursor = this.tool === 'move' ? (this.hover ? 'pointer' : 'grab') : 'crosshair';
     this.dirty = true;
   }
 
@@ -686,6 +790,7 @@ export class MapView {
       this.drawToken(t, x, y, g * t.size, foot);
     }
     this.tactics?.drawOver?.(ctx, g, this.cam.z);
+    this.drawSpotMark(ctx, g);
 
     // A short, local animation of the authoritative result.
     const now = performance.now();

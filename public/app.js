@@ -154,6 +154,8 @@ socket.on('state', (state) => {
   blackjack.update(S);
   talk.update();
   mesa.render(S);
+  shop?.render();
+  interact?.update();
   translateDom();
 });
 
@@ -636,6 +638,8 @@ const rules = initRules({ $, $$, esc, toast, showTab, openBook: (p) => campaign.
 $('#rules-open').onclick = () => rules.open();
 
 import { initMesa } from './mesa-ui.js';
+import { initShop } from './shop-ui.js';
+import { initInteract } from './interact-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
 // the GM taps El Tigre on the map: set his prize and how many hands he deals.
 // Any other NPC: the GM opens its dialogue; a player standing next to it talks to it.
@@ -648,6 +652,10 @@ const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell })
   };
 }
 $('#mv-bench').onclick = () => mesa.show('bench');
+// interactive objects on the map and the shop counters
+const shop = initShop({ $, esc, send, toast, getState: () => S });
+const interact = initInteract({ $, esc, send, toast, getState: () => S, mapView, shop });
+document.addEventListener('shop:open', (ev) => shop.open(ev.detail));
 
 // Returning players see the current release before the creation dialog.
 initNews().finally(() => {

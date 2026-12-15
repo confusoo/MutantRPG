@@ -482,8 +482,9 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       );
     return (
       (gm
-        ? row(b('Colocar Mercante no mapa', 'addMerchant', {}, 'hot'))
-        : group(iconSvg('merchant', 44), '<b>Mercante</b>', 'Escolha o que levar. O pagamento é em balas.')) +
+        ? row(b('Colocar Mercante no mapa', 'addMerchant', {}, 'hot'), b('Abrir a vitrine', 'vitrine', { shop: 'feira' }))
+        : group(iconSvg('merchant', 44), '<b>Mercante</b>', 'Escolha o que levar. O pagamento é em balas.') +
+          row(b('Abrir a vitrine da ' + (m.shop && m.shop !== 'feira' ? 'loja' : 'Feira'), 'vitrine', { shop: m.shop || 'feira' }, 'hot'))) +
       (s ? wallet(s) : '') +
       (s?.services?.length ? box('Serviços contratados', s.services.map((v) => note(e(v))).join('')) : '') +
       note(
@@ -1417,7 +1418,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     if (!m?.book || !t) return;
     if (!gm && isMerchant(t) && !m.fight) {
       const result = await send('merchant:open', { id: t.id });
-      if (result?.ok && m.merchant === t.id) show('shop');
+      if (result?.ok && m.merchant === t.id) document.dispatchEvent(new CustomEvent('shop:open', { detail: 'feira' }));
       return;
     }
     selected = t.id;
@@ -1505,6 +1506,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       return;
     }
     if (z.op === 'guide') return guide.open();
+    if (z.op === 'vitrine') return document.dispatchEvent(new CustomEvent('shop:open', { detail: z.shop }));
     if (z.op === 'go') return show(z.key);
     if (z.op === 'tab') {
       close();
