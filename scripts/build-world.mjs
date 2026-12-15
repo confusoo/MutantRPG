@@ -116,6 +116,7 @@ for(let si=0;si<specs.length;si++){
  const s={...old,name,cols,rows,templateId:env,templateVersion:5,tiles:cells.join(''),items:[],labels:[...(env==='arca'?old.labels:[]),...labels],details:floors[0].details,buildings,secrets:floors[0].secrets,revealed:{},walls:{},floors,floor:0,start,seed:1};
  delete s.camp;if(env==='arca')s.camp=old.camp;
  if(['arca','fabricas','ruinas_intactas','ruinas_encobertas','esp_castelo'].includes(env))s.templateVersion=6;
+ if(['arca','fabricas','ruinas_intactas'].includes(env))s.templateVersion=7;
  if(env==='arca'){
    const market=s.labels.find(l=>l.text==='Feira');
    Object.assign(market,{x:61,y:54,cx:64,cy:55});

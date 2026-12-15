@@ -582,12 +582,19 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details, 
     if (ground[i] === tile && tile !== 'w' && tile !== 'k') ground[i] = ',';
   }
   const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : ground[y * cols + x]);
-  // 'Q'/'J' only mark where a solid prop stands: draw the ground around it
-  // (the most common neighbour; a window in a wall gets the wall)
+  // Infer a surface, never duplicate a neighbouring sprite under a prop.
+  // A window needs the wall across its opening, not a random floor patch.
+  const windows = new Set((details || []).filter(d=>d.type==='window').map(d=>d.y*cols+d.x));
   const under = (x, y) => {
+    if (windows.has(y*cols+x)) {
+      for (const [u,v] of [[1,0],[0,1]]) {
+        const a=at(x-u,y-v), b=at(x+u,y+v);
+        if (a && a===b && WALLS.includes(a)) return a;
+      }
+    }
     for (let d = 1; d <= 3; d++) {
       const n = {};
-      for (const [dx, dy] of [[0, -d], [d, 0], [0, d], [-d, 0]]) { const c = at(x + dx, y + dy); if (c && c !== 'Q' && c !== 'J' && c !== '?') n[c] = (n[c] || 0) + (WALLS.includes(c) ? 0.9 : 1); }
+      for (const [dx, dy] of [[0, -d], [d, 0], [0, d], [-d, 0]]) { const c = at(x + dx, y + dy); if (c && '.,;"sarl_Ix=Nk%d~'.includes(c)) n[c] = (n[c] || 0) + 1; }
       const best = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
       if (best) return best[0];
     }

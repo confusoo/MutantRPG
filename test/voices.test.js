@@ -48,7 +48,7 @@ test('Arca: residents, story cues and night lights do not occupy each other', ()
       assert.ok(!f.details.some(d=>d.x===x&&d.y===y),name);
     }
     for(const d of f.details.filter(d=>d.x<115 && d.y<90)){
-      assert.ok(!BLOCK.has(tiles[d.y*s.cols+d.x]) || ['bed','archive'].includes(d.type),d.type);
+      assert.ok(!BLOCK.has(tiles[d.y*s.cols+d.x]) || ['bed','archive','counter'].includes(d.type),d.type);
       if(!f.level)assert.ok(!clutter.some(p=>d.x===p.x&&d.y===p.y));
     }
   }
@@ -56,19 +56,47 @@ test('Arca: residents, story cues and night lights do not occupy each other', ()
 
 test('Vozes da Arca: all five scenes have accessible staging positions', () => {
   for (const [env,cues] of Object.entries({
-    arca:[['radio',66,52],['paper',67,52],['pan',66,53]],
-    fabricas:[['bell',62,113],['radio',59,110],['bowl',66,111],['bowl',67,111],['pump',151,91],['valve',152,91]],
-    ruinas_intactas:[['relay',123,66],['terminal',121,67],['battery',121,68]],
+    arca:[['counter',66,52]],
+    fabricas:[['bellpost',62,113],['counter',58,108],['bowl',66,110],['bowl',67,110],['manifold',151,91]],
+    ruinas_intactas:[['relay',123,66],['counter',121,68]],
   })) {
     const s=loadAtlasSector(env), walk=reachable(effective(s.tiles,s.cols,{},!!s.camp),s.cols,s.rows,s.start,0);
     for(const [type,x,y] of cues){
       assert.ok(s.details.some(d=>d.type===type&&d.x===x&&d.y===y),type);
-      assert.ok([[1,0],[-1,0],[0,1],[0,-1]].some(([u,v])=>walk.has((x+u)+','+(y+v))),type);
+      const d=s.details.find(p=>p.x===x && p.y===y);
+      let accessible=false;
+      for(let u=x;u<x+d.w;u++)for(let v=y;v<y+d.h;v++){
+        if([[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>walk.has((u+dx)+','+(v+dy)))) accessible=true;
+      }
+      assert.ok(accessible,type);
     }
     if(env==='fabricas'){
-      assert.deepEqual(s.details.filter(d=>d.type==='arch').map(d=>d.x),[140,144,148,152]);
+      assert.deepEqual(s.details.filter(d=>d.type==='crossing').map(d=>d.x),[140,144,148,152]);
       for(let y=95;y<=102;y++)assert.ok(walk.has('153,'+y),'fourth crossing');
     }
     if(env==='arca') assert.ok(walk.has('63,43'),'arena');
+  }
+});
+
+test('scene equipment sits on solid counters, the market frontage is clear and all intakes align',()=>{
+  for(const [env,x,y,top] of [
+    ['arca',66,52,['radio','paper','pan','cup']],
+    ['fabricas',58,108,['battery','radio','tape']],
+    ['ruinas_intactas',121,68,['terminal','tape','battery']],
+  ]){
+    const s=loadAtlasSector(env);
+    const counter=s.details.find(p=>p.type==='counter'&&p.x===x&&p.y===y);
+    assert.deepEqual(counter.top,top);
+    assert.equal(s.tiles.slice(y*s.cols+x,y*s.cols+x+2),'QQ');
+  }
+  const a=loadAtlasSector('arca');
+  const path=effective(a.tiles,a.cols,{},true);
+  for(let x=62;x<=65;x++)assert.ok(!BLOCK.has(path[53*a.cols+x]));
+  const f=loadAtlasSector('fabricas');
+  assert.deepEqual(f.details.filter(d=>d.type==='intake').map(d=>[d.x,d.y,d.h]),[[151,92,3],[151,96,3]]);
+  for(const bridge of f.details.filter(d=>d.type==='crossing')){
+    assert.equal(bridge.w,2);
+    assert.equal(bridge.h,3);
+    for(let i=99;i<=101;i++)assert.equal(f.tiles.slice(f.cols*i+bridge.x,f.cols*i+bridge.x+2),'kk');
   }
 });

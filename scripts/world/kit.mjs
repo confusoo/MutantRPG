@@ -258,7 +258,7 @@ export function makeMap(cols, rows, ground, seed) {
     const kit = o.props || ['table', 'chair', 'cabinet', 'lamp'];
     let k = 0;
     for (const [rx, ry, rw, rh] of rooms) {
-      if (rw < 2 || rh < 2) continue;
+      if (!kit.length || rw < 2 || rh < 2) continue;
       const spots = [];
       for (let xx = rx; xx < rx + rw; xx++) spots.push([xx, ry]);
       for (let yy = ry + 1; yy < ry + rh; yy++) spots.push([rx, yy], [rx + rw - 1, yy]);
