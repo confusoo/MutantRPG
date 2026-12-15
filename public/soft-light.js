@@ -48,6 +48,7 @@ export function softSight(cols, rows, revealed, scale = 8, blur = 2) {
     const cx = cells[i] - x0, cy = cells[i + 1] - y0;
     for (let y = cy * scale; y < (cy + 1) * scale; y++) a.fill(0, y * w + cx * scale, y * w + (cx + 1) * scale);
   }
+  const hidden = a.slice(); // 255 where the cell is not seen
   const b = new Float32Array(w * h);
   // two box passes each way ~ a tent blur, enough to round the corners
   boxPass(a, b, w, h, blur, true); boxPass(b, a, w, h, blur, false);
@@ -56,7 +57,28 @@ export function softSight(cols, rows, revealed, scale = 8, blur = 2) {
   for (let i = 0; i < a.length; i++) {
     // the blurred edge sits at 50%: map 0..50% onto clear..dark with a smoothstep
     const t = Math.min(1, a[i] / 127.5);
-    alpha[i] = 255 * t * t * (3 - 2 * t);
+    // the ramp alone leaves the inner corner of a shadow (a cell hidden behind
+    // a tent, seen cells on two sides) a little lit; an unseen cell stays black
+    alpha[i] = hidden[i] ? 255 : 255 * t * t * (3 - 2 * t);
   }
   return { x: x0, y: y0, cols: bc, rows: br, w, h, alpha };
+}
+
+// Guard bilinear samples along the visible side of every hidden boundary.
+// Work from the original mask so the guard cannot spread on repeated reads.
+export function guardedAlpha(s, scale = 8) {
+  const { w, h, alpha } = s;
+  const guarded = alpha.slice();
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y*w+x;
+      if (alpha[i] === 255) continue;
+      const dx = x === 0 || x === w-1 ? 0 : x % scale === 0 ? -1 : x % scale === scale-1 ? 1 : 0;
+      const dy = y === 0 || y === h-1 ? 0 : y % scale === 0 ? -1 : y % scale === scale-1 ? 1 : 0;
+      if (!dx && !dy) continue;
+      if (alpha[i+dx] === 255 || alpha[i+dy*w] === 255 || alpha[i+dx+dy*w] === 255)
+        guarded[i] = 255;
+    }
+  }
+  return guarded;
 }

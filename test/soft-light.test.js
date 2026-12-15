@@ -33,3 +33,13 @@ test('soft sight: nothing seen gives no mask; one-cell corridors stay open', () 
   const s = softSight(10, 10, corridor, 8, 2);
   assert.ok(at(s, 40, 36) < 40, 'centre of a one-cell corridor is mostly clear');
 });
+
+test('soft sight: the camp\'s wider blur (3) still lights nothing outside sight', () => {
+  // a 6x6 seen square with a 2x2 shadow cut out of it, as a tent makes at the Ark
+  const revealed = {};
+  for (let x = 5; x < 11; x++) for (let y = 5; y < 11; y++) if (!(x >= 8 && x < 10 && y >= 8 && y < 10)) revealed[`${x},${y}`] = 1;
+  const s = softSight(20, 20, revealed, 8, 3);
+  for (let p = 40; p < 88; p++) assert.equal(at(s, p, 39), 255, 'above the seen square');
+  for (let px = 64; px < 80; px++) for (let py = 64; py < 80; py++) assert.equal(at(s, px, py), 255, 'inside the shadow');
+  assert.equal(at(s, 52, 52), 0, 'well inside sight is clear');
+});
