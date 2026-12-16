@@ -28,6 +28,7 @@ import { registerInteract, shopVisit, publicDetails, rumourFor } from './interac
 import { SHOPS, sells } from './public/shops.js';
 import { registerVoice } from './voice.js';
 import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
+import { placePeople } from './compendium.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -793,7 +794,7 @@ io.on('connection', (socket) => {
       it.key = r.item.understood ? r.item.key : '';
     } else if (['grub', 'water', 'bullets'].includes(it.kind)) items.giveLoot(room, pid, 'scrap', it.kind);
   };
-  const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind });
+  const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind, placePeople: (room, s) => placePeople(room, s, uid) });
 
   // ----- map -----
   on('map:bg', { gm: true }, (room, _p, { dataUrl, width, height }) => {

@@ -32,7 +32,7 @@ const P = {
   none: '....y...../.y..y..y../..yyyyy.../.yyyyyyy../yyyyyyyyyy/.yyyyyyy../..yyyyy.../.y..y..y../....y...../..........',
 };
 // effect and event keys -> icon
-const ALIAS = { raizes: 'preso', fogo: 'chamas', nuvem: 'podre', gas: 'veneno', lama: 'mud', escombros: 'rocks', sombra: 'cego' };
+const ALIAS = { raizes: 'preso', fogo: 'chamas', nuvem: 'podre', gas: 'veneno', lama: 'mud', escombros: 'rocks', sombra: 'cego', rede: 'preso', vapor: 'podre', polen: 'tonto', mare: 'mud' };
 
 const grids = new Map();
 function grid(key) {

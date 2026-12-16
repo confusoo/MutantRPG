@@ -89,7 +89,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     if (!box) return;
     const inCampaign = new Map((S()?.sectors || []).filter((x) => x.templateId).map((x) => [x.templateId, x]));
     const q = fold(atlasQuery.trim());
-    const shown = catalog.filter((a) => (atlasFilter === 'all' || (atlasFilter === 'env' && !a.special) || (atlasFilter === 'special' && a.special) || (atlasFilter === 'here' && inCampaign.has(a.id)))
+    const shown = catalog.filter((a) => (atlasFilter === 'all' || (atlasFilter === 'env' && !a.special) || (atlasFilter === 'special' && a.special && !a.arc) || (atlasFilter === 'arc' && a.arc) || (atlasFilter === 'here' && inCampaign.has(a.id)))
       && (!q || fold(a.name).includes(q) || (a.landmarks || []).some((l) => fold(l.text).includes(q))));
     const onTable = S()?.sector?.templateId;
     box.innerHTML = shown.map((a) => {
@@ -99,7 +99,9 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
         <span class="atlas-state">${a.id === onTable ? 'Na mesa' : here ? 'Na campanha · reabrir' : 'Novo nesta campanha'}</span></button>`;
     }).join('') || '<p class="muted">Nenhum local encontrado.</p>';
   };
-  fetch('/world/catalog.json').then(r=>r.json()).then(data=>{catalog=data;render();}).catch(()=>{});
+  // the atlas, plus the Compêndio da Zona I places from their own build
+  Promise.all(['/world/catalog.json','/world/compendium.json'].map(u=>fetch(u).then(r=>r.json()).catch(()=>[])))
+    .then(([atlas,arc])=>{catalog=[...atlas,...arc];render();});
   let itemKind = 'artifact';
   let selectedItem = null;
   let scrolledTo = null;
@@ -147,7 +149,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   card.innerHTML = `
     <h3>Atlas da Zona</h3>
     <input id="atlas-q" class="atlas-q" type="search" placeholder="Buscar local ou marco…" autocomplete="off" />
-    <div class="row atlas-filter">${[['all', 'Todos'], ['env', 'Ambientes'], ['special', 'Especiais'], ['here', 'Na campanha']]
+    <div class="row atlas-filter">${[['all', 'Todos'], ['env', 'Ambientes'], ['special', 'Especiais'], ['arc', 'Compêndio I'], ['here', 'Na campanha']]
       .map(([k, n]) => `<button class="btn ${k === atlasFilter ? 'on' : ''}" data-sg="atlas-filter" data-f="${k}">${n}</button>`).join('')}</div>
     <p class="muted">Mapas permanentes, iguais em toda campanha. Posicione os espólios com a ferramenta ◆. Suas alterações ficam salvas nesta mesa.</p>
     <div id="atlas-cards" class="atlas-cards"></div>

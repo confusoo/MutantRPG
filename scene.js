@@ -36,7 +36,7 @@ function freeSpot(room, size) {
 }
 
 // the enemy's sheet: attributes, skills, its natural weapon and hide
-function foeSheet(preset, name) {
+export function foeSheet(preset, name) {
   const s = blankSheet(name);
   s.attrs = { ...preset.attrs };
   s.skills.fight = preset.fight;

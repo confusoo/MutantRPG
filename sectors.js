@@ -35,6 +35,11 @@ export const ENVIRONMENTS = {
   esp_culto_nova: { name: 'O Culto Nova', ruin: true, artifacts: true, special: true },
   esp_helldrivers: { name: 'Os Helldrivers', ruin: true, artifacts: true, special: true },
   esp_castelo: { name: 'Castelo da Ferrugem', ruin: true, artifacts: true, special: true },
+  // Compêndio da Zona I (scripts/build-compendium.mjs): places with their own people
+  cz_saurios: { name: 'Ilha da Mãe-Casco', ruin: true, artifacts: true, arc: 'compendio1' },
+  cz_oraculo: { name: 'O Ovo de Prata', ruin: true, artifacts: true, arc: 'compendio1' },
+  cz_semente: { name: 'A Horta Velha', ruin: true, artifacts: true, arc: 'compendio1' },
+  cz_fazenda: { name: 'Fazenda Feliz', ruin: true, artifacts: true, arc: 'compendio1' },
 };
 
 export const ITEM_KINDS = {
@@ -1176,7 +1181,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
     ensureFloors(s);
     out.sector = {
-      id: s.id, name: s.name, env: s.env, camp: !!s.camp && currentLevel(room) === 0, tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [],
+      id: s.id, name: s.name, env: s.env, camp: !!s.camp && currentLevel(room) === 0, tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [], ...(s.anim ? { anim: s.anim, arc: s.arc } : {}),
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
@@ -1215,8 +1220,9 @@ export function sectorView(room, p, light = currentLight(room, p)) {
 }
 
 // Socket handlers. ctx gives the server helpers this module needs.
-export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind }) {
+export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind, placePeople }) {
   function populate(room,s) {
+    if (s.npcs) { placePeople?.(room, s); delete s.npcs; return; } // the Compêndio places bring their people (compendium.js)
     if (s.env !== 'arca') return;
     for (const [x,y,label,icon,level=0] of residents) {
       const id=uid();

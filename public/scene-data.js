@@ -1,6 +1,7 @@
 // The GM's scene tools: enemy presets, effects on tokens, events on the map and
 // weather. Shared by the server (rules) and the browser (panel and drawing).
 // Names and numbers are this table's own, not taken from the rulebook.
+import { ARC_FOES, ARC_EVENTS } from './compendium-data.js';
 
 // [label, icon, size, attrs [str, agi, wit, emp], fight, shoot, weapon, armor, extra]
 // weapon: [name, skill, bonus, damage, range]; size = squares per side;
@@ -78,6 +79,8 @@ export const FOES = {
   queen: F('Rainha Vespa', 'waspqueen', 3, [6, 6, 3, 2], 4, 0, ['Ferrão', 'fight', 1, 2, 'arm'], 4,
     { kind: 'boss', mp: 5, mutations: ['Asas de Inseto', 'Insetóide', 'Feromônio: chama mais 5 vespas'],
       note: '3×3. Voa. O veneno do ferrão confunde (Atordoado).' }),
+  // the Compêndio da Zona I places (public/compendium-data.js)
+  ...ARC_FOES,
 };
 export const FOE_KINDS = { swarm: 'Pequenos (bando)', normal: 'Do tamanho de gente', big: 'Monstros grandes', boss: 'Chefes (mutações únicas)' };
 
@@ -121,6 +124,7 @@ export const EVENTS = {
   escombros: { label: 'Desabamento', emoji: '🪨', solid: true, size: 2, color: '#8a7a68',
     text: 'Entulho bloqueia a passagem.' },
   sombra: { label: 'Escuridão', emoji: '🌑', effect: 'cego', size: 3, color: '#101018', text: 'Breu total: quem entra não enxerga.' },
+  ...ARC_EVENTS,
 };
 
 export const WEATHER = {
