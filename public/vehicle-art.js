@@ -301,7 +301,7 @@ const ART = {
   },
   raft: {
     side(p, f) {
-      for (const [x, y] of [[12, 42], [28, 44], [40, 42], [54, 44]]) p.blob(x, y + f, 7, 5, R.water);
+      for (const [x, y] of [[12, 42], [28, 44], [40, 42], [54, 44]]) p.blob(x, y + f, 7, 5, R.rust);
       for (let x = 4; x < 60; x += 5) slab(p, x, 30, 4, 9, R.bark);
       p.line(4, 32, 60, 32, R.bark[0]);
       p.line(4, 36, 60, 36, R.bark[0]);
@@ -309,7 +309,7 @@ const ART = {
       trap(p, 8, 24, 36, 52, 36, 38, '#c8b890');
     },
     front(p, f) {
-      for (const [x, y] of [[14, 44], [32, 46], [50, 44]]) p.blob(x, y + f, 8, 5, R.water);
+      for (const [x, y] of [[14, 44], [32, 46], [50, 44]]) p.blob(x, y + f, 8, 5, R.rust);
       for (let y = 26; y < 42; y += 4) slab(p, 6, y, 52, 3, R.bark);
       p.line(32, 6, 32, 28, R.bark[2], 2);
       trap(p, 8, 24, 33, 46, 33, 35, '#c8b890');

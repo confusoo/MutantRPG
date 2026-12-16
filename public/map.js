@@ -9,7 +9,7 @@ import { softSight, guardedAlpha } from './soft-light.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
-import { Walker, STEP_MS } from './walk.js';
+import { Walker, STEP_MS, VEH_STEP_MS } from './walk.js';
 import { CombatFx } from './combat-fx.js';
 import { step as stepSound } from './sfx.js';
 import { spotList, spotAt, cellBox, spotTitle } from './spots.js';
@@ -71,7 +71,7 @@ export class MapView {
       const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= interval && canvas.clientWidth;
       this.walker.tick(now);
       this.chaseCam(now);
-      if (this.glides.size || this.fx.busy) this.dirty = true;
+      if (this.glides.size || this.fx.busy || this.vehicles?.busy) this.dirty = true;
       if (this.dirty || this.pings.length || flicker) {
         frameStart = now;
         const idle = this.night && !this.dirty && !this.pings.length;
@@ -97,7 +97,7 @@ export class MapView {
     const before = new Map((this.state?.tokens || []).map((t) => [t.id, t]));
     for (const t of state.tokens) {
       this.serverPos.set(t.id, { x: t.x, y: t.y });
-      const own = this.walker.owns(t.id);
+      const own = this.walker.owns(t.id, t);
       if (own) Object.assign(t, own); // our own steps run ahead of the server
       const old = before.get(t.id);
       if (!own && old && (old.x !== t.x || old.y !== t.y) && Math.max(Math.abs(old.x - t.x), Math.abs(old.y - t.y)) <= 1)
@@ -183,19 +183,23 @@ export class MapView {
     }
     const n = (this.strides.get(id) || 0) + 1;
     this.strides.set(id, n);
-    this.glides.set(id, { fx, fy, start: now, n });
-    this.dirty = true;
-    // footsteps: loud for your own mutant, soft for the others; none while flying
     const tk = this.state?.tokens.find((x) => x.id === id);
-    if (tk && !this.state.table?.aura?.[id] && walks(tk.icon)) stepSound(tk.owner !== this.state.me);
+    // vehicles (and whoever rides in them) cover a square faster than feet
+    const ms = tk?.veh || tk?.ride ? VEH_STEP_MS : STEP_MS;
+    this.glides.set(id, { fx, fy, start: now, n, ms });
+    this.dirty = true;
+    if (tk?.veh) this.vehicles?.moved(tk);
+    // footsteps: loud for your own mutant, soft for the others; none while flying or riding
+    if (tk && !tk.ride && !this.state.table?.aura?.[id] && walks(tk.icon)) stepSound(tk.owner !== this.state.me);
   }
 
   // where a gliding token is drawn (in cells), or null when it stands still
   glidePos(id, now = performance.now()) {
     const g = this.glides.get(id), t = this.state?.tokens.find((x) => x.id === id);
     if (!g || !t) return null;
-    const k = Math.min(1, (now - g.start) / STEP_MS);
-    if (k >= 1 && now - g.start > STEP_MS + 90) {
+    const ms = g.ms || STEP_MS;
+    const k = Math.min(1, (now - g.start) / ms);
+    if (k >= 1 && now - g.start > ms + 90) {
       this.glides.delete(id);
       return null;
     }
@@ -301,7 +305,8 @@ export class MapView {
 
   tokenAt(w) {
     const toks = this.state?.tokens || [], g = this.g;
-    const under = toks.filter((t) => w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
+    // riders are inside their vehicle: tapping there picks the vehicle
+    const under = toks.filter((t) => !t.ride && w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
     // if a stack sits here, grab the token you can move rather than the one drawn on top
     for (let i = under.length - 1; i >= 0; i--) if (this.canMove(under[i])) return under[i];
     return under[under.length - 1] || null;
@@ -402,7 +407,14 @@ export class MapView {
     if (this.flash) this.dirty = true; // the tap ripple fades over a few frames
   }
 
-  canMove(t) { return this.state.isGM || t.owner === this.state.me || t.handler === this.state.me; }
+  canMove(t) {
+    if (t.veh) {
+      // the driver may drag their vehicle outside a conflict (keys work always)
+      const d = this.state.tokens.find((x) => x.id === t.veh.driver);
+      return this.state.isGM || (!this.state.table?.fight && d?.owner === this.state.me);
+    }
+    return this.state.isGM || t.owner === this.state.me || t.handler === this.state.me;
+  }
 
   down(e) {
     this.inspectStart = null;
@@ -553,7 +565,7 @@ export class MapView {
   // where a player's token may go this move on a sector map (null = anywhere)
   reachOf(t) {
     const sec = this.state.sector;
-    if (!sec || this.state.isGM) return null;
+    if (!sec || this.state.isGM || t.veh) return null;
     const { cols, rows } = this.state.map;
     const limit = this.state.table?.fight && this.tactics ? this.tactics.dragLimit(t) : (sec.moveLimit ?? 4);
     if (!limit && this.state.table?.fight) return new Map();
@@ -805,14 +817,17 @@ export class MapView {
     const order = tokens.map((t) => ({ t, p: this.glidePos(t.id, clock) })).sort((a, b) => (a.p?.y ?? a.t.y) + a.t.size - ((b.p?.y ?? b.t.y) + b.t.size));
     this.fx.drawUnder(ctx, g, clock);
     for (const { t, p } of order) {
+      if (t.ride && this.vehicles) continue; // drawn inside the vehicle
       const dragging = this.drag?.type === 'token' && this.drag.t.id === t.id;
       const o = dragging ? null : this.fx.offset(t.id, clock);
       const x = dragging ? this.drag.wx : ((p ? p.x : t.x) + (o?.dx || 0)) * g,
         y = dragging ? this.drag.wy : ((p ? p.y : t.y) + (o?.dy || 0)) * g;
       // two steps, each half a stride on one foot, then standing
       const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
-      this.drawToken(t, x, y, g * t.size, foot, o);
+      if (t.veh && this.vehicles) this.vehicles.draw(ctx, t, x, y, g, p, clock);
+      else this.drawToken(t, x, y, g * t.size, foot, o);
     }
+    this.vehicles?.over(ctx, g);
     this.tactics?.drawOver?.(ctx, g, this.cam.z);
     this.fx.drawOver(ctx, g, this.cam.z, clock);
     this.scene?.over?.(ctx, g, this.cam.z, order);

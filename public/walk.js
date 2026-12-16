@@ -4,8 +4,10 @@
 // server checks with the same rules as a drag (walls, taken squares, combat
 // manoeuvres, sight, El Tigre); our own steps are drawn ahead of its answer.
 import { fits, effective, campGround, blockedBy } from '/shared/sector-rules.js';
+import { VEHICLES, floats } from './vehicles-data.js';
 
 export const STEP_MS = 170; // per square: about six squares a second
+export const VEH_STEP_MS = 95; // at the wheel: about ten squares a second
 const KEYS = {
   ArrowUp: 'up', KeyW: 'up',
   ArrowDown: 'down', KeyS: 'down',
@@ -38,12 +40,16 @@ export class Walker {
     return !!this.view.c.offsetParent && this.view.c.clientWidth > 0;
   }
 
-  // the token the keys move: the one last grabbed, else the player's own character
+  // the token the keys move: the one last grabbed, else the player's own character.
+  // At the wheel, the keys steer the vehicle.
   token() {
     const s = this.view.state;
     if (!s) return null;
     const mine = (t) => s.isGM || t.owner === s.me || t.handler === s.me;
-    return s.tokens.find((t) => t.id === this.pilot && mine(t)) || (!s.isGM && s.tokens.find((t) => t.owner === s.me)) || null;
+    const t = s.tokens.find((t) => t.id === this.pilot && (mine(t) || t.veh)) || (!s.isGM && s.tokens.find((t) => t.owner === s.me)) || null;
+    if (t?.veh) return s.isGM || s.tokens.find((x) => x.id === t.veh.driver)?.owner === s.me ? t : null;
+    const car = t?.ride && s.tokens.find((v) => v.id === t.ride);
+    return car ? (car.veh?.driver === t.id ? car : t) : t;
   }
 
   key(e, down) {
@@ -62,9 +68,10 @@ export class Walker {
   }
 
   // our position while our steps are on their way to the server
-  owns(id) {
+  owns(id, t) {
     const c = this.cell;
-    return c && c.id === id && (this.inflight > 0 || performance.now() < this.next) ? { x: c.x, y: c.y, dir: c.dir } : null;
+    // riders go where our predicted vehicle goes
+    return c && (c.id === id || (t?.ride && t.ride === c.id)) && (this.inflight > 0 || performance.now() < this.next) ? { x: c.x, y: c.y, dir: c.dir } : null;
   }
 
   // a drag takes over from the keys
@@ -78,6 +85,7 @@ export class Walker {
     const s = this.view.state, { cols, rows } = s.map;
     if (x < 0 || y < 0 || x > cols - t.size || y > rows - t.size) return false;
     const sec = s.sector;
+    if (sec && VEHICLES[t.veh?.kind]?.water) return floats(sec.tiles, cols, rows, x, y, t.size) && (s.isGM || !blockedBy(s.tokens, t, x, y));
     if (sec && !fits(effective(sec.tiles, cols, sec.walls, campGround(sec)), cols, rows, x, y, t.size)) return false;
     return s.isGM || !blockedBy(s.tokens, t, x, y);
   }
@@ -110,10 +118,17 @@ export class Walker {
     // not at the next frame, so a steady walk has no hitch between squares
     const at = this.cell && now - this.next < 50 ? this.next : now;
     this.view.glideFrom(tok.id, tok.x, tok.y, at);
+    // whoever rides along goes too (the camera and the light follow them)
+    if (tok.veh)
+      for (const r of this.view.state.tokens) if (r.ride === tok.id) {
+        this.view.glideFrom(r.id, r.x, r.y, at);
+        r.x = nx;
+        r.y = ny;
+      }
     tok.x = nx;
     tok.y = ny;
     this.cell = { id: tok.id, x: nx, y: ny, dir: d };
-    this.next = at + STEP_MS;
+    this.next = at + (tok.veh ? VEH_STEP_MS : STEP_MS);
     this.send(tok, nx, ny, d);
   }
 

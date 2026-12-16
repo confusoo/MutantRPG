@@ -168,6 +168,7 @@ socket.on('state', (state) => {
   shop?.render();
   interact?.update();
   scene?.render();
+  vehicles?.render();
   translateDom();
 });
 
@@ -675,9 +676,12 @@ import { initMesa } from './mesa-ui.js';
 import { initShop } from './shop-ui.js';
 import { initInteract } from './interact-ui.js';
 import { initScene } from './scene-ui.js';
+import { initVehicles } from './vehicles-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
 // the GM's scene: enemies from presets, effects, events on the map, weather
 const scene = initScene({ $, esc, send, toast, getState: () => S, mapView, viewCenterCell, setTool, socket });
+// vehicles: the dock to get in, drive, refuel and run people down; the GM brings them in
+const vehicles = initVehicles({ $, esc, send, toast, getState: () => S, mapView, viewCenterCell });
 // the GM taps El Tigre on the map: set his prize and how many hands he deals.
 // Any other NPC: the GM opens its dialogue; a player standing next to it talks to it.
 {

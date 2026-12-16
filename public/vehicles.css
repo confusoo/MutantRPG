@@ -1,0 +1,65 @@
+/* Vehicle dock: a small riveted plate in the corner of the map, the same
+   scrap metal as the conflict dock. */
+#veh-dock {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 7;
+  width: min(380px, calc(100% - 20px));
+  box-sizing: border-box;
+  padding: 7px 8px 8px;
+  color: var(--text);
+  font: 500 15px/1.2 'Barlow Condensed', system-ui, sans-serif;
+  background:
+    radial-gradient(circle at 8px 8px, #6b5a44 1.6px, transparent 2.2px),
+    radial-gradient(circle at calc(100% - 8px) 8px, #6b5a44 1.6px, transparent 2.2px),
+    repeating-linear-gradient(115deg, #ffffff05 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #2a231af5, #1a1510f7);
+  border: 2px solid #4a3c2c;
+  border-top: 4px solid var(--rust, #c4572a);
+  border-radius: 6px 6px 8px 8px;
+  box-shadow: 0 10px 28px #000c, inset 0 1px 0 #ffffff12;
+  transition: bottom 0.2s;
+}
+#veh-dock[hidden] { display: none; }
+#veh-dock.gm-only { width: auto; padding: 4px 6px; border-top-width: 2px; }
+.vd-head { display: flex; align-items: center; gap: 8px; padding: 0 2px 5px; border-bottom: 1px dashed #4a3c2c; }
+.vd-icon { width: 64px; height: 64px; image-rendering: pixelated; margin: -10px -4px -10px -6px; flex: none; }
+.vd-mini { width: 28px; height: 28px; image-rendering: pixelated; vertical-align: middle; margin: -6px 0; }
+.vd-name { display: flex; flex-direction: column; margin-right: auto; min-width: 0; }
+.vd-name span { font: 20px/1 'Special Elite', monospace; color: var(--base, #d9b72b); text-shadow: 2px 2px 0 #6a2a14; overflow-wrap: anywhere; }
+.vd-name b { font: 400 11px/1.4 'Silkscreen', monospace; letter-spacing: 1px; color: var(--muted, #a89a80); }
+.vd-name b.vd-on { color: #9be07a; }
+.vd-name b.vd-bad { color: #ff7a5a; animation: vd-blink 1s steps(2) infinite; }
+@keyframes vd-blink { 50% { opacity: 0.4; } }
+.vd-x { background: none; border: 0; color: var(--muted, #a89a80); font-size: 22px; cursor: pointer; padding: 0 4px; }
+.vd-stats { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 2px 4px; font: 400 10px/1 'Silkscreen', monospace; color: var(--muted, #a89a80); }
+.vd-stats span { display: inline-flex; align-items: center; gap: 3px; }
+.vd-stats b { font: 18px/0.8 'VT323', monospace; color: var(--text, #e8dcc4); }
+.vd-pip { display: inline-block; width: 7px; height: 9px; background: #3a3128; box-shadow: inset 0 0 0 1px #00000088; }
+.vd-pip.gear.on { background: #e8dcc4; }
+.vd-pip.hit.on { background: #e0603c; }
+.vd-pip.fuel.on { background: #e0a828; }
+.vd-row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding-top: 5px; }
+.vd-hint { flex-basis: 100%; font-size: 13px; color: var(--muted, #a89a80); }
+.vd-btn {
+  font: 600 14px/1 'Barlow Condensed', sans-serif;
+  color: var(--text, #e8dcc4);
+  background: #3a3026;
+  border: 1px solid #5a4a38;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  padding: 7px 10px 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.vd-btn:hover:not(:disabled) { background: #4a3c2e; }
+.vd-btn:active:not(:disabled) { transform: translateY(1px); border-bottom-width: 2px; }
+.vd-btn.hot { background: var(--rust, #c4572a); border-color: #7a3218; color: #fff4e0; }
+.vd-btn:disabled { opacity: 0.45; cursor: default; }
+.vd-gm { border-top: 1px dashed #4a3c2c; margin-top: 5px; }
+.vd-gm .vd-btn { font-size: 13px; padding: 6px 8px 4px; }
+@media (max-width: 640px) {
+  #veh-dock { right: 6px; bottom: 6px; width: calc(100% - 12px); }
+  .vd-btn { padding: 9px 11px 7px; font-size: 15px; }
+}
