@@ -308,7 +308,7 @@ function wornEarth(ctx, at, hash) {
               ((h % 100) - 50) / 400;
             if (d > 0.15) {
               const f = Math.min(1, (d - 0.15) * 3),
-                value = ((h >> 8) & 31) - 15 + Math.min(1, d) * 29 + 6 * Math.sin(u / 13 + v / 5);
+                value = ((h >>> 8) & 31) - 15 + Math.min(1, d) * 29 + 6 * Math.sin(u / 13 + v / 5);
               data[p] = data[p] * (1 - f) + (146 + value) * f;
               data[p + 1] = data[p + 1] * (1 - f) + (102 + value * 0.85) * f;
               data[p + 2] = data[p + 2] * (1 - f) + (68 + value * 0.6) * f;
@@ -316,8 +316,8 @@ function wornEarth(ctx, at, hash) {
             }
           }
           // Scatter tufts of neighbouring turf over the square tile seams.
-          const dx = ((h >> 4) & 15) - 8,
-            dy = ((h >> 9) & 15) - 8;
+          const dx = ((h >>> 4) & 15) - 8,
+            dy = ((h >>> 9) & 15) - 8;
           if (
             !'.,;sa'.includes(at(x, y)) ||
             !'.,;sa'.includes(at(Math.floor((u + dx) / 16), Math.floor((v + dy) / 16)))
@@ -345,11 +345,142 @@ function garland(b, left, right) {
         b.rect(x + j / 2, h + 1 + j, 5 - j, 1, [gold, '#df5536', '#68c5b7', light][Math.floor(i / 12) % 4]);
   }
 }
+// The old camp (x < 128, y < 96) was drawn with burnt patches, rubble and
+// broken concrete scattered everywhere, which read as dark noise beside the
+// new districts. Draw that ground as plain grass and earth; paintCamp then
+// draws the broken walls as scrap fences and the rubble as small heaps. Only
+// the picture changes: the tiles (and so movement and cover) stay as they are.
+const OLD = { cols: 128, rows: 96 };
+const CALM = { s: ',', a: ',', r: ',', R: ',', h: ',', v: ',', '#': ',', o: ',', m: ',', p: ',' };
+export function calmGround(ground, cols, rows) {
+  for (let y = 0; y < Math.min(OLD.rows, rows); y++)
+    for (let x = 0; x < Math.min(OLD.cols, cols); x++) {
+      const i = y * cols + x, c = CALM[ground[i]];
+      if (c) ground[i] = c;
+    }
+}
+// corrugated sheets for the fences: [base, dark ridge, light ridge]
+const SHEETS = [
+  ['#7d8987', '#5d6866', '#a3aca6'],
+  ['#9a5634', '#6e3424', '#c27a4a'],
+  ['#4f7f78', '#355b57', '#77a59b'],
+  ['#a8823f', '#7a5a2a', '#cfa75c'],
+  ['#8a4a3c', '#5e2f27', '#b06a54'],
+];
+const FENCE = 'hv#';
+// a stretch of scrap fence on a broken-wall cell, joined to its neighbours
+function scrapFence(b, tile, x, y, h) {
+  const X = x * 16, Y = y * 16, t = (u, v) => (FENCE + 'f').includes(tile(u, v) || '-');
+  const we = t(x - 1, y) || t(x + 1, y), ns = t(x, y - 1) || t(x, y + 1);
+  const s = SHEETS[h % 5], vine = tile(x, y) === 'v';
+  if (we || !ns) {
+    const top = Y - 5 - (h % 3), l = t(x - 1, y) ? X : X + 2, r = t(x + 1, y) ? X + 16 : X + 14;
+    b.rect(l, Y + 12, r - l + 2, 4, '#1c141666');
+    b.rect(l, top, r - l, Y + 14 - top, dark);
+    b.rect(l + (t(x - 1, y) ? 0 : 1), top + 1, r - l - (t(x - 1, y) ? 0 : 1) - (t(x + 1, y) ? 0 : 1), Y + 12 - top, s[0]);
+    for (let i = l + 2; i < r - 1; i += 3) {
+      b.rect(i, top + 1, 1, Y + 12 - top, s[1]);
+      b.rect(i - 1, top + 1, 1, Y + 12 - top, s[2]);
+    }
+    if (h % 4 === 0) b.rect(l + 3, top + 6, 6, 5, SHEETS[(h >>> 3) % 5][0]); // a patch
+    if ((h >>> 2) % 3 === 0) b.rect(l + 1 + ((h >>> 5) % 10), top + 2, 1, 7, '#78321acc'); // rust run
+    b.rect(l, top + 3, r - l, 1, '#3a2a20');
+    if (!t(x + 1, y) || (x + y) % 2 === 0) {
+      const px = t(x + 1, y) ? X + 14 : r - 2;
+      b.rect(px, top - 3, 3, Y + 15 - top, dark);
+      b.rect(px + 1, top - 2, 1, Y + 13 - top, wood);
+    }
+  } else {
+    b.rect(X + 11, Y, 4, 16, '#1c141655');
+    b.rect(X + 4, Y - 4, 9, 20, dark);
+    b.rect(X + 5, Y - 3, 7, 18, s[0]);
+    for (let j = Y - 1; j < Y + 15; j += 3) b.rect(X + 5, j, 7, 1, s[1]);
+    b.rect(X + 5, Y - 3, 1, 18, s[2]);
+  }
+  if (vine)
+    for (let i = 0; i < 5; i++) {
+      const u = X + 1 + ((h >>> (i * 3)) % 14), v = Y - 3 + ((h >>> (i * 2 + 1)) % 10);
+      b.rect(u, v, 2, 2, i % 2 ? '#4f7a3a' : '#3a5a2d');
+      b.rect(u, v + 2, 1, 3, '#3a5a2d');
+    }
+}
+// a small heap of the old world on a rubble cell: sheets, planks, a tyre
+function heap(b, x, y, h) {
+  const X = x * 16, Y = y * 16;
+  if (h % 3) {
+    for (let i = 0; i < 3; i++) {
+      const u = X + 2 + ((h >>> (i * 4)) % 10), v = Y + 6 + ((h >>> (i * 3 + 2)) % 7);
+      b.rect(u + 1, v + 1, 3, 2, '#1c141655');
+      b.rect(u, v, 3, 2, i % 2 ? '#8a867b' : '#9a7a5c');
+      b.rect(u, v, 1, 1, '#c8bea8');
+    }
+    return;
+  }
+  b.oval(X + 9, Y + 12, 8, 3, '#1c141666');
+  b.rect(X + 2, Y + 6, 11, 6, dark);
+  b.rect(X + 3, Y + 7, 9, 4, SHEETS[(h >>> 4) % 5][0]);
+  for (let i = X + 4; i < X + 12; i += 3) b.rect(i, Y + 7, 1, 4, SHEETS[(h >>> 4) % 5][1]);
+  b.line(X + 1, Y + 9, X + 13, Y + 4, dark, 2);
+  b.line(X + 1, Y + 8, X + 13, Y + 3, '#9c6a40');
+  if (h % 2) {
+    b.oval(X + 12, Y + 11, 3, 2, dark);
+    b.oval(X + 12, Y + 11, 1, 1, '#4a4038');
+  }
+}
+// stones in the grass, without the square of dirt under them
+function stones(b, x, y, h) {
+  const X = x * 16, Y = y * 16;
+  for (let i = 0; i < 3; i++) {
+    const u = X + 3 + ((h >>> (i * 4)) % 9), v = Y + 4 + ((h >>> (i * 3 + 5)) % 8), w = 1 + ((h >>> (i + 9)) % 2);
+    b.rect(u, v + 1, 2 * w + 1, w + 1, '#1c141655');
+    b.rect(u - 1, v, 2 * w + 1, w + 1, i % 2 ? '#6e6658' : '#857a68');
+    b.rect(u - 1, v, w + 1, 1, '#a89a82');
+  }
+}
+// an old engine or pump block, its pipes running to the neighbours
+function engine(b, tile, x, y, h) {
+  const X = x * 16, Y = y * 16;
+  b.oval(X + 9, Y + 14, 8, 3, '#1c141677');
+  b.rect(X + 1, Y + 1, 14, 13, dark);
+  b.rect(X + 2, Y + 2, 12, 11, h % 2 ? '#5d6866' : '#6e5a44');
+  b.rect(X + 2, Y + 2, 12, 2, h % 2 ? '#8fa3a3' : '#9c7a54');
+  b.oval(X + 8, Y + 8, 3, 3, dark);
+  b.oval(X + 8, Y + 8, 2, 2, '#c9a03e');
+  b.rect(X + 8, Y + 6, 1, 2, dark);
+  b.rect(X + 3, Y + 11, 3, 1, '#a74a2e');
+  b.rect(X + 11, Y - 3, 3, 5, dark);
+  b.rect(X + 12, Y - 2, 1, 4, '#7a706a');
+}
+function pipeRun(b, tile, x, y) {
+  const X = x * 16, Y = y * 16, t = (u, v) => 'pm'.includes(tile(u, v) || '-');
+  const pipe = (px, py, w, hh) => {
+    b.rect(px, py + 1, w, hh, '#1c141655');
+    b.rect(px, py, w, hh, dark);
+    b.rect(px + (w > hh ? 0 : 1), py + (w > hh ? 1 : 0), w - (w > hh ? 0 : 2), hh - (w > hh ? 2 : 0), '#8a5a3a');
+    b.rect(px + (w > hh ? 0 : 1), py + (w > hh ? 1 : 0), w > hh ? w : 1, w > hh ? 1 : hh, '#c27a4a');
+  };
+  const we = t(x - 1, y) || t(x + 1, y), ns = t(x, y - 1) || t(x, y + 1);
+  if (we || !ns) pipe(t(x - 1, y) ? X : X + 3, Y + 7, (t(x - 1, y) ? 3 : 0) + (t(x + 1, y) ? 13 : 10), 4);
+  if (ns) pipe(X + 6, t(x, y - 1) ? Y : Y + 5, 4, (t(x, y - 1) ? 5 : 0) + (t(x, y + 1) ? 11 : 6));
+  b.rect(X + 5, Y + 6, 6, 6, dark);
+  b.rect(X + 6, Y + 7, 4, 4, '#60767c');
+  b.rect(X + 7, Y + 8, 2, 2, '#c9a03e');
+}
+// a rot pool without the burnt square around it
+function rotPool(b, x, y, h) {
+  const X = x * 16 + 8, Y = y * 16 + 8;
+  b.oval(X, Y + 1, 7, 4, '#2c2a1c88');
+  b.oval(X, Y, 6, 3, '#4a5a20');
+  b.oval(X - 1, Y - 1, 3, 1, '#86a232');
+  b.rect(X + 2 - (h % 4), Y + 1, 1, 1, '#d2e070');
+}
 export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
   const b = brush(ctx, seeded(88));
   // Twilight cast and soft, worn edges on the footpaths.
   b.rect(0, 0, ctx.canvas.width, ctx.canvas.height, '#26162630');
   wornEarth(ctx, at, hash);
+  const rows = Math.floor(tiles.length / cols),
+    tile = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : tiles[y * cols + x]);
   for (let y = 0; y < ctx.canvas.height / 16; y++)
     for (let x = 0; x < ctx.canvas.width / 16; x++) {
       const ch = tiles[y * cols + x],
@@ -391,6 +522,18 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
             b.oval(u + dx - 2, v + dy - 2, 7, 5, '#576035');
             b.oval(u + dx - 4, v + dy - 4, 4, 3, '#8a883f');
           }
+      } else if (x < OLD.cols && y < OLD.rows && FENCE.includes(ch)) {
+        scrapFence(b, tile, x, y, hash(x, y) >>> 0);
+      } else if (x < OLD.cols && y < OLD.rows && ch === 'r') {
+        heap(b, x, y, hash(x, y) >>> 0);
+      } else if (x < OLD.cols && y < OLD.rows && ch === 'o' && !camp.some((p) => p.x === x && p.y === y)) {
+        stones(b, x, y, hash(x, y) >>> 0);
+      } else if (x < OLD.cols && y < OLD.rows && ch === 'm' && !camp.some((p) => p.x === x && p.y === y)) {
+        engine(b, tile, x, y, hash(x, y) >>> 0);
+      } else if (x < OLD.cols && y < OLD.rows && ch === 'p') {
+        pipeRun(b, tile, x, y);
+      } else if (x < OLD.cols && y < OLD.rows && ch === 'R') {
+        rotPool(b, x, y, hash(x, y) >>> 0);
       } else if (ch === ';' && x >= 13 && x <= 24 && y >= 12 && y <= 20) {
         for (let j = 0; j < 2; j++) {
           b.oval(u, v + j * 7 - 5, 6, 4, '#344021');

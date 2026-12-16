@@ -48,7 +48,7 @@ test('Arca: residents, story cues and night lights do not occupy each other', ()
       assert.ok(!f.details.some(d=>d.x===x&&d.y===y),name);
     }
     for(const d of f.details.filter(d=>d.x<115 && d.y<90)){
-      assert.ok(!BLOCK.has(tiles[d.y*s.cols+d.x]) || ['bed','archive','counter'].includes(d.type),d.type);
+      assert.ok(!BLOCK.has(tiles[d.y*s.cols+d.x]) || ['bed','archive','counter','arkbig','arklow'].includes(d.type),d.type); // ark-scene pieces stand on their own footprint
       if(!f.level)assert.ok(!clutter.some(p=>d.x===p.x&&d.y===p.y));
     }
   }

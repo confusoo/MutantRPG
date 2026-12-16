@@ -3,7 +3,7 @@ import { drawDetails } from './world-art.js';
 // a 16x16 sprite painted pixel by pixel with a seeded random, in a few
 // variants so large maps don't look stamped. Nothing here comes from an image.
 import { camp as props, rnd, hash } from './camp.js';
-import { paintCamp, campLayer } from './camp-art.js';
+import { paintCamp, campLayer, calmGround } from './camp-art.js';
 import { paintArk } from './ark-art.js';
 export const T = 16;
 const VARIANTS = 4;
@@ -582,6 +582,9 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details, 
     const i = y * cols + x;
     if (ground[i] === tile && tile !== 'w' && tile !== 'k') ground[i] = ',';
   }
+  // the old camp's burnt patches, rubble and broken walls: drawn as plain ground
+  // here, then paintCamp draws the walls as scrap fences and the rubble as heaps
+  if (camp) calmGround(ground, cols, rows);
   const at = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : ground[y * cols + x]);
   // Infer a surface, never duplicate a neighbouring sprite under a prop.
   // A window needs the wall across its opening, not a random floor patch.

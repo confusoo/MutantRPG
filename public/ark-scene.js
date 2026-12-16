@@ -5,8 +5,10 @@
 // invisible prop there that carries the look / shop / act fields; the browser
 // (public/ark-art.js) paints the picture over the ground, public/ark-anim.js
 // moves the smoke, lamps and washing, and public/night.js lights it at night.
-// Coordinates are cells of the 176 × 144 atlas map. Nothing here touches the
-// original 128 × 96 camp, whose props live in public/camp.js.
+// Coordinates are cells of the 176 × 144 atlas map. The original 128 × 96
+// camp keeps its own props (public/camp.js); the "old camp" sections below only
+// add shacks, lines and signs on free ground between them, never over a camp
+// prop, a resident, a district anchor or an interactive spot (ark-spots.js).
 
 // how much each kind is in the way: 2 walking and sight, 1 walking, 0 nothing
 export const SOLID = {
@@ -92,6 +94,27 @@ export const SCENE = [
   ['shack', 164, 81, 5, 3, 2],
   ['scrap', 141, 113, 3, 2, 0],
   ['firepit', 147, 85, 1, 1, 0],
+
+  // ------------------------------------------------ old camp (x < 128, y < 96)
+  // zinc shacks put up between the tents, mostly on the old burnt patches
+  ['shack', 9, 7, 5, 3, 0, { look: L('Barraco da horta', 'Chapas de zinco sobre um esqueleto de cano. Na porta, enxadas penduradas por tamanho.') }],
+  ['shack', 57, 6, 5, 3, 1],
+  ['shack', 89, 19, 5, 3, 2],
+  ['shack', 107, 18, 4, 3, 3],
+  ['shack', 55, 24, 5, 3, 4],
+  ['shack', 33, 30, 4, 3, 0],
+  ['shack', 47, 29, 5, 3, 1, { look: L('Barraco dos curativos', 'Lençóis fervidos secam no telhado. Lá dentro, alguém conta ataduras em voz alta.') }],
+  ['shack', 95, 32, 5, 3, 2],
+  ['shack', 28, 38, 5, 3, 3],
+  ['shack', 7, 47, 5, 3, 0],
+  ['shack', 81, 45, 4, 3, 1],
+  ['shack', 73, 63, 4, 3, 2, { look: L('Barraco do sapateiro', 'Botas de cinco tamanhos e uma de três dedos esperam conserto na janela.') }],
+  ['shack', 61, 68, 5, 3, 3],
+  ['shack', 74, 81, 4, 3, 4],
+  ['shack', 66, 90, 5, 3, 0],
+  ['shack', 35, 89, 5, 3, 1],
+  ['shack', 16, 83, 4, 3, 2],
+  ['shack', 2, 25, 4, 3, 3],
 ];
 
 // non-solid dressing drawn on the ground: [kind, x, y, variant, extra]
@@ -128,6 +151,14 @@ export const DECOR = [
   ['stump', 113, 136, 1, { act: 'egg', look: L('Toco com machado', 'Um machado cravado fundo num toco velho. Gravado no cabo: "QUEM TIRAR, É DONO". Ninguém conseguiu ainda.') }],
   ['stump', 149, 8, 0, { look: L('Toco de árvore', 'Os anéis do toco contam mais anos que qualquer um na Arca. Alguém marcou à faca o ano em que chegou.') }],
   ['junk', 80, 139, 2, { act: 'egg', look: L('Perna de boneca', 'No meio da sucata, uma perna de boneca de plástico aponta para o céu. Alguém amarrou nela uma fita vermelha, como se fosse um troféu.') }],
+  // old camp: hand-painted signposts at the crossings, pointing to the districts
+  ['sign', 51, 46, 0, { text: ['← OFICINA', '↑ ARENA'], look: L('Placa de setas', 'Duas tábuas pregadas num cabo de vassoura. A seta da Oficina foi repintada; a da Arena, ninguém precisa.') }],
+  ['sign', 76, 44, 1, { text: ['PRAÇA →', '↓ FEIRA'] }],
+  ['sign', 66, 66, 3, { text: ['↓ PÁTIO', '← TOCAS'] }],
+  ['sign', 65, 28, 1, { text: ['↑ ANCIÃO', 'ARQUIVO →'], look: L('Placa do caminho', 'Letras caprichadas, com sombra e tudo. Embaixo, menor: "FALE BAIXO PERTO DA TENDA".') }],
+  ['sign', 24, 50, 2, { text: ['← MURALHAS'] }],
+  ['sign', 96, 40, 0, { text: ['CAIS →'] }],
+  ['junk', 12, 52, 1], ['woodpile', 13, 50, 0], ['barrels', 99, 36, 2], ['tires', 34, 34, 1], ['woodpile', 60, 9, 1], ['crates', 79, 49, 1],
 ];
 
 // lines hung between two points: lights (bulbs) and washing
@@ -136,6 +167,9 @@ export const LINES = [
   ['lights', 158, 41, 166, 46], ['lights', 145, 100, 156, 100],
   ['laundry', 43, 114, 49, 115], ['laundry', 8, 135, 15, 135], ['laundry', 135, 25, 141, 26], ['laundry', 135, 60, 141, 60],
   ['laundry', 133, 97, 139, 98], ['laundry', 158, 81, 163, 81], ['laundry', 100, 105, 103, 105],
+  // old camp: bulbs strung between the tents, washing beside the shacks
+  ['lights', 56, 34, 68, 34], ['lights', 84, 50, 94, 50], ['lights', 38, 73, 45, 72], ['lights', 36, 47, 41, 44], ['lights', 52, 10, 55, 12],
+  ['laundry', 9, 11, 13, 11], ['laundry', 28, 42, 33, 42], ['laundry', 62, 72, 66, 72], ['laundry', 89, 22, 93, 22],
 ];
 
 // plank walks laid over the mud by the river, and the jetties
@@ -148,7 +182,9 @@ export const WALKS = [
 export const PLOTS = [[8, 104, 14, 10, 0], [8, 120, 14, 15, 1], [30, 124, 16, 11, 2], [74, 102, 22, 8, 3]];
 
 // watchtowers stand on the 2 × 2 sandbag posts of the palisades
-export const TOWERS = [[4, 98], [110, 98], [4, 140], [110, 140], [130, 4], [172, 4], [172, 120], [130, 120]];
+export const TOWERS = [[4, 98], [110, 98], [4, 140], [110, 140], [130, 4], [172, 4], [172, 120], [130, 120],
+  // two more on the south district's north wall, watching over the old camp
+  [42, 98], [88, 98]];
 
 // the two palisades (x, y, w, h) as the layout builds them
 export const WALLS = [[4, 98, 108, 44], [130, 4, 44, 118]];

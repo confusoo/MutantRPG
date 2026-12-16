@@ -57,7 +57,8 @@ const FONT = {
   S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101',
   Y: '101101010010010', Z: '111001010100111', 0: '111101101101111', 1: '010110010010111', 2: '110001010100111', 3: '110001010001110',
   4: '101101111001001', 5: '111100110001110', 6: '011100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001110',
-  '→': '000010111010000', '↓': '010010010111010', '-': '000000111000000', '.': '000000000000010', '!': '010010010000010', ':': '000010000010000',
+  '←': '001010111010001', '↑': '010111010010010',
+  '→': '100010111010100', '↓': '010010010111010', '-': '000000111000000', '.': '000000000000010', '!': '010010010000010', ':': '000010000010000',
   "'": '010010000000000', '?': '110001010000010', '♥': '101111111010000',
 };
 const BASE = { Á: 'A', À: 'A', Â: 'A', Ã: 'A', É: 'E', Ê: 'E', Í: 'I', Ó: 'O', Ô: 'O', Õ: 'O', Ú: 'U', Ç: 'C' };
@@ -940,7 +941,8 @@ export function paintArk(ctx, at, tiles, cols, rows) {
   crops(b, at);
   for (const [x, y, n, dir] of WALKS) for (let i = 0; i < n; i++) { const u = dir === 'h' ? x + i : x, v = dir === 'h' ? y : y + i; if (tiles[v * cols + u] === 'k') duckboard(b, u, v, dir); }
   bridge(b, at, cols);
-  for (let y = 96; y < rows; y++) for (let x = 0; x < cols; x++) if (at(x, y) === 'f') fence(b, at, x, y);
+  // (the old camp's corral too: split rails instead of the Zone's wire fence)
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (at(x, y) === 'f') fence(b, at, x, y);
   // things on the ground first, then pieces from the back (north) to the front
   const flat = new Set(['puddle', 'oil', 'rubble']);
   for (const [k, x, y, v, o] of DECOR) if (flat.has(k)) DECORS[k](brush(ctx, hash(x, y)), x * 16, y * 16, v, o);
