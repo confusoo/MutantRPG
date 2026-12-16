@@ -24,6 +24,8 @@ import { createStore } from './store.js';
 import { createAdmin } from './admin.js';
 import { registerBlackjack, bjView, isDealer } from './blackjack.js';
 import { registerTalk, talkView } from './talk.js';
+import { registerInteract, shopVisit, publicDetails, rumourFor } from './interact.js';
+import { SHOPS, sells } from './public/shops.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -132,16 +134,25 @@ function ping(room, marker) {
   }
 }
 
-// A visit belongs to a single connected seat and ends when the NPC leaves view.
-function visiting(room, player, socket, light = currentLight(room,player)) {
-  const token = room.tokens[socket.data.merchant];
-  if (!room.table.book || room.table.fight || !['ark', 'home'].includes(room.campaign.phase) ||
-      !isMerchant(token) || !tokenOnMap(room, token) || !tokenVisible(room, token, player, light)) {
+// A visit belongs to a single connected seat and ends when the NPC leaves view
+// (the Mercante token) or when the player walks away from a shop counter (a map
+// spot carrying `shop`, see interact.js). Returns { id, shop } or null.
+function visit(room, player, socket, light = currentLight(room,player)) {
+  const open = room.table.book && !room.table.fight && ['ark', 'home'].includes(room.campaign.phase);
+  if (socket.data.merchant) {
+    const token = room.tokens[socket.data.merchant];
+    if (open && isMerchant(token) && tokenOnMap(room, token) && tokenVisible(room, token, player, light))
+      return { id: token.id, shop: 'feira' };
     delete socket.data.merchant;
+  }
+  if (!open) {
+    delete socket.data.spot;
     return null;
   }
-  return token.id;
+  const spot = shopVisit(room, player, socket);
+  return spot ? { id: spot.id, shop: spot.shop } : null;
 }
+const visiting = (room, player, socket, light) => visit(room, player, socket, light)?.id || null;
 
 function view(room, p, socket) {
   ensureSectors(room);
@@ -151,7 +162,9 @@ function view(room, p, socket) {
   if (light && table.path?.hint && !light[table.path.hint.join(',')])
     table.path = { ...table.path, hint: undefined };
   if (!p.isGM) {
-    table.merchant = visiting(room, p, socket, light);
+    const v = visit(room, p, socket, light);
+    table.merchant = v?.id || null;
+    table.shop = v?.shop || null;
     if (!table.merchant) table.stock = {};
     for (const id of Object.keys(table.npc)) {
       const t = room.tokens[id];
@@ -159,6 +172,7 @@ function view(room, p, socket) {
     }
   }
   const sectorData = sectorView(room, p, light);
+  if (!p.isGM && sectorData.sector) sectorData.sector.details = publicDetails(sectorData.sector.details);
   const camp = campaignView(ensureCampaign(room).campaign, p);
   if (!p.isGM && table.book) {
     camp.sector = { ...camp.sector, notes: '', rot: sectorData.sector ? (table.path?.rot ?? '?') : camp.sector.rot };
@@ -431,7 +445,7 @@ io.on('connection', (socket) => {
             if (m.jobs[payload?.playerId] && /^(item:|sheet:update)/.test(event))
               return cb?.({ error: 'Resolva a rolagem em andamento.' });
           }
-          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close'].includes(event)) cancelUndo(c.room);
+          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close', 'spot:use', 'spot:leave'].includes(event)) cancelUndo(c.room);
         }
         const res = fn(c.room, c.p, payload || {});
         if (typeof cb === 'function') cb(res || { ok: true });
@@ -603,6 +617,7 @@ io.on('connection', (socket) => {
   on('merchant:open', {}, (room, p, { id }) => {
     if (p.isGM || typeof id !== 'string') return { error: 'Selecione o Mercante.' };
     socket.data.merchant = id;
+    delete socket.data.spot;
     if (!visiting(room, p, socket)) return { error: 'O Mercante só atende na Arca, fora de combate.' };
     sendState(room, p, socket);
   });
@@ -613,13 +628,18 @@ io.on('connection', (socket) => {
 
   on('mesa', {}, (room, p, z) => {
     if (z.op === 'clinic' && (!room.tokens[z.id] || !tokenVisible(room,room.tokens[z.id],p))) return {error:'Médico indisponível.'};
-    if ((z.op === 'order' || (z.op === 'check' && z.kind === 'deal')) && !visiting(room, p, socket))
+    const v = (z.op === 'order' || (z.op === 'check' && z.kind === 'deal')) && visit(room, p, socket);
+    if ((z.op === 'order' || (z.op === 'check' && z.kind === 'deal')) && !v)
       return { error: 'Toque no Mercante no mapa para abrir a Feira.' };
+    if (z.op === 'order' && !sells(v.shop, z.key)) return { error: 'Este balcão não vende isso.' };
     try {
       const msg = dispatch(room, p, z);
       addLog(room, { type: 'system', text: msg });
+      const out = { ok: true, msg };
+      // a drink paid at the bar comes with what the barkeeper heard
+      if (z.op === 'order' && SHOPS[v.shop]?.rumourFor === z.key && !/Proposta/.test(msg)) out.rumour = rumourFor(room);
       broadcast(room);
-      return { ok: true, msg };
+      return out;
     } catch (error) {
       return { error: error.message };
     }
@@ -627,6 +647,7 @@ io.on('connection', (socket) => {
   items.register(on);
   const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
   const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack });
+  registerInteract(on, { socket, broadcast, addLog, sendState });
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {

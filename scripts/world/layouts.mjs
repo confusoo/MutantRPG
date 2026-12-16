@@ -3,6 +3,9 @@
 // the order of the names plus where the group arrives and where the stairs to
 // the basement are. Coordinates are authored here, once, and compiled to JSON.
 
+import { SCENE, DECOR, SOLID, TOWERS, WALKS, PLOTS, footprint } from '../../public/ark-scene.js';
+import { ARK_SCENE_EGGS } from './ark-eggs.mjs';
+
 // furniture sets by purpose
 const HOME = ['bed', 'table', 'chair', 'cabinet', 'stove', 'rug', 'lamp', 'clock'];
 const SHOP = ['crate', 'cabinet', 'sack', 'bottle', 'poster', 'crate', 'lamp', 'clock'];
@@ -30,31 +33,61 @@ export const LAYOUTS = {
     const env = 'arca';
     for (let y = 0; y < old.rows; y++) for (let x = 0; x < old.cols; x++) m.put(x, y, old.tiles[y * old.cols + x]);
     for (let y = 0; y < old.rows; y++) for (let x = 0; x < old.cols; x++) m.reserved.add(y * m.cols + x);
-    // river continues south, then bends east out of the map
-    m.river([[121, 96], [119, 108], [124, 122], [140, 132], [176, 136]], 6);
-    // east bank: dry grass with gardens
-    m.fill(128, 0, 48, 128, (x, y) => { if (m.get(x, y) === ',' && m.noise(x, y, 7) > 0.62) m.put(x, y, ';'); });
-    // palisade of the new districts, with gates on the roads
-    m.wallRing(4, 98, 112, 44, 'W', [['n', 58, 6], ['n', 20, 4], ['e', 14, 5], ['w', 20, 4]]);
-    m.wallRing(130, 4, 44, 118, 'W', [['w', 100, 6], ['w', 30, 4], ['s', 18, 5]]);
-    // roads: from the camp's south edge down through the gate, the river crossing, the east bank
-    m.path([[63, 90], [62, 100], [60, 112], [64, 126], [96, 128], [110, 120]], 3, '.');
-    m.path([[110, 120], [116, 115], [134, 105], [150, 96], [152, 60], [150, 20]], 3, '.');
-    m.path([[24, 100], [24, 118], [60, 118]], 3, '.');
-    m.bridge(113, 112, 22, 'h', 3);
-    // crop plots south-west: furrows with paths between
-    for (const [x, y, w, h] of [[8, 104, 14, 10], [8, 120, 14, 16], [30, 124, 22, 12], [76, 104, 20, 9]]) {
+    const fresh = (x, y) => x >= old.cols || y >= old.rows;
+    // The camp's wide river leaves the old map at its south edge: taper it
+    // down to the channel that runs south, then bends east out of the map.
+    m.river([[120, 100], [120, 108], [124, 122], [140, 132], [176, 136]], 6);
+    for (const [y, a, b] of [[96, 108, 127], [97, 110, 126], [98, 113, 125], [99, 115, 124], [100, 117, 123]])
+      for (let x = a - 2; x <= b + 2; x++) if (fresh(x, y)) m.soft(x, y, x < a || x > b ? '~' : 'w');
+    // The same ground as the camp: patches of green grass, brush, scorched
+    // earth and rubble, mud along the water, so the old edge shows no seam.
+    const inside = (x, y) => (x > 4 && x < 111 && y > 98 && y < 141) || (x > 130 && x < 173 && y > 4 && y < 121);
+    m.fill(0, 0, m.cols, m.rows, (x, y) => {
+      if (!fresh(x, y) || m.get(x, y) !== ',') return;
+      const n = m.noise(x, y, 7), k = m.noise(x + 40, y + 23, 4);
+      if (n < 0.3) m.put(x, y, ';');
+      else if (n > 0.74 && !inside(x, y)) m.put(x, y, '"');
+      else if (k > 0.82) m.put(x, y, k > 0.9 ? 's' : 'a'); // one rubble patch, darker at its heart (not a checkerboard of greys)
+    });
+    m.fill(0, 0, m.cols, m.rows, (x, y) => {
+      if (!fresh(x, y) || !',;"sar'.includes(m.get(x, y))) return;
+      let wet = false;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (m.get(x + i, y + j) === '~') wet = true;
+      if (wet && m.noise(x, y, 3) > 0.42) m.put(x, y, m.noise(x + 9, y, 2) > 0.7 ? 'j' : '%');
+      // the wild land outside the walls has trees, as the camp's edge does
+      else if (!inside(x, y) && (x < 3 || x > 173 || y > 141 || (x > 111 && x < 130 && y > 120)) && m.noise(x, y, 5) > 0.55 && (x * 5 + y * 3) % 4 === 0) m.put(x, y, (x + y) % 3 ? 'T' : 't');
+    });
+    // the palisades of the new districts, with gates on the roads
+    m.wallRing(4, 98, 108, 44, 'W', [['n', 58, 6], ['n', 20, 4], ['e', 14, 5], ['w', 20, 4]]);
+    m.wallRing(130, 4, 44, 118, 'W', [['w', 107, 5], ['w', 30, 4], ['s', 18, 5]]);
+    // roads: from the camp's south edge through the gate, the market street to
+    // the bridge, the east bank's long road past every house of note
+    m.path([[63, 90], [62, 100], [61, 112], [62, 126], [63, 129]], 3, '.');
+    m.path([[62, 116], [80, 116], [96, 116], [112, 113]], 3, '.');
+    m.path([[54, 126], [62, 124], [90, 124]], 3, '.');
+    m.path([[25, 99], [24, 118], [60, 118]], 3, '.');
+    m.path([[5, 119], [24, 118]], 3, '.');
+    m.path([[131, 113], [140, 108], [150, 98], [152, 70], [152, 56], [157, 50], [157, 40], [152, 32], [150, 20], [141, 19]], 3, '.');
+    m.path([[151, 27], [155, 27]], 3, '.');
+    m.path([[150, 100], [156, 103]], 3, '.');
+    m.path([[150, 122], [150, 125]], 3, '.');
+    m.bridge(112, 112, 19, 'h', 3);
+    // crop plots: furrows with paths between
+    for (const [x, y, w, h] of PLOTS) {
       m.rect(x, y, w, h, 'd');
       for (let yy = y + 1; yy < y + h; yy += 2) for (let xx = x + 1; xx < x + w - 1; xx++) { m.put(xx, yy, ';'); if ((xx + yy) % 5 === 0) m.prop('flower', xx, yy, 1, 1, 6); }
       m.prop('scarecrow', x + Math.floor(w / 2), y + Math.floor(h / 2), 1, 1, 4);
     }
-    // water collectors along the river and the market lane
-    for (const [x, y] of [[104, 100], [108, 106], [112, 98], [138, 108], [142, 112]]) { m.put(x, y, 'H'); m.prop('pump', x, y - 1, 1, 1, 5); m.prop('barrel', x + 1, y, 1, 1, 2); }
-    // a busy market under awnings, east of the south gate
-    for (let i = 0; i < 6; i++) { const x = 70 + i * 5, y = 114; m.put(x, y, 'D'); m.prop(m.pick(['crate', 'sack', 'bottle', 'pan']), x + 1, y + 1, 1, 1, i); m.put(x + 2, y, 'g'); }
-    m.label(78, 112, 'Mercado do Rio');
-    // guard posts on the palisade
-    for (const [x, y] of [[4, 98], [114, 98], [4, 140], [130, 4], [172, 4], [172, 118]]) { m.rect(x, y, 2, 2, 'n', true); m.prop('flag', x, y, 1, 1, 3); }
+    m.label(78, 114, 'Mercado do Rio');
+    // the corral's pen, fenced, with a gate towards the road
+    m.frame(64, 130, 12, 10, 'f');
+    for (const x of [68, 69, 70]) m.put(x, 130, '.');
+    // guard posts at the palisades' corners carry the watchtowers
+    for (const [x, y] of TOWERS) m.rect(x, y, 2, 2, 'n', true);
+    // plank walks and jetties over the mud and the water
+    for (const [x, y, n, dir] of WALKS) for (let i = 0; i < n; i++) m.put(dir === 'h' ? x + i : x, dir === 'h' ? y : y + i, 'k');
+    // car wrecks outside the workshop and beyond the walls
+    for (const [x, y] of [[166, 47], [169, 56], [134, 47], [119, 139], [2, 120]]) m.put(x, y, 'c');
     // improvised homes inside the walls
     houses(m, env, [[40, 102, 8, 6], [50, 102, 7, 6], [101, 130, 8, 7], [136, 70, 9, 7, 'w'], [136, 82, 9, 7, 'w'], [160, 88, 9, 7, 'w']], { wall: 'W', floor: 'N' });
     const out = [
@@ -67,6 +100,40 @@ export const LAYOUTS = {
       m.building({ env, name: names[6], x: 156, y: 22, w: 16, h: 12, wall: 'B', floor: 'N', layout: 'grid', door: 'w', props: OFFICE }),
       m.building({ env, name: names[7], x: 136, y: 8, w: 10, h: 10, wall: '#', floor: 'x', layout: 'hall', door: 's', props: ['antenna', 'console', 'satellite', 'journal', 'lamp'] }),
     ];
+    // the hand-drawn scenery (public/ark-scene.js): every solid piece blocks
+    // its whole footprint; an invisible prop there carries what it says and
+    // sells. Whatever small prop stood there gives way.
+    const doors = m.buildings.filter((b) => b.door).map((b) => b.door);
+    const take = (x, y, w, h) => {
+      for (let i = m.details.length - 1; i >= 0; i--) {
+        const d = m.details[i];
+        if (d.x < x + w && d.x + d.w > x && d.y < y + h && d.y + d.h > y) m.details.splice(i, 1);
+      }
+    };
+    const extra = (o = {}) => {
+      const out = Object.fromEntries(['look', 'shop', 'act'].filter((k) => o[k]).map((k) => [k, o[k]]));
+      // an egg's reveal lives server-side (scripts/world/ark-eggs.mjs), never in the public scene file
+      if (o.egg) out.look = { ...out.look, d: ARK_SCENE_EGGS[o.egg] };
+      return out;
+    };
+    for (const p of SCENE) {
+      const [kind, x, y, w, h, v, o] = p, solid = SOLID[kind] || 0;
+      for (const [cx, cy] of footprint(p)) {
+        const ch = m.get(cx, cy);
+        if (!',;"saro%jdTt.'.includes(ch) || ch === '.') console.warn(`arca: ${kind} at ${x},${y} covers '${ch}' at ${cx},${cy}`);
+        if (doors.some((d) => Math.abs(d.x - cx) <= 2 && Math.abs(d.y - cy) <= 2)) console.warn(`arca: ${kind} at ${x},${y} blocks a door`);
+        if (ch === 'T' || ch === 't') m.put(cx, cy, ',');
+      }
+      take(x, y, w, h);
+      m.prop(solid === 2 ? 'arkbig' : solid === 1 ? 'arklow' : 'arkspot', x, y, w, h, v);
+      Object.assign(m.details.at(-1), extra(o));
+    }
+    for (const [kind, x, y, v, o] of DECOR) {
+      if (!o?.look) continue;
+      take(x, y, 1, 1);
+      m.prop('arkspot', x, y, 1, 1, v);
+      Object.assign(m.details.at(-1), extra(o));
+    }
     return { out, start: old.start, stairs: null };
   },
 
@@ -186,7 +253,12 @@ export const LAYOUTS = {
   fabricas(m, names) {
     const env = 'fabricas';
     m.fill(0, 0, 176, 128, (x, y) => m.put(x, y, x > 10 && x < 170 && y > 6 && y < 122 ? 'l' : m.noise(x, y, 5) > 0.6 ? 'r' : '.'));
-    m.fill(0, 0, 176, 128, (x, y) => { if (m.noise(x + 40, y, 2) > 0.9) m.put(x, y, 'P'); else if (m.noise(x, y + 30, 4) > 0.84) m.put(x, y, 'r'); });
+    // the yard: oil stains where the trucks stood, weeds breaking the slabs, rubble drifts
+    m.fill(0, 0, 176, 128, (x, y) => {
+      if (m.noise(x + 40, y, 2) > 0.93) m.put(x, y, 'P');
+      else if (m.noise(x, y + 30, 4) > 0.84) m.put(x, y, 'r');
+      else if (m.get(x, y) === 'l' && m.noise(x + 90, y + 7, 6) > 0.7) m.put(x, y, m.noise(x, y, 2) > 0.55 ? '"' : ';');
+    });
     // the campus fence, the gate on the west road, the rail spur to the docks
     m.wallRing(10, 6, 160, 116, 'f', [['w', 52, 6], ['s', 30, 5]]);
     m.road([[0, 58], [40, 58], [40, 100], [140, 100]], 6, { mark: false });
