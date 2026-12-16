@@ -14,8 +14,9 @@ export function range(d, scale) {
 export function modifier(turn, kind, band) {
   return turn.holds ? 2 : kind === 'shoot' ? [-3, 0, -1, -2][band] + (turn.aim || 0) : 0;
 }
-export function budget(turn, down) {
-  const size = turn.fast ? 4 : 2,
+// drive: at the wheel every manoeuvre spent moving counts as two
+export function budget(turn, down, drive = false) {
+  const size = (turn.fast ? 4 : 2) * (drive ? 2 : 1),
     free = turn.stride || 0;
   const left = Math.max(0, 2 - (turn.strides || 0));
   return {

@@ -128,7 +128,10 @@ export class CombatFx {
 
   // ---------- attacks ----------
   attack(last, S) {
-    const A = this.tok(last.from),
+    // running someone down: the vehicle the driver sits in is what lunges
+    const ram = last.kind === 'ram';
+    const from = (ram && this.tok(last.from)?.t.ride) || last.from;
+    const A = this.tok(from),
       D = this.tok(last.to);
     if (!A || !D) return;
     const vx = D.x - A.x,
@@ -147,12 +150,14 @@ export class CombatFx {
     saurianAttack(this, last, A, D, ux, uy);
     if (!ranged) {
       // wind up, lunge, slash, come back
-      this.move(last.from, 620, (k) => {
+      this.move(from, 620, (k) => {
         const p = k < 0.22 ? -0.14 * ease.out(k / 0.22) : k < 0.42 ? -0.14 + 0.62 * ease.in((k - 0.22) / 0.2) : 0.48 * (1 - ease.inOut((k - 0.42) / 0.58));
         return { dx: ux * p, dy: uy * p };
       });
-      setTimeout(() => sfx('swing', panA), 120);
-      this.add(260, (ctx, k) => this.slash(ctx, D, ux, uy, k, tool?.key), 230);
+      if (ram) setTimeout(() => sfx('backfire', panA), 60);
+      else setTimeout(() => sfx('swing', panA), 120);
+      if (ram && last.hit) setTimeout(() => sfx('crash', panD), 260);
+      if (!ram) this.add(260, (ctx, k) => this.slash(ctx, D, ux, uy, k, tool?.key), 230);
       this.impact(last, D, ux, uy, hit, dmg, 280, panD);
     } else {
       const kindShot = tool?.key === 'bow' || tool?.key === 'crossbow' ? 'arrow' : tool?.key === 'flamer' ? 'flame' : 'bullet';

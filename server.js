@@ -30,6 +30,8 @@ import { registerVoice } from './voice.js';
 import { registerLore } from './lore.js';
 import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
 import { placePeople, registerArc } from './compendium.js';
+import { isVehicle, vehicleOf, moveVehicle, syncVehicles, travel } from './vehicles.js';
+import { sectorHooks } from './sectors.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -254,6 +256,9 @@ const items = createItemHelpers({ uid, addLog, broadcast: (r) => broadcast(r), e
 // Used by other features (e.g. sector maps) to hand a found thing to a player.
 export const giveLoot = items.giveLoot;
 
+// the group's vehicles drive along to the next sector
+sectorHooks.afterSwitch.push((room, from, to) => travel(room, from, to, (text) => addLog(room, { type: 'system', text })));
+
 // walking sends a step every ~180 ms per player: gather them into one update
 const FACING = ['down', 'left', 'right', 'up'];
 const soon = new Map();
@@ -279,6 +284,7 @@ function sendState(room, p, s) {
   s.emit('state', state);
 }
 function broadcast(room) {
+  syncVehicles(room);
   clearTimeout(soon.get(room.code));
   soon.delete(room.code);
   for (const s of live.get(room.code) || []) {
@@ -713,7 +719,39 @@ io.on('connection', (socket) => {
 
   on('token:move', {}, (room, p, { id, x, y, dir, step, tactical }) => {
     const override = p.isGM && !tactical;
-    const tok = room.tokens[id];
+    let tok = room.tokens[id];
+    // inside a vehicle: the driver's keys steer it, the others sit still
+    const car = vehicleOf(room, tok);
+    if (car && canTouch(p, tok)) {
+      if (car.veh.driver !== tok.id) {
+        broadcast(room);
+        return { error: 'Você está de passageiro. Desça ou assuma o volante.' };
+      }
+      tok = car;
+    }
+    if (isVehicle(tok)) {
+      const driver = room.tokens[tok.veh.driver];
+      if (!p.isGM && driver?.owner !== p.id) return { error: 'Só quem dirige move o veículo.' };
+      const nx = int(x, 0, room.map.cols - tok.size), ny = int(y, 0, room.map.rows - tok.size);
+      if (step && Math.max(Math.abs(nx - tok.x), Math.abs(ny - tok.y)) > 1) {
+        broadcast(room);
+        return { error: 'Too far: up to {n} squares per move.', args: { n: 1 } };
+      }
+      try {
+        const r = moveVehicle(room, p, tok, nx, ny, { step: !!step, override, march, dir: FACING.includes(dir) ? dir : null });
+        if (r.turned) return broadcastSoon(room);
+      } catch (err) {
+        broadcast(room);
+        return { error: err.message };
+      }
+      const sector = activeSector(room);
+      // the headlights: everyone inside sees around the vehicle
+      if (sector) for (const rid of tok.veh.riders) if (room.tokens[rid]) sectors.explore(room, sector, room.tokens[rid], p);
+      for (const text of tokenOnMap(room, tok) ? afterMove(room, tok) : []) addLog(room, { type: 'system', text });
+      if (step) broadcastSoon(room);
+      else broadcast(room);
+      return;
+    }
     if (!canTouch(p, tok)) return { error: 'Not your token.' };
     const nx = int(x, 0, room.map.cols - tok.size), ny = int(y, 0, room.map.rows - tok.size);
     if (FACING.includes(dir)) tok.dir = dir;
@@ -781,6 +819,8 @@ io.on('connection', (socket) => {
 
   on('token:remove', {}, (room, p, { id }) => {
     if (!canTouch(p, room.tokens[id])) return { error: 'Not your token.' };
+    // a vehicle taken off the map lets everyone out where it stood
+    for (const rid of room.tokens[id].veh?.riders || []) if (room.tokens[rid]) delete room.tokens[rid].ride;
     delete room.tokens[id];
     if (room.table?.npc) delete room.table.npc[id];
     talk.onMove(room); // a talk with a token that is gone ends

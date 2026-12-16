@@ -10,7 +10,8 @@ import { softSight, guardedAlpha } from './soft-light.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
-import { Walker, STEP_MS } from './walk.js';
+import { Walker, STEP_MS, VEH_STEP_MS } from './walk.js';
+import { beam } from './vehicles-data.js';
 import { CombatFx } from './combat-fx.js';
 import { isSaurian, saurianFrame, saurianSeed, saurianSig } from './saurian-art.js';
 import { step as stepSound } from './sfx.js';
@@ -73,7 +74,7 @@ export class MapView {
       const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= interval && canvas.clientWidth;
       this.walker.tick(now);
       this.chaseCam(now);
-      if (this.glides.size || this.fx.busy) this.dirty = true;
+      if (this.glides.size || this.fx.busy || this.vehicles?.busy) this.dirty = true;
       // the Saurians' idle loop: breathing, tail, blink, tongue
       if (this.state && !this.reducedMotion.matches && now - (this.saurAt || 0) > 100) {
         this.saurAt = now;
@@ -108,7 +109,7 @@ export class MapView {
     const before = new Map((this.state?.tokens || []).map((t) => [t.id, t]));
     for (const t of state.tokens) {
       this.serverPos.set(t.id, { x: t.x, y: t.y });
-      const own = this.walker.owns(t.id);
+      const own = this.walker.owns(t.id, t);
       if (own) Object.assign(t, own); // our own steps run ahead of the server
       const old = before.get(t.id);
       if (!own && old && (old.x !== t.x || old.y !== t.y) && Math.max(Math.abs(old.x - t.x), Math.abs(old.y - t.y)) <= 1)
@@ -195,19 +196,23 @@ export class MapView {
     }
     const n = (this.strides.get(id) || 0) + 1;
     this.strides.set(id, n);
-    this.glides.set(id, { fx, fy, start: now, n });
-    this.dirty = true;
-    // footsteps: loud for your own mutant, soft for the others; none while flying
     const tk = this.state?.tokens.find((x) => x.id === id);
-    if (tk && !this.state.table?.aura?.[id] && walks(tk.icon)) stepSound(tk.owner !== this.state.me);
+    // vehicles (and whoever rides in them) cover a square faster than feet
+    const ms = tk?.veh || tk?.ride ? VEH_STEP_MS : STEP_MS;
+    this.glides.set(id, { fx, fy, start: now, n, ms });
+    this.dirty = true;
+    if (tk?.veh) this.vehicles?.moved(tk);
+    // footsteps: loud for your own mutant, soft for the others; none while flying or riding
+    if (tk && !tk.ride && !this.state.table?.aura?.[id] && walks(tk.icon)) stepSound(tk.owner !== this.state.me);
   }
 
   // where a gliding token is drawn (in cells), or null when it stands still
   glidePos(id, now = performance.now()) {
     const g = this.glides.get(id), t = this.state?.tokens.find((x) => x.id === id);
     if (!g || !t) return null;
-    const k = Math.min(1, (now - g.start) / STEP_MS);
-    if (k >= 1 && now - g.start > STEP_MS + 90) {
+    const ms = g.ms || STEP_MS;
+    const k = Math.min(1, (now - g.start) / ms);
+    if (k >= 1 && now - g.start > ms + 90) {
       this.glides.delete(id);
       return null;
     }
@@ -313,7 +318,8 @@ export class MapView {
 
   tokenAt(w) {
     const toks = this.state?.tokens || [], g = this.g;
-    const under = toks.filter((t) => w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
+    // riders are inside their vehicle: tapping there picks the vehicle
+    const under = toks.filter((t) => !t.ride && w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
     // if a stack sits here, grab the token you can move rather than the one drawn on top
     for (let i = under.length - 1; i >= 0; i--) if (this.canMove(under[i])) return under[i];
     return under[under.length - 1] || null;
@@ -414,7 +420,14 @@ export class MapView {
     if (this.flash) this.dirty = true; // the tap ripple fades over a few frames
   }
 
-  canMove(t) { return this.state.isGM || t.owner === this.state.me || t.handler === this.state.me; }
+  canMove(t) {
+    if (t.veh) {
+      // the driver may drag their vehicle outside a conflict (keys work always)
+      const d = this.state.tokens.find((x) => x.id === t.veh.driver);
+      return this.state.isGM || (!this.state.table?.fight && d?.owner === this.state.me);
+    }
+    return this.state.isGM || t.owner === this.state.me || t.handler === this.state.me;
+  }
 
   down(e) {
     this.inspectStart = null;
@@ -565,7 +578,7 @@ export class MapView {
   // where a player's token may go this move on a sector map (null = anywhere)
   reachOf(t) {
     const sec = this.state.sector;
-    if (!sec || this.state.isGM) return null;
+    if (!sec || this.state.isGM || t.veh) return null;
     const { cols, rows } = this.state.map;
     const limit = this.state.table?.fight && this.tactics ? this.tactics.dragLimit(t) : (sec.moveLimit ?? 4);
     if (!limit && this.state.table?.fight) return new Map();
@@ -750,8 +763,14 @@ export class MapView {
         shade.addColorStop(.7,`rgba(${dark},.38)`);
         shade.addColorStop(.9,`rgba(${dark},.78)`);
         shade.addColorStop(1,`rgba(${dark},1)`);
-        ctx.fillStyle=shade;
-        ctx.fillRect(0,0,W,H);
+        // riding with the headlights on: the shade opens along the beam
+        const car = eye.ride && tokens.find(t => t.id === eye.ride);
+        const b = car && beam(car, map.lightRadius || 5);
+        if (b) this.beamShade(ctx, shade, b, car, dark, g, W, H);
+        else {
+          ctx.fillStyle=shade;
+          ctx.fillRect(0,0,W,H);
+        }
       }
       if (this.night) {
         ctx.save();
@@ -817,14 +836,17 @@ export class MapView {
     const order = tokens.map((t) => ({ t, p: this.glidePos(t.id, clock) })).sort((a, b) => (a.p?.y ?? a.t.y) + a.t.size - ((b.p?.y ?? b.t.y) + b.t.size));
     this.fx.drawUnder(ctx, g, clock);
     for (const { t, p } of order) {
+      if (t.ride && this.vehicles) continue; // drawn inside the vehicle
       const dragging = this.drag?.type === 'token' && this.drag.t.id === t.id;
       const o = dragging ? null : this.fx.offset(t.id, clock);
       const x = dragging ? this.drag.wx : ((p ? p.x : t.x) + (o?.dx || 0)) * g,
         y = dragging ? this.drag.wy : ((p ? p.y : t.y) + (o?.dy || 0)) * g;
       // two steps, each half a stride on one foot, then standing
       const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
-      this.drawToken(t, x, y, g * t.size, foot, o);
+      if (t.veh && this.vehicles) this.vehicles.draw(ctx, t, x, y, g, p, clock);
+      else this.drawToken(t, x, y, g * t.size, foot, o);
     }
+    this.vehicles?.over(ctx, g);
     this.tactics?.drawOver?.(ctx, g, this.cam.z);
     this.fx.drawOver(ctx, g, this.cam.z, clock);
     this.scene?.over?.(ctx, g, this.cam.z, order);
@@ -850,6 +872,54 @@ export class MapView {
   }
 
   // dynamic sight as a soft mask, rebuilt only when what the player sees changes
+  // The radial shade around the eye, with a cone cut out of it ahead of the
+  // car. Drawn at 8 px a square on a small canvas around the car, so the rest
+  // of the map only gets a flat dark fill.
+  beamShade(ctx, shade, b, car, dark, g, W, H) {
+    const at = this.glidePos(car.id) || car;
+    const hx = (at.x + car.size / 2) * g, hy = (at.y + car.size / 2) * g;
+    const half = (b.len + 2) * g, k = 8 / g;
+    const n = Math.ceil(half * 2 * k);
+    const c = this.beamCanvas ||= document.createElement('canvas');
+    if (c.width !== n) c.width = c.height = n;
+    const o = c.getContext('2d');
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.globalCompositeOperation = 'source-over';
+    o.globalAlpha = 1;
+    o.clearRect(0, 0, n, n);
+    // world coordinates on the small canvas; a gradient made on ctx paints here too
+    o.setTransform(k, 0, 0, k, -(hx - half) * k, -(hy - half) * k);
+    o.fillStyle = shade;
+    o.fillRect(hx - half, hy - half, half * 2, half * 2);
+    o.globalCompositeOperation = 'destination-out';
+    const L = b.len * g;
+    const cut = o.createRadialGradient(hx, hy, 0, hx, hy, L);
+    cut.addColorStop(0, 'rgba(0,0,0,1)');
+    cut.addColorStop(0.6, 'rgba(0,0,0,1)');
+    cut.addColorStop(0.85, 'rgba(0,0,0,.55)');
+    cut.addColorStop(1, 'rgba(0,0,0,0)');
+    o.fillStyle = cut;
+    // a full cone, then wider faint ones: a soft edge without canvas filters
+    for (const [w, a] of [[0, 1], [0.08, 0.4], [0.16, 0.4], [0.24, 0.35]]) {
+      o.globalAlpha = a;
+      o.beginPath();
+      o.moveTo(hx, hy);
+      o.arc(hx, hy, L, b.ang - b.half - w, b.ang + b.half + w);
+      o.closePath();
+      o.fill();
+    }
+    const bx = hx - half, by = hy - half, bw = half * 2;
+    ctx.save();
+    ctx.fillStyle = `rgb(${dark})`;
+    ctx.fillRect(0, 0, W, Math.max(0, by));
+    ctx.fillRect(0, by + bw, W, Math.max(0, H - by - bw));
+    ctx.fillRect(0, by, Math.max(0, bx), bw);
+    ctx.fillRect(bx + bw, by, Math.max(0, W - bx - bw), bw);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(c, bx, by, bw, bw);
+    ctx.restore();
+  }
+
   sightImage(map, dark = '13,11,8', blur = 2) {
     const { cols, rows, revealed } = map;
     // drawn every frame while walking: skip the signature when the sight is the same object

@@ -297,7 +297,10 @@ export function itemFrom(src, key, d, id) {
     const a = ARTIFACTS.find((x) => x.key === key);
     if (!a) return null;
     const { lo, hi, doses, ...rest } = a;
-    return sanitizeItem({ ...rest, src, bonusMax: a.bonus || 0, doses: doses === 'D6' ? d() : doses ?? null, understood: false }, id);
+    const made = sanitizeItem({ ...rest, src, bonusMax: a.bonus || 0, doses: doses === 'D6' ? d() : doses ?? null, understood: false }, id);
+    // a car, moped or motorboat found in the Zone needs a Gearhead before its engine runs
+    if (['car', 'moped', 'motorboat'].includes(key)) made.dead = true;
+    return made;
   }
   if (src === 'scrap') {
     const s = SCRAP.find((x) => x.key === key);

@@ -261,6 +261,7 @@ export function openUp(tiles, cols, rows, starts, minSize = 1) {
 // every click and theirs could no longer be dragged.
 export function blockedBy(tokens, tok, x, y) {
   const size = tok.size || 1;
-  return tokens.find((o) => o.id !== tok.id && !o.hidden &&
+  // someone riding in a vehicle is inside it: the vehicle is what takes space
+  return tokens.find((o) => o.id !== tok.id && !o.hidden && !o.ride &&
     x < o.x + (o.size || 1) && o.x < x + size && y < o.y + (o.size || 1) && o.y < y + size) || null;
 }

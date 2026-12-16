@@ -11,7 +11,8 @@ import { arena } from './public/camp.js';
 import { arkMap, residents, hatch } from './ark-map.js';
 import { blankSheet } from './sheet.js';
 import { LORE } from './zone-lore.js';
-import { checkMove, sight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
+import { beamCells } from './public/vehicles-data.js';
+import { checkMove, sight, lineOfSight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
 
 // The sector environments of the Zone (names as in the Brazilian edition's
 // "Criando a Zona" table). ruin/artifacts say what the environment usually has.
@@ -1146,6 +1147,8 @@ export const activeSector = (room) => (room.map.sectorId && room.sectors?.[room.
 
 // a token belongs to the map on the table: player tokens follow the group,
 // GM tokens (NPCs, threats) stay in the sector where they were placed
+// other features follow the group from sector to sector (vehicles.js)
+export const sectorHooks = { afterSwitch: [] };
 export const tokenOnMap = (room, tok) => {
   if (tok.owner || tok.handler) return true;
   if ((tok.sector ?? null) !== (room.map.sectorId ?? null)) return false;
@@ -1163,13 +1166,20 @@ export function currentLight(room, player) {
   const { cols, rows, lightRadius = 5 } = room.map;
   const sector = activeSector(room);
   const tiles = sector ? effective(sector.tiles, cols, sector.walls, campGround(sector)) : '';
-  const cells = {};
+  const cells = {}, lit = new Set();
   for (const token of Object.values(room.tokens)) {
     if (token.owner !== player.id || !tokenOnMap(room, token)) continue;
     const { clear } = sight(tiles, cols, rows, token, lightRadius, lightRadius);
     for (const key of clear) cells[key] = 1;
     for (let x = token.x; x < token.x + token.size; x++)
       for (let y = token.y; y < token.y + token.size; y++) cells[x + ',' + y] = 1;
+    // riding with the headlights on: the cone ahead is lit too
+    const car = token.ride && room.tokens[token.ride];
+    if (car?.veh && !lit.has(car.id)) {
+      lit.add(car.id);
+      const see = (x0, y0, x1, y1) => lineOfSight(tiles, cols, rows, x0, y0, x1, y1);
+      for (const key of beamCells(car, lightRadius, cols, rows, see)) cells[key] = 1;
+    }
   }
   return cells;
 }
@@ -1320,6 +1330,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       room.map.revealed = cl.revealed || {};
     }
     clampTokens(room);
+    if (cur?.id !== next?.id) for (const h of sectorHooks.afterSwitch) h(room, cur, next);
   }
 
   // reveal around a token and pick up anything hidden next to it

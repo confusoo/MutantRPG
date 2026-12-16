@@ -24,6 +24,7 @@ import {
 } from './mesa-core.js';
 import { gap, range, modifier, budget, coverAt } from './public/tactics.js';
 import { weapon, protectionLayers } from './public/combat-stats.js';
+import { ramTarget, crash, rideRoll, shell, wearGear, strikeVehicle, isVehicle, keepVehicle } from './vehicles.js';
 export function initiative(r, entries) {
   const groups = new Map();
   for (const x of entries) {
@@ -44,9 +45,11 @@ function sort(list) {
 }
 // step = one square walked with the keyboard or joystick: one manoeuvre pays
 // for a stride of 2 squares (4 when fast), the same rate as a drag
-export function march(r, p, t, x, y, step = false) {
+export function march(r, p, t, x, y, step = false, veh = null, dist = null) {
   const f = r.table?.fight;
-  if (!f || p.isGM || (x === t.x && y === t.y)) return;
+  // t is the one whose turn pays; body is what moves (the token, or the vehicle it drives)
+  const body = veh || t;
+  if (!f || p.isGM || (x === body.x && y === body.y)) return;
   const b = f.turn[t.id],
     s = fightActor(r, t.id);
   fail(
@@ -60,13 +63,15 @@ export function march(r, p, t, x, y, step = false) {
     'Aguarde seu turno ou resolva a ação.',
   );
   const sec = activeSector(r);
-  const { size, free, max } = budget(b, down(s));
+  const { size, free, max } = budget(b, down(s), !!veh);
   // search as far as the budget reaches (a fast mutant with a spare step can pass 8)
-  const distance = sec
-    ? reachable(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, t, Math.max(1, max)).get(
-        x + ',' + y,
-      )
-    : Math.max(Math.abs(x - t.x), Math.abs(y - t.y));
+  const distance =
+    dist ??
+    (sec
+      ? reachable(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, body, Math.max(1, max)).get(
+          x + ',' + y,
+        )
+      : Math.max(Math.abs(x - body.x), Math.abs(y - body.y)));
   fail(distance > 0 && distance <= max && (!step || distance === 1), 'Manobras insuficientes.');
   const n = Math.max(0, Math.ceil((distance - free) / size));
   if (n > b.moves) b.action = false;
@@ -95,7 +100,9 @@ function startRound(r, entries) {
   r.campaign.init.turn = 0;
   f.active = entries[0].id;
 }
-function attackRoll(s, q, def = false) {
+function attackRoll(s, q, def = false, r = null) {
+  // running someone down: Agility + Move + the vehicle's Gear Bonus
+  if (!def && q.kind === 'ram') return rideRoll(s, r.tokens[q.veh], q.mod);
   const key = def ? 'fight' : q.kind;
   const tool = q.hold ? null : weapon(s, key);
   fail(tool || key === 'fight', 'Equipe um item compatível.');
@@ -105,10 +112,12 @@ function attackRoll(s, q, def = false) {
   a.damage = tool?.dmg || (has(s, 'Golpe surpresa') ? 2 : 1);
   return a;
 }
-export function protect(s, b, amount, ranged, die = d6) {
+export function protect(s, b, amount, ranged, die = d6, car = null) {
   const report = [];
   const layers = [
     ...(ranged && b.cover ? [{ pt: 'Cobertura', prot: b.cover, cover: true }] : []),
+    // inside a vehicle, its shell takes the blow first
+    ...(car ? [car.veh] : []),
     ...protectionLayers(s),
   ];
   for (const i of layers) {
@@ -156,7 +165,9 @@ function result(r, q) {
     describe([...opts, ...def]),
   ];
   const strike = (s, target, to, n, choices, ranged) => {
-    const x = protect(target, f.turn[to], n, ranged);
+    const car = shell(r, to);
+    const x = protect(target, f.turn[to], n, ranged, d6, car);
+    if (car) keepVehicle(r, car);
     if (to === q.to) q.damage = x.amount;
     out.push(...x.report, target.name + ' −' + x.amount + ' FOR' + hurt(target, 'str', x.amount, true));
     effect(s, target, f.turn[to === q.to ? q.from : q.to], choices);
@@ -305,13 +316,15 @@ export function conflict(r, p, z) {
         else db.debt = true;
         q.defense = attackRoll(target, q, true);
       }
-      q.attack = attackRoll(s, q);
+      q.attack = attackRoll(s, q, false, r);
       q.step = q.defense ? 'guard' : 'attack';
       return z.defend ? 'Defesa declarada • dados simultâneos' : 'Rolagem revelada';
     }
     const a = defender ? q.defense : q.attack;
     if (z.op === 'press') {
       push(defender ? target : s, a);
+      // the vehicle's dice: each 1 on them costs it a step of Gear Bonus
+      if (a.veh) wearGear(r, a.veh, a.gearDamage);
       return 'Rolagem forçada • ' + a.successes + ' sucesso(s)';
     }
     fail(z.op === 'resolve');
@@ -321,7 +334,7 @@ export function conflict(r, p, z) {
       return 'Defesa resolvida • ' + describe(q.dChoices);
     }
     q.aChoices = picks(
-      q.kind === 'shoot' || q.hold || f.turn[q.to].holds || f.turn[q.to].heldBy
+      q.kind === 'shoot' || q.kind === 'ram' || q.hold || f.turn[q.to].holds || f.turn[q.to].heldBy
         ? attackOptions.slice(0, -1)
         : attackOptions,
       z.list,
@@ -417,6 +430,45 @@ export function conflict(r, p, z) {
   fail(z.op === 'attack' && b.action && !down(s) && !s.prone, 'Sem ação disponível ou personagem caído.');
   const to = z.to,
     T = actor(to);
+  // at the wheel: run someone down, or ram another vehicle
+  if (z.kind === 'ram') {
+    fail(!b.holds && !b.heldBy, 'Resolva o agarrão.');
+    if (isVehicle(t[to])) {
+      b.action = false;
+      return crash(r, p, k, to);
+    }
+    const { v } = ramTarget(r, p, k, to);
+    fail(T && f.turn[to] && !down(T) && tokenVisible(r, t[to], p), 'Selecione um alvo ativo.');
+    fail(!t[to].ride, 'Quem está dentro de um veículo: bata no veículo.');
+    b.action = false;
+    const q = (f.pending = { id: id(), from: k, to, kind: 'ram', armed: true, hold: false, step: 'react', mod: 0, veh: v.id });
+    if (f.turn[to].defended || f.turn[to].heldBy || f.turn[to].holds) {
+      q.attack = attackRoll(s, q, false, r);
+      q.step = 'attack';
+    }
+    return s.name + ' acelera contra ' + T.name + (q.step === 'react' ? ' • aguardando defesa' : ' • dados na mesa');
+  }
+  // a blow or a shot at a vehicle itself: its armor, then its Gear Bonus
+  if (isVehicle(t[to])) {
+    const kind = z.kind;
+    fail(['fight', 'shoot'].includes(kind) && !b.holds && !b.heldBy);
+    fail(t[to].id !== t[k].ride, 'Você está dentro dele.');
+    const tool = weapon(s, kind),
+      d = range(gap(t[k], t[to]), f.scale);
+    fail(d <= (tool ? ['arm', 'near', 'short', 'long'].indexOf(tool.range || 'arm') : 0), 'Fora de alcance.');
+    if (kind === 'shoot') {
+      fail(tool && !b.reload[tool.id], 'Prepare o equipamento antes de agir.');
+      if (tool.ammo) change(s, 'bullets', -1);
+      if (tool.src !== 'artifact' || tool.key === 'bow') b.reload[tool.id] = true;
+    }
+    b.action = false;
+    const a = attackRoll(s, { kind, mod: modifier(b, kind, d) });
+    b.aim = 0;
+    const out = strikeVehicle(r, t[to], a, s.name);
+    consume(s, a);
+    f.last = { id: id(), from: k, to, kind, attack: a, defense: null, hit: out.hit, damage: out.damage, lines: out.lines };
+    return out.lines.join(' · ');
+  }
   fail(
     to !== k &&
       T &&
