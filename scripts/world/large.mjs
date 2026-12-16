@@ -26,5 +26,5 @@ export const LARGE = {
   esp_outra_arca: [['bus', 100, 108, 8], ['bus', 112, 108, 9], ['car', 30, 50, 8], ['car', 160, 80, 9], ['truck', 40, 108, 8], ['firebarrel', 70, 74, 0], ['watertower', 140, 76, 9], ['cart', 110, 86, 1]],
   esp_culto_nova: [['altar', 112, 72, 0], ['bigtree', 150, 20, 7], ['bigtree', 20, 110, 8], ['cart', 30, 80, 2], ['watertower', 150, 66, 9]],
   esp_helldrivers: [['bike', 60, 56, 0], ['bike', 64, 56, 1], ['bike', 68, 56, 0], ['truck', 126, 84, 1], ['car', 56, 80, 4], ['car', 160, 76, 8], ['bus', 150, 106, 9], ['firebarrel', 30, 70, 0], ['tank', 160, 46, 8]],
-  esp_castelo: [['throne', 137, 59, 0], ['boat', 30, 40, 2], ['boat', 24, 120, 3], ['cart', 20, 80, 1], ['stall', 92, 74, 1], ['stall', 98, 64, 2], ['firebarrel', 22, 50, 0]],
+  esp_castelo: [['throne', 139, 57, 0], ['boat', 30, 40, 2], ['boat', 24, 120, 3], ['cart', 20, 80, 1], ['stall', 92, 74, 1], ['stall', 98, 64, 2], ['firebarrel', 22, 50, 0]],
 };

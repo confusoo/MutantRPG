@@ -9,6 +9,7 @@ import {WORLD_PROPS} from '../public/world-art.js';
 import {STORIES} from './world/stories.mjs';
 import {LARGE} from './world/large.mjs';
 import {SPECIAL_NAMES} from './world/special.mjs';
+import {buildSpecialFloors} from './world/special-floors.mjs';
 import {generateSector} from '../sectors.js';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 const specs = [
@@ -60,12 +61,26 @@ for(let si=0;si<specs.length;si++){
    const i=details.findIndex(d=>d.type==='vine'&&d.x===112&&d.y===76);
    if(i>=0)details.splice(i,1);
  }
+ // the special sectors' own floors, up and down (scripts/world/special-floors.mjs):
+ // their stairs on the surface, with room around them and nothing standing on them
+ const inside=env.startsWith('esp_')?buildSpecialFloors(env,cols,rows,si):null;
+ if(inside)for(const st of inside.surface){
+  const tally={};
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const c=m.get(st.x+dx,st.y+dy);if(c&&!'#BvhWUCXSgKeyFDmcQJOfEwL'.includes(c))tally[c]=(tally[c]||0)+1;}
+  const fl=Object.entries(tally).sort((p,q)=>q[1]-p[1])[0]?.[0]||'x';
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if('#BvhWUCXSgKeyFDmcQJOfEw'.includes(m.get(st.x+dx,st.y+dy)))m.put(st.x+dx,st.y+dy,fl);
+  m.put(st.x,st.y,'L');
+  for(let i=details.length-1;i>=0;i--){const d=details[i];if(st.x>=d.x-1&&st.x<=d.x+d.w&&st.y>=d.y-1&&st.y<=d.y+d.h){for(let y=d.y;y<d.y+d.h;y++)for(let x=d.x;x<d.x+d.w;x++)if('QJ'.includes(m.get(x,y)))m.put(x,y,fl);details.splice(i,1);}}
+  for(let i=secrets.length-1;i>=0;i--){const c=secrets[i];if(Math.abs(c.x-st.x)<=1&&Math.abs(c.y-st.y)<=1){c.x+=c.x>=st.x?2:-2;}}
+  labels.push({x:st.x,y:st.y-1,text:(st.up?'▲ ':'▼ ')+st.name});
+ }
  // Make every authored chamber reachable while keeping its outline.
  let cells=openUp(m.cells.join(''),cols,rows,[start]).split('');
  const floors=[];
  floors.push({level:0,name:'Superfície',tiles:'',items:[],labels,details,buildings,secrets,revealed:{}});
  // Permanent floors under the building that explains them (scripts/world/basements.mjs).
- const below=buildBasements(env,cols,rows,ground,si,out,name);
+ if(inside){const f0=inside.surface.find(f=>!f.up)||inside.surface[0];floors[0].start={x:f0.x,y:f0.y};floors.push(...inside.floors);}
+ const below=inside?{floors:[],stairs:[]}:buildBasements(env,cols,rows,ground,si,out,name);
  if(below.floors.length){
   const up=below.stairs[0].up;
   // the stairs and the squares around them stay clear of furniture

@@ -72,6 +72,15 @@ const ENV = process.argv[3] || 'esp_outra_arca';
     await gm.locator('#lore [data-moment]').first().click();
     await gm.waitForTimeout(1500);
     await gm.screenshot({ path: path.join(OUT, `4-momento-${ENV}.png`) });
+    // every floor of the place, seen by the player: the GM takes the group up and down
+    await pl.evaluate(() => document.querySelector('#lore')?.setAttribute('hidden', ''));
+    const floors = null;
+    const list = floors || JSON.parse(require('fs').readFileSync(`maps/${ENV}.json`)).floors.map((f) => ({ level: f.level, name: f.name }));
+    for (let i = 1; i < list.length; i++) {
+      await emit('sector:floor', { op: 'switch', index: i });
+      await pl.waitForTimeout(1600);
+      await pl.screenshot({ path: path.join(OUT, `5-andar-${list[i].level}-${ENV}.png`) });
+    }
     side.close();
   } catch (e) {
     problems.push('step failed: ' + e.message.split('\n')[0]);

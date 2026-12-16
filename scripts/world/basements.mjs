@@ -17,12 +17,6 @@ const KINDS = {
   garage: { floor: '_', layout: 'hall', props: ['engine', 'tire', 'barrel', 'toolbox', 'sign'] },
   flooded: { floor: '~', layout: 'grid', props: ['pump', 'valve', 'pipe', 'net', 'boat'] },
   cave: { floor: '.', layout: 'cave', props: ['stone', 'mushroom', 'bone', 'candle', 'skull'] },
-  // the special sectors' own rooms below
-  pens: { floor: 'x', layout: 'cells', props: ['chain', 'bucket', 'bedroll', 'chain', 'lamp'] },
-  cold: { floor: 'I', layout: 'hall', props: ['chain', 'table', 'bucket', 'lamp', 'chain'] },
-  silo: { floor: 'x', layout: 'hall', props: ['console', 'pipe', 'gauge', 'valve', 'lamp', 'ladder'] },
-  temple: { floor: 'x', layout: 'wings', props: ['candle', 'books', 'statue', 'candle', 'bedroll', 'console'] },
-  hold: { floor: 'x', layout: 'cells', props: ['crate', 'chain', 'pipe', 'lamp', 'rope'] },
 };
 
 // env -> levels. under: index of the landmark whose stairs lead down; link: a
@@ -41,12 +35,7 @@ export const BASEMENTS = {
   ruinas_deterioradas: [{ name: 'Plataforma do metrô', under: 7, kind: 'vault', link: 1, linkKind: 'cellar', tunnel: 'rail' }],
   ruinas_encobertas: [{ name: 'Banco de sementes', under: 7, kind: 'lab' }],
   ruinas_intactas: [{ name: 'Ala subterrânea', under: 1, kind: 'lab' }, { name: 'Morgue', under: 1, kind: 'crypt' }],
-  // the special sectors, as in the rulebook (scripts/world/special.mjs)
-  esp_estacao: [{ name: 'Reservatórios dos Puros', under: 3, kind: 'flooded', link: 0, linkKind: 'bunker', linkName: 'Túnel da Sala de Controle' }, { name: 'Saguão dos poços', under: 3, kind: 'flooded' }],
-  esp_outra_arca: [{ name: 'Porão da torre', under: 0, kind: 'pens', link: 6, linkKind: 'garage', linkName: 'Garagem dos ônibus blindados' }, { name: 'Sala fria', under: 0, kind: 'cold' }],
-  esp_culto_nova: [{ name: 'Templo subterrâneo', under: 0, kind: 'temple', link: 7, linkKind: 'silo', linkName: 'Poço do míssil' }, { name: 'Sala de lançamento', under: 0, kind: 'lab' }],
-  esp_helldrivers: [{ name: 'Subsolo do espólio', under: 0, kind: 'garage', link: 7, linkKind: 'vault', linkName: 'Porão do galpão' }, { name: 'Subsolo dos acorrentados', under: 0, kind: 'pens' }],
-  esp_castelo: [{ name: 'Conveses inferiores', under: 6, kind: 'hold', link: 0, linkKind: 'flooded', linkName: 'Porão alagado do mercado', tunnel: 'water' }, { name: 'Vigas submarinas', under: 6, kind: 'flooded' }],
+  // the special sectors have hand-drawn floors instead: scripts/world/special-floors.mjs
 };
 
 const clear = (m, x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ('#BvhWUCXSgKeyFDmcQJ'.includes(m.get(x + dx, y + dy)) && (dx || dy)) m.put(x + dx, y + dy, m.get(x, y) === 'L' ? 'x' : m.get(x, y)); };
@@ -80,7 +69,7 @@ export function buildBasements(env, cols, rows, ground, si, out, title) {
     clue(main.clue, 0);
     if (level.link !== undefined) {
       const t = out[level.link];
-      const room = carve(m, env, t, level.linkKind, level.linkName || (level.linkKind === 'cave' ? 'Caverna' : 'Porão · ' + t.name));
+      const room = carve(m, env, t, level.linkKind, (level.linkKind === 'cave' ? 'Caverna' : 'Porão · ' + t.name));
       clue(room.clue, 1);
       // the tunnel between the two: walls, then a walkway (water or rails along it)
       const a = [b.x + Math.floor(b.w / 2), b.y + Math.floor(b.h / 2)], z = [t.x + Math.floor(t.w / 2), t.y + Math.floor(t.h / 2)];
