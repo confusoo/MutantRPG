@@ -205,6 +205,6 @@ export function sceneLights(tiles, cols) {
   // the workshop works late: its skylights glow
   for (const x of [139, 144, 149]) out.push([x, 46, 2.6, 'window']);
   // torches at the gates
-  for (const [x, y] of [[61, 99], [68, 99], [111, 111], [111, 117], [129, 110], [129, 116], [147, 122], [153, 122], [23, 99], [28, 99]]) out.push([x + 0.5, y + 0.2, 4.6, 'torch']);
+  for (const [x, y] of [[61, 99], [68, 99], [110, 111], [110, 117], [129, 110], [129, 116], [147, 122], [153, 122], [23, 99], [28, 99]]) out.push([x + 0.5, y + 0.2, 4.6, 'torch']);
   return out;
 }
