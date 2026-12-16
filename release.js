@@ -5,6 +5,8 @@ import path from 'node:path';
 // Update these notes when shipping a feature. A code-only deploy still gets
 // a distinct build ID and a summary of the areas changed since the last visit.
 const notes = [
+  ['Menu do mutante', 'Tecla C (ou o retrato no canto do mapa no celular): inventário com o personagem e o que ele veste, árvore de perícias e talentos, mutações, bancada e ficha, tudo numa janela no meio da tela.'],
+  ['Dados na tela e animações', 'Os dados rolam em 3D na tela (☣ no 1, ☢ no 6). Ataques corpo a corpo e à distância, e cada mutação, têm animação e som. Asas de Inseto faz o personagem voar até pousar.'],
   ['Dados de Mutante', 'No combate e no histórico, os dados exibem os símbolos do livro junto do valor numérico.'],
   ['Noite na Arca', 'Em Mesa → Mapa, acenda as tochas, as fogueiras e os refletores da arena. A noite pode ser usada com ou sem iluminação dinâmica.'],
   ['Iluminação dinâmica', 'Em Mesa → Mapa, o mestre pode limitar a visão de cada jogador a um raio de 1 a 30 casas. O caminho volta a escurecer ao sair de vista.'],

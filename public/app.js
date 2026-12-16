@@ -11,6 +11,8 @@ import { initSounds } from './sounds.js';
 import { initBlackjack } from './blackjack-ui.js';
 import { initTalk } from './talk-ui.js';
 import { initVoice } from './voice-ui.js';
+import { initCharMenu } from './charmenu.js';
+import { watchRolls } from './roll-watch.js';
 import { ICONS, ROLE_ICON, iconSvg, iconById } from './tokens.js';
 import { ATTRS, SKILLS, ROLES, CONDITIONS } from '/shared/sheet.js';
 import { t, setLang, getLang, onLang, translateDom, langSwitchHtml } from './i18n.js';
@@ -115,7 +117,10 @@ const mapView = new MapView($('#map'), {
   paintFog: (cells, reveal) => send('fog:set', { cells, reveal }),
   notice: (msg, vars) => toast(msg, vars),
 });
+window.__mv = mapView; // for browser checks (scripts/*-review.cjs)
 socket.on('map:bg', ({ dataUrl }) => mapView.setBg(dataUrl));
+// screenshot scripts (scripts/menu-review.cjs) steer the camera through this
+if (params.has('review')) window.__zt = { mapView };
 socket.on('ping', ({ x, y, color }) => mapView.addPing(x, y, color));
 function setTool(tool) {
   $$('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === tool));
@@ -157,8 +162,12 @@ socket.on('state', (state) => {
   talk.update();
   voice.update();
   mesa.render(S);
+  charMenu.render();
+  renderFab();
+  watchRolls(S);
   shop?.render();
   interact?.update();
+  scene?.render();
   translateDom();
 });
 
@@ -459,7 +468,7 @@ function viewCenterCell() {
   return { x: Math.floor(w.x / S.map.grid), y: Math.floor(w.y / S.map.grid) };
 }
 function iconGrid(sel) {
-  const groups = { role: 'Roles', threat: 'Zone threats', people: 'People', phenomenon: 'Phenomena', marker: 'Markers' };
+  const groups = { role: 'Roles', threat: 'Zone threats', monster: 'Monstros', boss: 'Chefes', people: 'People', phenomenon: 'Phenomena', marker: 'Markers' };
   return Object.entries(groups).map(([g, label]) => `<div class="ig-group"><span class="muted">${t(label)}</span><div class="ig-row">${ICONS.filter((i) => i.group === g && (S.isGM || i.id !== 'companion'))
     .map((i) => `<button type="button" class="ig ${i.id === sel ? 'on' : ''}" data-icon="${i.id}" title="${esc(t(i.name))}" style="--c:${i.color}">${iconSvg(i.id, 34)}</button>`).join('')}</div></div>`).join('');
 }
@@ -607,7 +616,10 @@ socket.on('handout', (h) => {
 $('#handout-close').onclick = () => $('#handout').classList.add('hidden');
 
 // ---------- tabs ----------
-function showTab(name) {
+function showTab(name, raw = false) {
+  // players manage their mutant in the centre window instead of the side sheet
+  if (name === 'sheet' && !raw && S && !S.isGM && S.sheets[S.me]) return charMenu.open('tree');
+  charMenu.close();
   mesa.close();
   $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   $$('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== 'tab-' + name));
@@ -631,6 +643,25 @@ setLang(getLang());
 
 const itemsUI = initItems({ $, $$, esc, send, toast, showTab, getState: () => S, socket, loadPool });
 const bag = initBag({ $, esc, send, toast, getState: () => S, items: itemsUI });
+const charMenu = initCharMenu({ $, esc, send, toast, getState: () => S, items: itemsUI, showTab, sheetTab: () => showTab('sheet', true) });
+// phones and tablets: a portrait button over the map opens the character window
+const fab = document.createElement('button');
+fab.id = 'cm-fab';
+fab.type = 'button';
+fab.title = 'Personagem (C)';
+fab.hidden = true;
+$('#mapwrap').append(fab);
+fab.onclick = () => charMenu.open('inv');
+function renderFab() {
+  const s = S && !S.isGM && S.sheets[S.me];
+  fab.hidden = !s;
+  if (!s) return;
+  const key = (s.avatar || '') + s.role + s.name;
+  if (fab.dataset.key !== key) {
+    fab.dataset.key = key;
+    fab.innerHTML = avatarHtml(s, 'av-sm') + '<span>Mutante</span>';
+  }
+}
 // phones: the side panel starts right under the top bar, whatever its real height (notch, wrapping)
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--top-h', e.target.getBoundingClientRect().height + 'px')).observe($('.topbar'), { box: 'border-box' });
 $('#bag-open').onclick = () => bag.open();
@@ -643,7 +674,10 @@ $('#rules-open').onclick = () => rules.open();
 import { initMesa } from './mesa-ui.js';
 import { initShop } from './shop-ui.js';
 import { initInteract } from './interact-ui.js';
+import { initScene } from './scene-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
+// the GM's scene: enemies from presets, effects, events on the map, weather
+const scene = initScene({ $, esc, send, toast, getState: () => S, mapView, viewCenterCell, setTool, socket });
 // the GM taps El Tigre on the map: set his prize and how many hands he deals.
 // Any other NPC: the GM opens its dialogue; a player standing next to it talks to it.
 {

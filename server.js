@@ -27,6 +27,7 @@ import { registerTalk, talkView } from './talk.js';
 import { registerInteract, shopVisit, publicDetails, rumourFor } from './interact.js';
 import { SHOPS, sells } from './public/shops.js';
 import { registerVoice } from './voice.js';
+import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -196,7 +197,9 @@ function view(room, p, socket) {
     tokens: Object.values(room.tokens)
       .filter((t) => tokenOnMap(room, t) && tokenVisible(room, t, p, light))
       // players only learn that an NPC has something to say, never the script itself
-      .map((t) => (p.isGM || (!t.talk && !t.talkDone) ? t : (({ talk, talkDone, ...rest }) => ({ ...rest, talks: !!talk }))(t))),
+      .map((t) => (p.isGM || (!t.talk && !t.talkDone) ? t : (({ talk, talkDone, ...rest }) => ({ ...rest, talks: !!talk }))(t)))
+      // an effect marked secret (the voices) shows only to its player and the GM
+      .map((t) => tokenForView(t, p)),
     log: room.log.filter((e) => !e.secret || p.isGM || e.by === p.id),
     map: { ...map, hasBg: !!bg },
     handoutTs: room.handout?.ts || null,
@@ -204,6 +207,7 @@ function view(room, p, socket) {
     ...sectorData,
     bj: bjView(room, p),
     talk: talkView(room, p, (t) => tokenOnMap(room, t) && tokenVisible(room, t, p, light)),
+    scene: sceneView(room, p, light),
   };
 }
 
@@ -650,6 +654,7 @@ io.on('connection', (socket) => {
   const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack });
   registerInteract(on, { socket, broadcast, addLog, sendState });
   registerVoice(io, socket, { live, room: (code) => rooms[code] });
+  registerScene(on, { broadcast, addLog, uid, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {
@@ -722,6 +727,15 @@ io.on('connection', (socket) => {
       broadcast(room); // put the token back where it was on every screen
       return rule;
     }
+    // roots, a net, a grabbing tree: a stuck token frees itself first (scene:free)
+    if (!p.isGM && isStuck(tok) && (nx !== tok.x || ny !== tok.y)) {
+      broadcast(room);
+      return { error: 'Você está preso! Use "Soltar-se" (gasta uma ação).' };
+    }
+    if (!override && tokenOnMap(room, tok) && solidAt(room, tok, nx, ny)) {
+      broadcast(room);
+      return { error: 'Entulho bloqueia a passagem.' };
+    }
     if (!override && tokenOnMap(room, tok) && blockedBy(Object.values(room.tokens).filter((o) => tokenOnMap(room, o)), tok, nx, ny)) {
       broadcast(room);
       return { error: 'That square is taken.' };
@@ -739,6 +753,8 @@ io.on('connection', (socket) => {
     const before = JSON.stringify([room.bj, room.talks, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length]);
     if (sector) sectors.explore(room, sector, tok, p);
     talk.onMove(room);
+    // walked into roots, fire, a rot cloud…
+    for (const text of tokenOnMap(room, tok) ? afterMove(room, tok) : []) addLog(room, { type: 'system', text });
     // a plain step is sent a moment later with the next ones; a find or a deal goes out at once
     if (step && before === JSON.stringify([room.bj, room.talks, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length])) broadcastSoon(room);
     else broadcast(room);

@@ -177,6 +177,7 @@ function result(r, q) {
     id: q.id,
     from: q.from,
     to: q.to,
+    kind: q.kind,
     attack: a,
     defense: d,
     hit,
@@ -280,6 +281,7 @@ export function conflict(r, p, z) {
     release(r, true);
     c.phase = f.before === 'combat' ? 'encounter' : f.before;
     m.fight = null;
+    m.aura = {};
     i.list = [];
     i.round = i.turn = 0;
     return 'Conflito encerrado';
