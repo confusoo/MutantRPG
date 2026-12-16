@@ -367,3 +367,9 @@ export function setSfxVolume(v) {
 }
 export const sfxVolume = () => volume;
 export const motionReduced = () => reduced.matches;
+// other files bring their own effects (the Saurians' hisses, saurian-fx.js),
+// built from the same blocks and silenced by the same mute
+export function addSfx(more) {
+  Object.assign(FX, more);
+}
+export const sfxKit = { tone: (o) => tone(o), noise: (o) => noise(o), panned: (x) => panned(x), rnd };

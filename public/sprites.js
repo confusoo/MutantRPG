@@ -1,4 +1,5 @@
 import { isMonster, monsterCanvas, monsterGrid } from './monster-art.js';
+import './saurian-art.js'; // registers the Saurians' art with the monsters
 // Hand-pixelled 32x32 miniatures. The same indexed pixels drive the board and picker.
 const inks = {
   k: '16151c',
