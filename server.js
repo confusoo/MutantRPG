@@ -27,6 +27,7 @@ import { registerTalk, talkView } from './talk.js';
 import { registerInteract, shopVisit, publicDetails, rumourFor } from './interact.js';
 import { SHOPS, sells } from './public/shops.js';
 import { registerVoice } from './voice.js';
+import { registerLore } from './lore.js';
 import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -655,6 +656,7 @@ io.on('connection', (socket) => {
   registerInteract(on, { socket, broadcast, addLog, sendState });
   registerVoice(io, socket, { live, room: (code) => rooms[code] });
   registerScene(on, { broadcast, addLog, uid, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
+  registerLore(on, { broadcast, addLog, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {

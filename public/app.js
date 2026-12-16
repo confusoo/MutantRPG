@@ -168,6 +168,7 @@ socket.on('state', (state) => {
   shop?.render();
   interact?.update();
   scene?.render();
+  lore?.update();
   translateDom();
 });
 
@@ -675,6 +676,7 @@ import { initMesa } from './mesa-ui.js';
 import { initShop } from './shop-ui.js';
 import { initInteract } from './interact-ui.js';
 import { initScene } from './scene-ui.js';
+import { initLore } from './lore-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
 // the GM's scene: enemies from presets, effects, events on the map, weather
 const scene = initScene({ $, esc, send, toast, getState: () => S, mapView, viewCenterCell, setTool, socket });
@@ -693,6 +695,8 @@ $('#mv-bench').onclick = () => mesa.show('bench');
 const shop = initShop({ $, esc, send, toast, getState: () => S });
 const interact = initInteract({ $, esc, send, toast, getState: () => S, mapView, shop });
 document.addEventListener('shop:open', (ev) => shop.open(ev.detail));
+// the place's story: arrival card, 📜 journal, GM moments and ambient sound
+const lore = initLore({ $, esc, send, toast, getState: () => S, socket, getCode: () => code });
 
 // Returning players see the current release before the creation dialog.
 initNews().finally(() => {

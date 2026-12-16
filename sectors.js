@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { arena } from './public/camp.js';
 import { arkMap, residents, hatch } from './ark-map.js';
 import { blankSheet } from './sheet.js';
+import { LORE } from './zone-lore.js';
 import { checkMove, sight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
 
 // The sector environments of the Zone (names as in the Brazilian edition's
@@ -1188,6 +1189,9 @@ export function sectorView(room, p, light = currentLight(room, p)) {
       out.sector.floor = 0;
       out.sector.labels = (s.labels || []).filter(l => !l.secret && (light || !room.map.fog || room.map.revealed[l.x+','+l.y] === 1));
     }
+    // in the other places, the names of what the players have already seen
+    if (s.env !== 'arca' && !p.isGM)
+      out.sector.labels = (s.labels || []).filter(l => !l.secret && (light ? light[l.x+','+l.y] === 1 : !room.map.fog || room.map.revealed[l.x+','+l.y] === 1));
     if (out.sector.camp) {
       // Keep old settlements compatible without rewriting the saved labels.
       const visible = (x,y) => p.isGM || !!light || !room.map.fog || room.map.revealed[x+','+y] === 1;
@@ -1217,6 +1221,25 @@ export function sectorView(room, p, light = currentLight(room, p)) {
 // Socket handlers. ctx gives the server helpers this module needs.
 export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind }) {
   function populate(room,s) {
+    // the people of a special sector stand where the book puts them, hidden
+    // from the players until the GM shows them (zone-lore.js gm.npcs[].token)
+    if (s.env?.startsWith('esp_')) {
+      for (const n of LORE[s.env]?.gm?.npcs || []) {
+        const k = n.token;
+        if (!k) continue;
+        const id=uid();
+        room.tokens[id]={id,x:k.x,y:k.y,label:n.name,icon:k.icon,level:k.level||0,sector:s.id,owner:null,size:1,hidden:true,color:'#9a6b3a',loreNpc:true};
+        if (room.table?.npc) {
+          const npc=blankSheet(n.name);
+          [npc.attrs.str,npc.attrs.agi,npc.attrs.wit,npc.attrs.emp]=k.attrs||[3,3,3,3];
+          for (const [sk,v] of Object.entries(k.skills||{})) if (sk in npc.skills) npc.skills[sk]=v;
+          npc.gear=k.gear||''; npc.mutations=k.mutations||'';
+          npc.notes=[n.role,n.wants].filter(Boolean).join(' — ');
+          room.table.npc[id]=npc;
+        }
+      }
+      return;
+    }
     if (s.env !== 'arca') return;
     for (const [x,y,label,icon,level=0] of residents) {
       const id=uid();

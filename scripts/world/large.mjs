@@ -21,11 +21,10 @@ export const LARGE = {
   ruinas_deterioradas: [['firebarrel', 76, 106, 0], ['cart', 60, 90, 2], ['bus', 70, 100, 9], ['truck', 120, 100, 8], ['bigtree', 40, 80, 8]],
   ruinas_encobertas: [['firebarrel', 56, 76, 0], ['bigtree', 40, 40, 1], ['bigtree', 100, 60, 0], ['bigtree', 70, 100, 2], ['car', 120, 30, 9], ['bus', 50, 70, 9]],
   ruinas_intactas: [['car', 56, 45, 1], ['car', 105, 45, 3], ['car', 56, 85, 0], ['car', 105, 85, 4], ['bus', 60, 42, 0], ['stall', 66, 66, 2]],
-  esp_estacao: [['pod', 70, 27, 0], ['pod', 76, 27, 2], ['pod', 82, 27, 8], ['pod', 88, 27, 1], ['pod', 140, 100, 9], ['pod', 150, 100, 0],
-    ['tank', 110, 110, 0], ['tank', 116, 110, 1]],
-  esp_outra_arca: [['firebarrel', 152, 36, 0], ['firebarrel', 30, 104, 9], ['cart', 146, 36, 1], ['watertower', 40, 30, 9], ['stall', 150, 30, 0], ['stall', 156, 30, 2], ['truck', 30, 110, 8]],
-  esp_culto_nova: [['altar', 94, 30, 0], ['altar', 146, 36, 1], ['bigtree', 40, 110, 2], ['bigtree', 50, 118, 0]],
-  esp_helldrivers: [['firebarrel', 34, 56, 0], ['firebarrel', 80, 112, 8], ['firebarrel', 140, 34, 0], ['bike', 30, 25, 0], ['bike', 36, 25, 1], ['bike', 42, 25, 0], ['bike', 140, 26, 1], ['truck', 74, 120, 8],
-    ['truck', 90, 120, 9], ['bus', 100, 124, 9], ['car', 30, 50, 8]],
-  esp_castelo: [['firebarrel', 46, 106, 0], ['cart', 52, 112, 1], ['throne', 58, 39, 0], ['watertower', 170, 20, 9], ['stall', 40, 110, 1]],
+  // the special sectors (special.mjs): what the rulebook puts there
+  esp_estacao: [['pod', 134, 46, 0], ['pod', 92, 70, 2], ['tank', 128, 100, 8], ['watertower', 160, 56, 9], ['boat', 40, 90, 3], ['bigtree', 84, 36, 7]],
+  esp_outra_arca: [['bus', 100, 108, 8], ['bus', 112, 108, 9], ['car', 30, 50, 8], ['car', 160, 80, 9], ['truck', 40, 108, 8], ['firebarrel', 70, 74, 0], ['watertower', 140, 76, 9], ['cart', 110, 86, 1]],
+  esp_culto_nova: [['altar', 112, 72, 0], ['bigtree', 150, 20, 7], ['bigtree', 20, 110, 8], ['cart', 30, 80, 2], ['watertower', 150, 66, 9]],
+  esp_helldrivers: [['bike', 60, 56, 0], ['bike', 64, 56, 1], ['bike', 68, 56, 0], ['truck', 126, 84, 1], ['car', 56, 80, 4], ['car', 160, 76, 8], ['bus', 150, 106, 9], ['firebarrel', 30, 70, 0], ['tank', 160, 46, 8]],
+  esp_castelo: [['throne', 137, 59, 0], ['boat', 30, 40, 2], ['boat', 24, 120, 3], ['cart', 20, 80, 1], ['stall', 92, 74, 1], ['stall', 98, 64, 2], ['firebarrel', 22, 50, 0]],
 };
