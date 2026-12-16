@@ -224,18 +224,18 @@ addArt({ ...stand, ...ART }, { ...SIZES, happyson: 2, seedmother: 3 }, ['seedmot
 
 // the token picker's entries for these (the Saurians' own come with their art)
 export const ARC_ICONS = [
-  { id: 'scrappirate', name: 'Pirata da Sucata', group: 'threat', color: '#2e6a70' },
+  { id: 'scrappirate', name: 'Pirata da Sucata', group: 'arc', color: '#2e6a70' },
   { id: 'piratecaptain', name: 'Capitã Marola', group: 'boss', color: '#a8302a' },
-  { id: 'silveroracle', name: 'O Oráculo', group: 'people', color: '#8a8494' },
+  { id: 'silveroracle', name: 'O Oráculo', group: 'arc', color: '#8a8494' },
   { id: 'eggdrone', name: 'Zelador do Ovo', group: 'monster', color: '#6a7280' },
-  { id: 'gardener', name: 'Dona Celina', group: 'people', color: '#4a7034' },
-  { id: 'rootthrall', name: 'Manso', group: 'threat', color: '#4a7034' },
-  { id: 'arkkid', name: 'Criança da Arca', group: 'people', color: '#b5643e' },
+  { id: 'gardener', name: 'Dona Celina', group: 'arc', color: '#4a7034' },
+  { id: 'rootthrall', name: 'Manso', group: 'arc', color: '#4a7034' },
+  { id: 'arkkid', name: 'Criança da Arca', group: 'arc', color: '#b5643e' },
   { id: 'seedmother', name: 'Coração da Semente', group: 'boss', color: '#6a1a30' },
-  { id: 'happydad', name: 'Seu Osvaldo Feliz', group: 'threat', color: '#4a7a4a' },
-  { id: 'happymom', name: 'Dona Dalva Feliz', group: 'threat', color: '#b8507a' },
+  { id: 'happydad', name: 'Seu Osvaldo Feliz', group: 'arc', color: '#4a7a4a' },
+  { id: 'happymom', name: 'Dona Dalva Feliz', group: 'arc', color: '#b8507a' },
   { id: 'happygran', name: 'Vovó Zuleica', group: 'boss', color: '#7a4a7a' },
-  { id: 'happygirl', name: 'Cleidinha', group: 'people', color: '#e0a828' },
+  { id: 'happygirl', name: 'Cleidinha', group: 'arc', color: '#e0a828' },
   { id: 'happyson', name: 'Junior', group: 'monster', color: '#3a5a8a' },
   { id: 'cocoon', name: 'Casulo', group: 'marker', color: '#6a4a24' },
 ];

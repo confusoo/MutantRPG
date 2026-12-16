@@ -70,6 +70,13 @@ const SHOTS = [
       await gm.waitForTimeout(1800);
       await gm.screenshot({ path: `${OUT}/${name}.png` });
     }
+    // the GM reads the guide of the place on the table
+    await gm.click('[data-tab="zone"]').catch(() => {});
+    await gm.evaluate(() => document.querySelector('[data-sg="arc-lore"]')?.scrollIntoView());
+    await gm.click('[data-sg="arc-lore"]').catch((e) => problems.push('no guide button: ' + e.message));
+    await gm.waitForTimeout(500);
+    await gm.screenshot({ path: `${OUT}/13-roteiro-do-mestre.png` });
+    await gm.keyboard.press('Escape');
     // a player walks up to Kesh on the island and talks
     console.log(await emit('atlas:open', { env: 'cz_saurios', open: true }));
     await emit('sector:floor', { op: 'switch', index: 0 });

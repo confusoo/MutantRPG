@@ -78,6 +78,25 @@ const ENV_NAME = Object.fromEntries([...ENVS, ...SPECIALS, ['arca','Arca do Povo
 const PACK_SEEDS = { campo: 1101, cratera: 1202, deserto: 1303, fabricas: 1404, mata_densa: 1505, mata_morta: 1606, matagal: 1707, pantano: 1808, povoado: 1909, ruinas_desabando: 2010, ruinas_deterioradas: 2111, ruinas_encobertas: 2212, ruinas_intactas: 2313 };
 const KINDS = [['artifact', 'Artifact'], ['scrap', 'Scrap'], ['grub', 'Grub'], ['water', 'Water'], ['bullets', 'Bullets'], ['threat', 'Threat'], ['note', 'Marker']];
 
+// the GM's guide to a Compêndio da Zona I place, in a dialog over the table
+function showArcLore(L) {
+  const e = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const list = (a) => `<ul>${(a || []).map((x) => `<li>${e(x)}</li>`).join('')}</ul>`;
+  let d = document.getElementById('arc-lore');
+  if (!d) { d = document.createElement('dialog'); d.id = 'arc-lore'; d.className = 'arc-lore'; document.body.appendChild(d); }
+  d.innerHTML = `<form method="dialog"><button class="btn arc-x" aria-label="Fechar">✕</button></form>
+    <h3>📜 ${e(L.name)}</h3><p class="arc-arrival"><i>${e(L.arrival)}</i></p>
+    <p><b>Objetivo:</b> ${e(L.goal)}</p>
+    <h4>O que está acontecendo</h4><p>${e(L.gm.situation)}</p>
+    <h4>Quem está lá</h4><ul>${L.gm.npcs.map((n) => `<li><b>${e(n.name)}</b> · ${e(n.role)} · <i>${e(n.where)}</i><br>${e(n.wants)}</li>`).join('')}</ul>
+    <h4>Passos dos jogadores</h4>${list(L.objectives)}
+    <h4>Eventos</h4>${list(L.gm.events)}
+    <h4>Finais possíveis</h4>${list(L.gm.endings)}
+    <h4>Pista do Éden</h4><p>${e(L.gm.eden)}</p>
+    <h4>Rumores (levam a outros locais)</h4>${list(L.rumors.map((r) => r.text))}`;
+  d.showModal();
+}
+
 export function initSectors({ $, $$, esc, send, toast, mapView, getState, setTool }) {
   const S = () => getState();
   let catalog=[];
@@ -191,6 +210,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
       mapView.focusCell(Math.floor(((e.clientX - r.left) / r.width) * m.cols), Math.floor(((e.clientY - r.top) / r.height) * m.rows));
       return;
     }
+    if (act === 'arc-lore') { send('arc:lore', { env: S().sector.templateId }).then((r) => (r?.lore ? showArcLore(r.lore) : toast(r?.error || 'Sem roteiro.'))); return; }
     if (act === 'restore') {
       // say exactly what the restore will change before doing it
       const id = S().sector.id;
@@ -307,6 +327,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     cur.innerHTML = `
       <h4>${esc(sec.name)}</h4>
       ${sec.templateId?`<button class="btn" data-sg="restore">Restaurar terreno original</button>`:''}
+      ${sec.arc?`<button class="btn on" data-sg="arc-lore">📜 Roteiro do Compêndio</button>`:''}
       <div class="row">${(sec.labels||[]).map(l=>`<button class="btn" data-sg="landmark" data-x="${l.x}" data-y="${l.y}">${esc(l.text)}</button>`).join('')}</div>
       <div class="grid2">
         <label>${t('Sector name')}<input data-sf="name" value="${esc(sec.name)}" maxlength="40" /></label>

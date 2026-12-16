@@ -26,3 +26,12 @@ export function placePeople(room, s, uid) {
     }
   }
 }
+
+// The GM's guide to a Compêndio place (compendium-lore.js): only the GM asks.
+import { ARC_LORE } from './compendium-lore.js';
+export function registerArc(on) {
+  on('arc:lore', { gm: true }, (_room, _p, { env } = {}) => {
+    const lore = ARC_LORE[String(env || '')];
+    return lore ? { ok: true, lore } : { error: 'Sem roteiro para este local.' };
+  });
+}

@@ -131,3 +131,13 @@
   #scene { top: 0; right: 0; bottom: 0; left: 0; width: auto; border-radius: 0; z-index: 9; }
   .sc-table input[type='number'] { width: 46px !important; font-size: 15px !important; }
 }
+
+/* the GM's guide to a Compêndio da Zona I place */
+dialog.arc-lore { max-width: min(720px, 94vw); max-height: 86vh; overflow: auto; background: #1c1a17; color: #e8dfc8; border: 2px solid #8a6a3c; border-radius: 6px; padding: 18px 22px; font-size: 15px; line-height: 1.45; }
+dialog.arc-lore::backdrop { background: #0009; }
+dialog.arc-lore h3 { margin: 0 0 8px; color: #f2c14e; }
+dialog.arc-lore h4 { margin: 14px 0 4px; color: #d8a860; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; }
+dialog.arc-lore ul { margin: 0; padding-left: 18px; }
+dialog.arc-lore li { margin: 3px 0; }
+dialog.arc-lore .arc-x { position: sticky; float: right; top: 0; }
+dialog.arc-lore .arc-arrival { color: #c8bc9c; }

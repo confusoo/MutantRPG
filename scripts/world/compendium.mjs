@@ -321,8 +321,7 @@ export const LAYOUTS = {
     for (let y = 18; y < 68; y += 7) { m.put(38, y, 'T'); m.put(97, y, 'T'); }
     for (let x = 40; x < 60; x += 2) m.prop('flower', x, 42, 1, 1, x % 10);
     for (let x = 38; x < 60; x += 4) m.prop('flower', x, 38, 1, 1, (x + 3) % 10);
-    for (let x = 76; x < 84; x++) m.prop('rope', x, 34, 1, 1, 0);
-    m.prop('sack', 78, 35, 1, 1, 2); m.prop('sack', 82, 35, 1, 1, 4);
+    m.prop('sack', 78, 35, 1, 1, 2); m.prop('sack', 82, 35, 1, 1, 4); m.prop('bucket', 80, 35, 1, 1, 0);
     for (const [x, y] of [[84, 28], [88, 28], [92, 28]]) m.prop('cage', x, y, 1, 1, 6);
     m.prop('table', 66, 38, 1, 1, 0); m.prop('chair', 65, 38, 1, 1, 0); m.prop('chair', 67, 38, 1, 1, 0);
     m.prop('stove', 62, 37, 1, 1, 3);
