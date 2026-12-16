@@ -15,6 +15,8 @@
 // `token` (special sectors only) places that person on the map when the GM
 // opens the place: { x, y, icon, attrs: [str, agi, wit, emp], skills: {...}, gear, mutations }.
 
+import { ARC_LORE } from './compendium-lore.js';
+
 export const LORE = {
   // ------------------------------------------------------------ the Ark
   arca: {
@@ -314,6 +316,9 @@ export const LORE = {
     gm: { situation: 'Setor de mistério; parte do fio do 047 (campanha do mestre).', npcs: [], events: ['Uma máquina liga sozinha.'], eden: 'A torre pode receber a transmissão do Toca-fitas em pedaços, sem as coordenadas.' },
   },
 };
+
+// the Compêndio da Zona I places (compendium-lore.js) share the same shape
+Object.assign(LORE, ARC_LORE);
 
 // the public part for players; everything for the GM
 export function loreFor(env, isGM) {
