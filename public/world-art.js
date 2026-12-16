@@ -8,6 +8,7 @@
 // The build (scripts/world/kit.mjs) puts a blocking ground mark under the whole
 // footprint of a solid prop ('Q' for 1, 'J' for 2), so the art and the rules
 // cover the same squares. `only` names the places a prop is made for.
+import { arkRoof } from './ark-art.js';
 const R = (cat, solid = 0, w = 1, h = 1, only) => ({ cat, solid, w, h, ...(only ? { only } : {}) });
 export const PROP_INFO = {
   // furnishings
@@ -51,6 +52,9 @@ export const PROP_INFO = {
   watertower: R('large', 1, 3, 3), press: R('machine', 2, 2, 2, ['fabricas']), tank: R('large', 2, 2, 2),
   cart: R('vehicle', 1, 2, 1), altar: R('large', 1, 2, 1, ['esp_culto_nova']), bike: R('vehicle', 1, 2, 1, ['esp_helldrivers']),
   throne: R('large', 1, 2, 2, ['esp_castelo']), pod: R('machine', 2, 2, 2, ['esp_estacao']),
+  // the Arca's hand-drawn scenery (public/ark-art.js paints it with the ground):
+  // these only carry its footprint and its look / shop / act fields
+  arkbig: R('building', 2, 1, 1, ['arca']), arklow: R('building', 1, 1, 1, ['arca']), arkspot: R('mark', 0, 1, 1, ['arca']),
 };
 export const WORLD_PROPS = Object.keys(PROP_INFO);
 export const PROP_CATEGORIES = [...new Set(WORLD_PROPS.map((k) => PROP_INFO[k].cat))];
@@ -94,6 +98,7 @@ const wear = (k, v, x, y, w, h) => {
 };
 
 const ART = {
+  arkbig() {}, arklow() {}, arkspot() {},
   // ---------------------------------------------------------- furnishings
   bed(k, v) {
     const cl = CLOTH[v % 5];
@@ -865,10 +870,26 @@ export function paintProp(c, p, scale = 16) {
   c.restore();
 }
 export function drawDetails(ctx, details, scale = 16) { for (const p of details || []) paintProp(ctx, p, scale); }
-export function drawRoofs(ctx, buildings, g, tokens, isGM) {
+export function drawRoofs(ctx, buildings, g, tokens, isGM, unit = 0) {
+  // The GM sees inside every house, but on the Arca the roofs stay while the
+  // map is seen from far (one cell under ~28 screen px), so the overview shows
+  // a town and not a floor plan; they fade out as the GM zooms in.
+  const gmAlpha = Math.max(0, Math.min(1, (40 - unit) / 12));
   for (const b of buildings || []) {
     const inside = tokens.some((t) => t.x >= b.x && t.x < b.x + b.w && t.y >= b.y && t.y < b.y + b.h);
-    if (inside || isGM) continue;
+    const ark = b.id?.startsWith('arca-');
+    if (inside || (isGM && (!ark || !gmAlpha))) continue;
+    // the Arca's roofs are drawn sheet by sheet (ark-art.js), over a shadow
+    const art = ark && arkRoof(b);
+    if (art) {
+      const a0 = ctx.globalAlpha;
+      if (isGM) ctx.globalAlpha = a0 * gmAlpha;
+      ctx.fillStyle = 'rgba(16,10,12,0.32)'; ctx.fillRect((b.x + 0.35) * g, (b.y + b.h) * g, b.w * g, 0.45 * g); ctx.fillRect((b.x + b.w) * g, (b.y + 0.35) * g, 0.3 * g, (b.h + 0.1) * g);
+      ctx.drawImage(art, b.x * g, b.y * g, b.w * g, b.h * g);
+      ctx.globalAlpha = a0;
+      continue;
+    }
+    if (isGM) continue;
     ctx.fillStyle = ['#635848', '#576261', '#705348'][b.roof % 3]; ctx.fillRect(b.x * g, b.y * g, b.w * g, b.h * g);
     ctx.strokeStyle = '#282d2a88'; ctx.lineWidth = g * 0.06;
     for (let y = b.y + 1; y < b.y + b.h; y++) { ctx.beginPath(); ctx.moveTo(b.x * g, y * g); ctx.lineTo((b.x + b.w) * g, y * g); ctx.stroke(); }

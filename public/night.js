@@ -1,4 +1,5 @@
 import { arena, camp } from './camp.js';
+import { sceneOn, sceneLights } from './ark-scene.js';
 
 // Positions on the existing paths. Torch posts are scenery, not movement blockers.
 const posts = [
@@ -25,6 +26,8 @@ export function campLights(tiles, cols) {
     if(p.kind==='tent')add(p.x+.5,p.y+.53,1.95,'window',.045);
     if(p.kind==='stall')add(p.x+.5,p.y+.35,4,'market',.03);
   }
+  // the new districts of the atlas Arca: windows, stalls, fire pits, towers
+  if(sceneOn(cols,Math.floor(tiles.length/cols)))for(const [x,y,radius,kind] of sceneLights(tiles,cols))add(x,y,radius,kind,kind==='fire'?.09:kind==='torch'?.085:kind==='lamp'?.04:.03);
   const cx=arena.x+.5,cy=arena.y+.5;
   add(cx,cy,12,'arena');
   add(cx,cy-4.3,6,'arena');
