@@ -4,6 +4,7 @@ import { drawDetails } from './world-art.js';
 // variants so large maps don't look stamped. Nothing here comes from an image.
 import { camp as props, rnd, hash } from './camp.js';
 import { paintCamp, campLayer } from './camp-art.js';
+import { paintArk } from './ark-art.js';
 export const T = 16;
 const VARIANTS = 4;
 
@@ -627,6 +628,7 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details, 
     }
   if (camp) {
     paintCamp(ctx, at, rnd, hash, tiles, cols);
+    paintArk(ctx, at, tiles, cols, rows);
     const draw = campLayer(tiles, cols, rnd, hash);
     if (layers) layers.push(draw);
     else draw(ctx, T);

@@ -432,9 +432,11 @@ export function campLayer(tiles, cols, seeded, hash) {
     const scale = propWidth(prop) / dimensions[kind][0];
     props.push({ sprite, left: x + 0.5 - 56 * scale, top: y + 13 / 16 - 68 * scale, scale });
   }
-  return (ctx, cell) => {
+  return (ctx, cell, view) => {
     arenaFloor(ctx, cell);
     for (const { sprite, left, top, scale } of props) {
+      // off screen: skip (the camp has a few hundred of these)
+      if (view && (left > view.right || top > view.bottom || left + sprite.width * scale < view.left || top + sprite.height * scale < view.top)) continue;
       ctx.drawImage(sprite, left * cell, top * cell, sprite.width * scale * cell, sprite.height * scale * cell);
     }
   };

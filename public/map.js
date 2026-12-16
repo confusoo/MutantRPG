@@ -1,5 +1,6 @@
 import { drawRoofs } from './world-art.js';
 import { animLayer } from './world-anim.js';
+import { arkAnim } from './ark-anim.js';
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
@@ -58,13 +59,13 @@ export class MapView {
     let interval = 90, frameStart;
     const loop = (now) => {
       // Only throttle decorative flicker, never input, movement or state.
-      if (frameStart !== undefined && this.night && !document.hidden) {
+      if (frameStart !== undefined && (this.night || this.animSeen) && !document.hidden) {
         const elapsed = now - frameStart;
         if (elapsed > 45) interval = Math.min(500, interval + 80);
         else if (elapsed < 25) interval = Math.max(90, interval - 10);
       }
       frameStart = undefined;
-      const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= (this.night ? interval : 90) && canvas.clientWidth;
+      const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= interval && canvas.clientWidth;
       this.walker.tick(now);
       this.chaseCam(now);
       if (this.glides.size) this.dirty = true;
@@ -135,7 +136,7 @@ export class MapView {
       this.groundKey = key;
       this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
       this.hover = null;
-      this.anim = sec ? animLayer(sec, state.map.cols) : null;
+      this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols) : animLayer(sec, state.map.cols)) : null;
       this.animSeen = 0;
       this.layers = [];
       const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
@@ -596,10 +597,10 @@ export class MapView {
         if (chunk.canvas) ctx.drawImage(chunk.canvas, chunk.x * g, chunk.y * g, chunk.w * g, chunk.h * g);
         else this.dirty = true;
       }
-      for (const draw of this.layers) draw(ctx, g);
+      for (const draw of this.layers) draw(ctx, g, view);
       // flames, lamp glow, bubbles: still when the device asks for less motion
       if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
-      drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM);
+      drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM,g*this.cam.z);
       ctx.imageSmoothingEnabled = true;
     } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
     else {
