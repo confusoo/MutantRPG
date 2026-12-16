@@ -110,9 +110,38 @@ function fireArt(p, ev, frame) {
   }
 }
 
+// the Compêndio da Zona I events: a fishing net, the tide coming in
+function netArt(p, ev, frame) {
+  const W = ev.w * PX, H = ev.h * PX, sway = frame % 2;
+  for (let y = 2; y < H - 2; y++)
+    for (let x = 2; x < W - 2; x++) {
+      const a = (x + y + sway) % 7 === 0, b = (x - y + 70 + sway) % 7 === 0;
+      if (a || b) p.dot(x, y, a && b ? '#5e4024' : '#c8b078');
+    }
+  for (let x = 2; x < W - 2; x += 9) { p.rect(x, 1, 3, 3, '#e8d8a0'); p.rect(x, H - 4, 3, 3, '#e8d8a0'); } // floats and sinkers
+}
+function tideArt(p, ev, frame) {
+  const W = ev.w * PX, H = ev.h * PX;
+  for (let y = 0; y < H; y += 2)
+    for (let x = 0; x < W; x += 2) {
+      const nx = (x - W / 2) / (W / 2), ny = (y - H / 2) / (H / 2);
+      if (nx * nx + ny * ny > 1) continue;
+      const wave = Math.sin((x + frame * 3) / 5 + Math.sin(y / 7) * 2) > 0.75;
+      p.rect(x, y, 2, 2, wave ? '#b2ffffaa' : (x + y) % 4 ? '#267479aa' : '#41a0a0aa');
+    }
+}
+function pollenArt(p, ev, frame) {
+  cloudArt(p, ev, frame, '#f0e08a77', '#c8b04a55');
+  const W = ev.w * PX, H = ev.h * PX;
+  for (let k = 0; k < ev.w * ev.h * 6; k++) {
+    const x = (rnd(ev.id, k) * W + frame * (k % 3)) % W, y = (rnd(ev.id, k + 99) * H + frame * 2) % H;
+    p.dot(x, y, k % 2 ? '#fff0a0' : '#d8e060');
+  }
+}
+
 const artCache = new Map();
 function eventCanvas(ev, frame, grow) {
-  const animated = ['fogo', 'nuvem', 'gas', 'lama', 'raizes'].includes(ev.kind);
+  const animated = ['fogo', 'nuvem', 'gas', 'lama', 'raizes', 'rede', 'vapor', 'polen', 'mare'].includes(ev.kind);
   const g = Math.round(grow * 4) / 4;
   const f = ev.kind === 'raizes' ? frame % 2 : animated ? frame % 8 : 0;
   const key = `${ev.id}:${ev.w}:${ev.h}:${f}:${g}`;
@@ -126,6 +155,10 @@ function eventCanvas(ev, frame, grow) {
   else if (ev.kind === 'lama') mudArt(p, ev, f);
   else if (ev.kind === 'escombros') rubbleArt(p, ev);
   else if (ev.kind === 'sombra') darkArt(p, ev);
+  else if (ev.kind === 'rede') netArt(p, ev, f);
+  else if (ev.kind === 'vapor') cloudArt(p, ev, f, '#c0ff8a88', '#6ad04a66');
+  else if (ev.kind === 'polen') pollenArt(p, ev, f);
+  else if (ev.kind === 'mare') tideArt(p, ev, f);
   if (['raizes', 'escombros'].includes(ev.kind)) p.outline();
   const c = gridCanvas(p.g);
   if (artCache.size > 400) artCache.clear();
@@ -133,11 +166,17 @@ function eventCanvas(ev, frame, grow) {
   return c;
 }
 
+// the Compêndio events make a sound once, when they appear
+const EVENT_SOUND = { rede: 'net', mare: 'tide', polen: 'pollen', vapor: 'steam' }, heard = new Set();
 export function drawEvents(ctx, g, events, now, isGM) {
   const frame = Math.floor(now / 140);
   for (const ev of events) {
     const base = EVENTS[ev.kind];
     if (!base) continue;
+    if (EVENT_SOUND[ev.kind] && !heard.has(ev.id)) {
+      heard.add(ev.id);
+      if (Date.now() - (ev.at || 0) < 5000) import('./sfx.js').then((m) => m.sfx(EVENT_SOUND[ev.kind])).catch(() => {});
+    }
     const grow = ease((Date.now() - (ev.at || 0)) / 1400);
     const X = ev.x * g, Y = ev.y * g, W = ev.w * g, H = ev.h * g;
     ctx.save();

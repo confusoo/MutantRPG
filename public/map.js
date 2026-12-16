@@ -1,5 +1,6 @@
 import { drawRoofs } from './world-art.js';
 import { animLayer } from './world-anim.js';
+import { arcAmbient } from './compendium-anim.js';
 import { arkAnim } from './ark-anim.js';
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
@@ -11,6 +12,7 @@ import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS } from './walk.js';
 import { CombatFx } from './combat-fx.js';
+import { isSaurian, saurianFrame, saurianSeed, saurianSig } from './saurian-art.js';
 import { step as stepSound } from './sfx.js';
 import { spotList, spotAt, cellBox, spotTitle } from './spots.js';
 import { SHOPS } from './shops.js';
@@ -72,6 +74,15 @@ export class MapView {
       this.walker.tick(now);
       this.chaseCam(now);
       if (this.glides.size || this.fx.busy) this.dirty = true;
+      // the Saurians' idle loop: breathing, tail, blink, tongue
+      if (this.state && !this.reducedMotion.matches && now - (this.saurAt || 0) > 100) {
+        this.saurAt = now;
+        const sig = saurianSig(this.state.tokens, now);
+        if (sig !== this.saurSig) {
+          this.saurSig = sig;
+          if (sig) this.dirty = true;
+        }
+      }
       if (this.dirty || this.pings.length || flicker) {
         frameStart = now;
         const idle = this.night && !this.dirty && !this.pings.length;
@@ -131,6 +142,7 @@ export class MapView {
       this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
       this.hover = null;
       this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols) : animLayer(sec, state.map.cols)) : null;
+      arcAmbient(sec); // the sounds of a Compêndio place, or silence
       this.animSeen = 0;
       this.layers = [];
       const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
@@ -1022,7 +1034,9 @@ export class MapView {
         ctx.translate(-cx, -(y + s * 0.85));
       }
       if (o?.flash) ctx.filter = 'brightness(1.6) sepia(1) saturate(6) hue-rotate(-40deg)';
+      const saur = isSaurian(t.icon) && !this.reducedMotion.matches ? saurianFrame(t.icon, saurianSeed(t.id), performance.now()) : null;
       if (walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', lift ? 1 + (Math.floor(performance.now() / 120) % 2) : foot), x, y - s * 0.05 - lift, s, s);
+      else if (saur) ctx.drawImage(saur, x, y - s * 0.05 - lift, s, s);
       else if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05 - lift, s, s);
       ctx.filter = 'none';
     } else {

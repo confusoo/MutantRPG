@@ -5,6 +5,8 @@
 // Zone, the scrap hawk circling the Estação's chimney, mist on the lake. Drawn every few frames over the cached terrain, under roofs and fog,
 // only for what is in view. Nothing moves when the device asks for less
 // motion: then this draws one still frame.
+import { arcLayer } from './compendium-anim.js';
+
 const hash = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 997;
 
 export function animLayer(sec, cols) {
@@ -34,13 +36,15 @@ export function animLayer(sec, cols) {
     else if (d.type === 'bike') exhausts.push({ x: d.x + 0.15, y: d.y + 0.75, p });
     if (d.type === 'lamp' && d.look?.t === 'O holofote') beams.push({ x: d.x + 0.5, y: d.y + 0.4, p });
   }
-  const count = fires.length + pools.length + glows.length + pods.length + steams.length + glints.length + exhausts.length + beams.length + hawks.length;
+  // the Compêndio da Zona I places: their big paintings and what moves there
+  const arc = arcLayer(sec, cols);
+  const count = fires.length + pools.length + glows.length + pods.length + steams.length + glints.length + exhausts.length + beams.length + hawks.length + (arc?.count || 0);
   if (!count) return null;
 
   // returns how many things it drew, so the map knows whether to keep ticking
   const draw = (ctx, g, t, view) => {
     const seen = (x, y, m = 2) => x >= view.left - m && x <= view.right + m && y >= view.top - m && y <= view.bottom + m;
-    let n = 0;
+    let n = arc ? arc.draw(ctx, g, t, view) : 0;
     ctx.save();
     for (const q of glows) {
       if (!seen(q.x, q.y)) continue; n++;

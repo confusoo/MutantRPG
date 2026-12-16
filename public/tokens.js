@@ -1,4 +1,5 @@
 import { spriteUrl } from './sprites.js';
+import { ARC_ICONS } from './compendium-art.js';
 export const ICONS = [
   { id: 'enforcer', name: 'Enforcer', group: 'role', color: '#7a3b1e' },
   { id: 'gearhead', name: 'Gearhead', group: 'role', color: '#4c5a3a' },
@@ -35,6 +36,7 @@ export const ICONS = [
   { id: 'oracle', name: 'Oráculo', group: 'people', color: '#427a72' },
   { id: 'novice', name: 'Iniciado', group: 'people', color: '#427a72' },
   { id: 'dealer', name: 'El Tigre (blackjack)', group: 'people', color: '#b8231f' },
+  ...ARC_ICONS, // the Compêndio da Zona I people (public/compendium-art.js)
   { id: 'acidrain', name: 'Acid rain', group: 'phenomenon', color: '#3a4a1a' },
   { id: 'rothotspot', name: 'Rot hotspot', group: 'phenomenon', color: '#2a3a10' },
   { id: 'storm', name: 'Zone storm', group: 'phenomenon', color: '#2a3048' },
@@ -62,6 +64,15 @@ export const ICONS = [
   { id: 'moldprophet', name: 'Profeta do Mofo', group: 'boss', color: '#5a2a60' },
   { id: 'scrapking', name: 'Rei Ferro-Velho', group: 'boss', color: '#754130' },
   { id: 'waspqueen', name: 'Rainha Vespa', group: 'boss', color: '#a2700f' },
+  { id: 'saurscout', name: 'Sáurio Batedor', group: 'saurian', color: '#6a6438' },
+  { id: 'saurguard', name: 'Sáurio Guarda', group: 'saurian', color: '#2e5248' },
+  { id: 'saurhatch', name: 'Ninhada Sáuria', group: 'saurian', color: '#2a5a34' },
+  { id: 'saurbrute', name: 'Sáurio Couraçado', group: 'saurian', color: '#44523c' },
+  { id: 'saurmatriarch', name: 'Matriarca Tssarah', group: 'saurian', color: '#235058' },
+  { id: 'saurelder', name: 'Velho Hssiv', group: 'saurian', color: '#4c6468' },
+  { id: 'saurshaman', name: 'Olho-do-Periscópio', group: 'saurian', color: '#3a5e6a' },
+  { id: 'saurkid', name: 'Kesh', group: 'saurian', color: '#3e8a48' },
+  { id: 'saureggs', name: 'Ninho sáurio', group: 'saurian', color: '#7a705a' },
   { id: 'artifact', name: 'Artifact', group: 'marker', color: '#2a3a4a' },
   { id: 'loot', name: 'Grub & water', group: 'marker', color: '#3a4a2a' },
   { id: 'ruin', name: 'Ruin', group: 'marker', color: '#3a3530' },

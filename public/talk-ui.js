@@ -4,6 +4,12 @@
 // the GM taps an NPC to write its dialogue. The server keeps the script and
 // moves the items; this file only draws and sends taps.
 import { t, addPT, onLang, getLang } from './i18n.js';
+import { saurianVoice } from './saurian-fx.js';
+import { sfx } from './sfx.js';
+
+// a sound as a talk opens: the Saurians' own voices, and a few of the Compêndio people
+const VOICES = { eggdrone: 'beeps', silveroracle: 'hum', gardener: 'heartbeat', rootthrall: 'heartbeat', seedmother: 'heartbeat', happyson: 'bark', cocoon: 'heartbeat', ovos: 'creak' };
+const voice = (icon) => (VOICES[icon] ? sfx(VOICES[icon]) : saurianVoice(icon));
 import { GEAR, ARTIFACTS, SCRAP } from '/shared/items.js';
 
 addPT({
@@ -150,6 +156,7 @@ export function initTalk({ $, esc, send, toast, getState, mapView }) {
     }
     if (tk.icon === 'dealer' || tk.talks) {
       send('talk:open', { id: tk.id });
+      voice(tk.icon);
       return true;
     }
     return false;

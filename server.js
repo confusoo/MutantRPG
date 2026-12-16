@@ -29,6 +29,7 @@ import { SHOPS, sells } from './public/shops.js';
 import { registerVoice } from './voice.js';
 import { registerLore } from './lore.js';
 import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
+import { placePeople, registerArc } from './compendium.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -653,6 +654,7 @@ io.on('connection', (socket) => {
   items.register(on);
   const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
   const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack });
+  registerArc(on); // the GM's guide to the Compêndio da Zona I places
   registerInteract(on, { socket, broadcast, addLog, sendState });
   registerVoice(io, socket, { live, room: (code) => rooms[code] });
   registerScene(on, { broadcast, addLog, uid, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
@@ -795,7 +797,7 @@ io.on('connection', (socket) => {
       it.key = r.item.understood ? r.item.key : '';
     } else if (['grub', 'water', 'bullets'].includes(it.kind)) items.giveLoot(room, pid, 'scrap', it.kind);
   };
-  const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind });
+  const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind, placePeople: (room, s) => placePeople(room, s, uid) });
 
   // ----- map -----
   on('map:bg', { gm: true }, (room, _p, { dataUrl, width, height }) => {
