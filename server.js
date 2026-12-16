@@ -26,6 +26,7 @@ import { registerBlackjack, bjView, isDealer } from './blackjack.js';
 import { registerTalk, talkView } from './talk.js';
 import { registerInteract, shopVisit, publicDetails, rumourFor } from './interact.js';
 import { SHOPS, sells } from './public/shops.js';
+import { registerVoice } from './voice.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -648,6 +649,7 @@ io.on('connection', (socket) => {
   const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
   const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack });
   registerInteract(on, { socket, broadcast, addLog, sendState });
+  registerVoice(io, socket, { live, room: (code) => rooms[code] });
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {
