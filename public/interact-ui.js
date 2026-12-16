@@ -46,8 +46,17 @@ export function initInteract({ $, esc: e, send, toast, getState, mapView, shop }
     const p = screenOf(spot);
     hintEl.textContent = text;
     hintEl.hidden = false;
-    hintEl.style.left = Math.max(60, Math.min(wrap.clientWidth - 60, p.x)) + 'px';
-    hintEl.style.top = Math.max(40, p.top) + 'px';
+    const W = wrap.clientWidth, H = wrap.clientHeight, wr = wrap.getBoundingClientRect();
+    let x = p.x, y = p.top - 6;
+    // off screen, or under the tool column / map title: show it bottom-centre, above the joystick
+    const tools = wrap.querySelector('.tools')?.getBoundingClientRect();
+    const underTools = tools && tools.width && x - 80 < tools.right - wr.left && y - 34 < tools.bottom - wr.top;
+    if (x < 70 || x > W - 70 || y < 80 || y > H - 20 || underTools) {
+      x = W / 2;
+      y = H - (phone() ? 150 : 40);
+    }
+    hintEl.style.left = x + 'px';
+    hintEl.style.top = y + 'px';
     hintEl.classList.remove('go');
     void hintEl.offsetWidth;
     hintEl.classList.add('go');
@@ -105,7 +114,7 @@ export function initInteract({ $, esc: e, send, toast, getState, mapView, shop }
     const title = res.look?.t || spotTitle(spot, SHOPS);
     const desc = res.look?.d;
     const again = VERB[res.act];
-    card.className = 'ix-card ix-' + kind + (phone() ? ' sheet' : '');
+    card.className = 'ix-card ix-k-' + kind + (phone() ? ' sheet' : '');
     card.innerHTML = `<header><span class="ix-ico">${ICONS[kind] || ICONS.look}</span><h3>${e(title)}</h3><button type="button" class="ix-x" data-x aria-label="Fechar">✕</button></header>
       ${desc ? `<p class="ix-desc">${e(desc)}</p>` : ''}${body(res)}
       ${again ? `<footer><button type="button" class="ix-btn hot" data-again>${e(again)}</button></footer>` : ''}`;
@@ -147,13 +156,49 @@ export function initInteract({ $, esc: e, send, toast, getState, mapView, shop }
       return;
     }
     const p = screenOf(current.spot);
-    const w = card.offsetWidth, h = card.offsetHeight;
-    let x = p.x - w / 2, y = p.top - h - 18;
-    if (y < 56) y = p.bottom + 18; // no room above: hang it below the thing
-    x = Math.max(10, Math.min(wrap.clientWidth - w - 10, x));
-    y = Math.max(10, Math.min(wrap.clientHeight - h - 10, y));
-    card.style.left = x + 'px';
-    card.style.top = y + 'px';
+    const w = card.offsetWidth, h = card.offsetHeight, W = wrap.clientWidth, H = wrap.clientHeight;
+    const { cam, g, c } = mapView;
+    const cr = c.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    const unit = g * cam.z, ox = cr.left - wr.left + cam.x, oy = cr.top - wr.top + cam.y;
+    const pad = 10;
+    // things the card must not hide: the spot itself, the player's own tokens and the floating sheet
+    const avoid = [{ l: p.x - (current.spot.w * unit) / 2, t: p.top, r: p.x + (current.spot.w * unit) / 2, b: p.bottom }];
+    const S = getState();
+    for (const t of S?.tokens || []) {
+      if (S.isGM ? !t.owner : t.owner !== S.me) continue;
+      const sz = (t.size || 1) * unit;
+      const l = t.x * unit + ox, tp = t.y * unit + oy;
+      if (l > W || tp > H || l + sz < 0 || tp + sz < 0) continue;
+      avoid.push({ l: l - 6, t: tp - 6, r: l + sz + 6, b: tp + sz + 6 });
+    }
+    for (const el of wrap.querySelectorAll('#hud:not(.hidden), .tools')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) avoid.push({ l: r.left - wr.left, t: r.top - wr.top, r: r.right - wr.left, b: r.bottom - wr.top });
+    }
+    const clampX = (x) => Math.max(pad, Math.min(W - w - pad, x));
+    const clampY = (y) => Math.max(pad, Math.min(H - h - pad, y));
+    const midY = (p.top + p.bottom) / 2;
+    const tries = [
+      [p.x - w / 2, p.top - h - 18], // above
+      [p.x + (current.spot.w * unit) / 2 + 18, midY - h / 2], // right
+      [p.x - (current.spot.w * unit) / 2 - w - 18, midY - h / 2], // left
+      [p.x - w / 2, p.bottom + 18], // below
+      [pad, pad], [W - w - pad, pad], [W - w - pad, H - h - pad], [pad, H - h - pad], // corners
+    ];
+    const cost = (x, y) => {
+      let s = 0;
+      for (const a of avoid) s += Math.max(0, Math.min(x + w, a.r) - Math.max(x, a.l)) * Math.max(0, Math.min(y + h, a.b) - Math.max(y, a.t));
+      return s;
+    };
+    let best = null;
+    tries.forEach(([x0, y0], i) => {
+      const x = clampX(x0), y = clampY(y0);
+      // prefer the early (closer) spots; the clamp shift counts as a small penalty
+      const s = cost(x, y) * 4 + Math.abs(x - x0) + Math.abs(y - y0) + i * 30;
+      if (!best || s < best.s) best = { s, x, y };
+    });
+    card.style.left = best.x + 'px';
+    card.style.top = best.y + 'px';
   }
   function closeCard() {
     if (card.hidden) return;

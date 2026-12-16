@@ -30,6 +30,7 @@ export function initShop({ $, esc: e, send, toast, getState }) {
 
   let shopId = null, tab = 'tudo', cart = {}, buying = false, receipt = null, greet = '', bubble = '', expand = null, cartOpen = false;
   let lastFocus = null;
+  let seen = null; // { id, stock } the stock last published while at this counter
   const S = () => getState();
   const coin = (n, cls = '') => `<span class="sh-coin ${cls}"><i></i>${n}</span>`;
   const icon = (g, size = 52) => {
@@ -43,10 +44,14 @@ export function initShop({ $, esc: e, send, toast, getState }) {
     const m = st.table, me = st.me, gm = st.isGM, s = st.sheets[me];
     const a = st.campaign.ark, home = ['ark', 'home'].includes(st.campaign.phase);
     const visiting = gm || (!!m.merchant && (m.shop || 'feira') === shopId);
-    return { st, m, me, gm, s, a, home, visiting, shop: SHOPS[shopId] };
+    // the server drops the stock once the player walks off; keep showing the
+    // prices last seen at this counter (read-only, the buttons are closed)
+    if (visiting) seen = { id: shopId, stock: m.stock || {} };
+    const stock = visiting ? m.stock : seen?.id === shopId ? seen.stock : m.stock;
+    return { st, m, me, gm, s, a, home, visiting, stock, shop: SHOPS[shopId] };
   };
   function offer(g, c) {
-    const st = c.m.stock?.[g.key];
+    const st = c.stock?.[g.key];
     const service = String(g.note || '').startsWith('serviço');
     const price = st?.price || g.cost;
     let lock = '';

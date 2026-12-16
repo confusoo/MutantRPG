@@ -11,6 +11,7 @@ import { SHOPS, sells, shopGoods, CATEGORIES } from '../public/shops.js';
 import { goods } from '../public/livro.js';
 import { publicDetails, DEFAULT_RUMOURS } from '../interact.js';
 import { camp } from '../public/camp.js';
+import { ARK_SCENE_EGGS } from '../scripts/world/ark-eggs.mjs';
 
 test('map details with look/shop/act become spots; the Ark camp adds its own', () => {
   const details = [
@@ -70,6 +71,17 @@ test.before(async () => {
   await new Promise((r) => srv.stdout.on('data', (d) => String(d).includes('running') && r()));
 });
 test.after(() => srv.kill());
+
+test('the served Ark files carry no easter egg reveal', async () => {
+  const reveals = [...Object.values(ARK_SCENE_EGGS), 'garrafa com um bilhete', 'PREÁS 214', 'Guardiã da Arca'];
+  for (const f of ['/ark-scene.js', '/ark-spots.js']) {
+    const res = await fetch(url + f);
+    assert.equal(res.status, 200, f);
+    const text = await res.text();
+    for (const r of reveals) assert.ok(!text.includes(r), `${f} leaks "${r.slice(0, 30)}"`);
+  }
+  assert.ok(!(await (await fetch(url + '/ark-scene.js')).text()).includes('999990'));
+});
 
 test('spots on the Ark: distance, shops at a counter, acts and eggs', { timeout: 20000 }, async (t) => {
   const gm = io(url), pl = io(url), pl2 = io(url);

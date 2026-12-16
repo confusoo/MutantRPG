@@ -4,6 +4,7 @@
 // the basement are. Coordinates are authored here, once, and compiled to JSON.
 
 import { SCENE, DECOR, SOLID, TOWERS, WALKS, PLOTS, footprint } from '../../public/ark-scene.js';
+import { ARK_SCENE_EGGS } from './ark-eggs.mjs';
 
 // furniture sets by purpose
 const HOME = ['bed', 'table', 'chair', 'cabinet', 'stove', 'rug', 'lamp', 'clock'];
@@ -43,10 +44,10 @@ export const LAYOUTS = {
     const inside = (x, y) => (x > 4 && x < 111 && y > 98 && y < 141) || (x > 130 && x < 173 && y > 4 && y < 121);
     m.fill(0, 0, m.cols, m.rows, (x, y) => {
       if (!fresh(x, y) || m.get(x, y) !== ',') return;
-      const n = m.noise(x, y, 7), k = m.noise(x + 40, y + 23, 4), h = (x * 7 + y * 13) % 17;
+      const n = m.noise(x, y, 7), k = m.noise(x + 40, y + 23, 4);
       if (n < 0.3) m.put(x, y, ';');
       else if (n > 0.74 && !inside(x, y)) m.put(x, y, '"');
-      else if (k > 0.82) m.put(x, y, h < 5 ? 'o' : h < 9 ? 's' : 'a');
+      else if (k > 0.82) m.put(x, y, k > 0.9 ? 's' : 'a'); // one rubble patch, darker at its heart (not a checkerboard of greys)
     });
     m.fill(0, 0, m.cols, m.rows, (x, y) => {
       if (!fresh(x, y) || !',;"sar'.includes(m.get(x, y))) return;
@@ -109,7 +110,12 @@ export const LAYOUTS = {
         if (d.x < x + w && d.x + d.w > x && d.y < y + h && d.y + d.h > y) m.details.splice(i, 1);
       }
     };
-    const extra = (o = {}) => Object.fromEntries(['look', 'shop', 'act'].filter((k) => o[k]).map((k) => [k, o[k]]));
+    const extra = (o = {}) => {
+      const out = Object.fromEntries(['look', 'shop', 'act'].filter((k) => o[k]).map((k) => [k, o[k]]));
+      // an egg's reveal lives server-side (scripts/world/ark-eggs.mjs), never in the public scene file
+      if (o.egg) out.look = { ...out.look, d: ARK_SCENE_EGGS[o.egg] };
+      return out;
+    };
     for (const p of SCENE) {
       const [kind, x, y, w, h, v, o] = p, solid = SOLID[kind] || 0;
       for (const [cx, cy] of footprint(p)) {

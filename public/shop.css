@@ -279,8 +279,8 @@
 .ix-btn { width: 100%; min-height: 42px; border-radius: 6px; border: 1px solid #5a4630; background: #2b2219; color: #f3e3c3; font: 700 16px 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: .04em; cursor: pointer; }
 .ix-btn.hot { background: linear-gradient(180deg, #d0632f, #9a3f17); border-color: #e48a55; color: #fff; box-shadow: 0 3px 0 #5b230b; }
 .ix-row { display: flex; gap: 8px; margin: 6px 0; }
-.ix-card.ix-egg { border-top-color: #b07cff; }
-.ix-card.ix-egg .ix-ico { color: #d2b4ff; }
+.ix-card.ix-k-egg { border-top-color: #b07cff; }
+.ix-card.ix-k-egg .ix-ico { color: #d2b4ff; }
 
 /* radio */
 .ix-radio { margin-top: 10px; padding: 10px; border-radius: 6px; background: #120e0a; border: 1px solid #3d3226; }

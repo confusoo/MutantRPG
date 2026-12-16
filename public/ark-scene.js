@@ -17,22 +17,24 @@ export const SOLID = {
   jukebox: 1, pump: 1, memorial: 1, bench: 1, rack: 1, firepit: 1, kiln: 1, totem: 1,
 };
 
-const L = (t, d) => ({ t, d });
+// Easter eggs ('egg') carry only their title and key here: the reveal text is
+// in scripts/world/ark-eggs.mjs, which the map build reads and never ships.
+const L = (t, d) => (d ? { t, d } : { t });
 
 // [kind, x, y, w, h, variant, extra]
 export const SCENE = [
   // ------------------------------------------------ south district (inside the palisade)
   // Mercado do Rio: stalls around a trodden square, a bar on its east side
-  ['stall', 67, 112, 3, 2, 0, { shop: 'sucata', look: L('Banca da sucata', 'Parafusos separados por tamanho em latas de conserva. Um cartaz avisa: "PESAMOS NA HORA".') }],
-  ['stall', 72, 112, 3, 2, 1, { shop: 'feira', look: L('Banca da feira', 'Panos, cordas, potes, pilhas que talvez funcionem. O dono jura que tudo "veio de antes".') }],
+  ['stall', 67, 112, 3, 2, 0, { shop: 'sucata', look: L('Banca do Ferrugem', 'O braço do Ferro-Velho na feira do rio. Parafusos separados por tamanho em latas de conserva. Um cartaz avisa: "PESAMOS NA HORA".') }],
+  ['stall', 72, 112, 3, 2, 1, { shop: 'feira', look: L('Banca do Mercante', 'A filial da Feira do Mercante na beira do rio: panos, cordas, potes e pilhas que talvez funcionem. O sobrinho dele cuida do balcão e jura que tudo "veio de antes".') }],
   ['stall', 86, 112, 3, 2, 2, { look: L('Banca das sementes', 'Saquinhos de pano com sementes, cada um com um nome bordado à mão: "abóbora boa", "milho teimoso".') }],
   ['stall', 91, 112, 3, 2, 3],
   ['stall', 69, 120, 3, 2, 3, { look: L('Banca do peixe seco', 'Peixes abertos ao sol em varais de arame. O cheiro chega antes da banca.') }],
   ['stall', 75, 120, 3, 2, 0],
   ['stall', 88, 120, 3, 2, 1],
-  ['bar', 97, 119, 6, 4, 0, { shop: 'birita', look: L('Boteco da Margem', 'Garrafas de vidro verde na prateleira e um balcão feito de porta de geladeira. Alguém canta desafinado lá dentro.') }],
+  ['bar', 97, 119, 6, 4, 0, { shop: 'birita', look: L('Bar da Brasa · Margem', 'O segundo balcão da Dona Brasa, na beira do rio. Garrafas de vidro verde na prateleira e um balcão feito de porta de geladeira. Alguém canta desafinado lá dentro.') }],
   ['jukebox', 104, 121, 1, 1, 0, { act: 'jukebox', look: L('Vitrola de lata', 'Uma caixa de som remendada com fita, ligada a uma bateria de carro. Ainda tem um disco preso.') }],
-  ['arcade', 66, 113, 1, 1, 0, { act: 'egg', look: L('Fliperama morto', 'Um gabinete de jogo do mundo antigo. A tela rachada ainda mostra o fantasma de um placar: 999990.') }],
+  ['arcade', 66, 113, 1, 1, 0, { act: 'egg', egg: 'fliperama', look: L('Fliperama morto') }],
   ['board', 80, 111, 1, 1, 0, { act: 'board', look: L('Mural de recados', 'Papéis presos com pregos tortos: trocas, desaparecidos e um mapa rabiscado do rio.') }],
   ['pump', 83, 119, 1, 1, 0, { act: 'well', look: L('Bomba da praça', 'Uma bomba manual de ferro, alavanca polida de tanto uso. A água sai turva e depois clareia.') }],
   ['firepit', 80, 120, 1, 1, 0],
@@ -60,8 +62,8 @@ export const SCENE = [
   ['scrap', 99, 138, 3, 2, 1],
   ['kiln', 98, 132, 2, 2, 0, { look: L('Forno de barro', 'Um forno redondo de barro e tijolo quebrado. Dentro, o pão da semana e uma batata esquecida.') }],
   // the water tower beside the Reserva, and the corral's pen east of the barn
-  ['watertower', 78, 131, 4, 4, 0, { shop: 'agua', look: L('Caixa d\'água', 'Um tanque enferrujado sobre pernas de trilho de trem. O nível está marcado a giz no costado: "AINDA DÁ".') }],
-  ['totem', 26, 116, 1, 1, 0, { act: 'egg', look: L('Anão de jardim', 'Um anão de gesso sem nariz guarda o monte de composto. Alguém pintou nele um bigode e uma faixa de "XERIFE".') }],
+  ['watertower', 78, 131, 4, 4, 0, { shop: 'agua', look: L('Caixa d\'água da Tia Cacimba', 'Um tanque enferrujado sobre pernas de trilho de trem. O nível está marcado a giz no costado: "AINDA DÁ".') }],
+  ['totem', 26, 116, 1, 1, 0, { act: 'egg', egg: 'anao', look: L('Anão de jardim') }],
   // the fishermen's bank outside the east wall
   ['hut', 112, 104, 4, 3, 0, { look: L('Cabana dos pescadores', 'Redes, boias de garrafa PET e um calendário de marés feito com pregos na parede.') }],
   ['rack', 112, 102, 3, 1, 0, { look: L('Varal de peixe', 'Peixes abertos secando ao vento. Um deles tem olhos demais, mas ninguém comenta.') }],
@@ -72,7 +74,7 @@ export const SCENE = [
   ['containers', 160, 35, 6, 2, 0, { look: L('Contêineres do Arquivo', 'Contêineres empilhados, cheios de caixas de papel numeradas. Um cadeado novo em cada porta.') }],
   ['containers', 166, 35, 5, 2, 1],
   ['crane', 166, 40, 3, 3, 0, { look: L('Guindaste da oficina', 'Uma treliça soldada de restos de poste, com um motor de caminhão pendurado na corrente.') }],
-  ['bench', 160, 43, 2, 1, 1, { shop: 'oficina', look: L('Bancada da oficina', 'Morsa, limas e um rádio sem tampa. Sobre a bancada, uma placa: "CONSERTA-SE QUASE TUDO".') }],
+  ['bench', 160, 43, 2, 1, 1, { shop: 'oficina', look: L('Bancada do Engenhoqueiro', 'O canto da Oficina do Engenhoqueiro no pátio leste. Morsa, limas e um rádio sem tampa. Sobre a bancada, uma placa: "CONSERTA-SE QUASE TUDO".') }],
   ['engines', 161, 49, 4, 2, 0, { look: L('Pátio dos motores', 'Blocos de motor alinhados como lápides, cada um com o nome do veículo de onde saiu.') }],
   ['scrap', 166, 52, 4, 2, 2],
   ['fieldtent', 157, 76, 7, 3, 0, { shop: 'enfermaria', look: L('Tenda da enfermaria', 'Lona desbotada com uma cruz quase apagada. Macas de cano e lençóis fervidos ao sol.') }],
@@ -119,14 +121,14 @@ export const SCENE = [
 
 // non-solid dressing drawn on the ground: [kind, x, y, variant, extra]
 export const DECOR = [
-  ['tires', 23, 110, 0], ['tires', 33, 117, 1], ['tires', 56, 114, 2], ['tires', 137, 26, 0], ['tires', 146, 66, 1], ['tires', 137, 98, 2],
+  ['tires', 23, 110, 0], ['tires', 34, 115, 1], ['tires', 56, 114, 2], ['tires', 137, 26, 0], ['tires', 146, 66, 1], ['tires', 137, 98, 2],
   ['tires', 10, 133, 1], ['tires', 90, 141, 0],
   ['sign', 64, 99, 0, { text: ['MERCADO', 'DO RIO'], look: L('Placa', '"MERCADO DO RIO ↓  ÁGUA →". Pintada à mão, com uma seta corrigida duas vezes.') }],
   ['sign', 113, 116, 1, { text: ['TRAVESSIA'] }],
   ['sign', 132, 116, 2, { text: ['MARGEM', 'LESTE'] }],
   ['sign', 155, 98, 3, { text: ['MEMORIAL'] }],
   ['sign', 26, 101, 0, { text: ['HORTAS'] }],
-  ['days', 64, 109, 0, { act: 'egg', look: L('Placa da contagem', '"ESTAMOS HÁ 3 DIAS SEM ATAQUE DA ZONA". O 3 foi riscado tantas vezes que a madeira afundou.') }],
+  ['days', 64, 109, 0, { act: 'egg', egg: 'contagem', look: L('Placa da contagem') }],
   ['cots', 165, 75, 0], ['cots', 166, 78, 1],
   ['candles', 159, 112, 0], ['candles', 166, 112, 1], ['candles', 157, 106, 2],
   ['animals', 64, 131, 0], ['animals', 70, 135, 1], ['animals', 66, 137, 2],
@@ -148,9 +150,9 @@ export const DECOR = [
   ['junk', 2, 133, 1], ['puddle', 2, 139, 1], ['tires', 128, 141, 1], ['tires', 154, 142, 0],
   ['barrels', 161, 2, 1], ['puddle', 133, 13, 1], ['tires', 159, 15, 1], ['junk', 132, 40, 2], ['tires', 145, 37, 1], ['woodpile', 149, 55, 2],
   ['tires', 147, 60, 1], ['puddle', 133, 70, 0], ['crates', 133, 79, 0], ['junk', 147, 81, 0], ['woodpile', 156, 83, 0], ['rubble', 171, 93, 1],
-  ['stump', 113, 136, 1, { act: 'egg', look: L('Toco com machado', 'Um machado cravado fundo num toco velho. Gravado no cabo: "QUEM TIRAR, É DONO". Ninguém conseguiu ainda.') }],
+  ['stump', 113, 136, 1, { act: 'egg', egg: 'machado', look: L('Toco com machado') }],
   ['stump', 149, 8, 0, { look: L('Toco de árvore', 'Os anéis do toco contam mais anos que qualquer um na Arca. Alguém marcou à faca o ano em que chegou.') }],
-  ['junk', 80, 139, 2, { act: 'egg', look: L('Perna de boneca', 'No meio da sucata, uma perna de boneca de plástico aponta para o céu. Alguém amarrou nela uma fita vermelha, como se fosse um troféu.') }],
+  ['junk', 80, 139, 2, { act: 'egg', egg: 'perna', look: L('Perna de boneca') }],
   // old camp: hand-painted signposts at the crossings, pointing to the districts
   ['sign', 51, 46, 0, { text: ['← OFICINA', '↑ ARENA'], look: L('Placa de setas', 'Duas tábuas pregadas num cabo de vassoura. A seta da Oficina foi repintada; a da Arena, ninguém precisa.') }],
   ['sign', 76, 44, 1, { text: ['PRAÇA →', '↓ FEIRA'] }],
@@ -164,7 +166,7 @@ export const DECOR = [
 // lines hung between two points: lights (bulbs) and washing
 export const LINES = [
   ['lights', 66, 111, 95, 111], ['lights', 67, 119, 93, 119], ['lights', 66, 111, 67, 119], ['lights', 95, 111, 96, 117],
-  ['lights', 158, 41, 166, 46], ['lights', 145, 100, 156, 100],
+  ['lights', 158, 41, 167, 41], ['lights', 145, 100, 156, 100],
   ['laundry', 43, 114, 49, 115], ['laundry', 8, 135, 15, 135], ['laundry', 135, 25, 141, 26], ['laundry', 135, 60, 141, 60],
   ['laundry', 133, 97, 139, 98], ['laundry', 158, 81, 163, 81], ['laundry', 100, 105, 103, 105],
   // old camp: bulbs strung between the tents, washing beside the shacks

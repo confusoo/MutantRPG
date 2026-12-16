@@ -166,6 +166,14 @@ const ART = {
     wear(k, v, 2, 4, 12, 8);
   },
   clock(k, v) {
+    if (v === 20) {
+      // a factory time clock on its own post: steel box, round face, card rack
+      k.r(7, 9, 2, 6, O); k.r(7, 9, 1, 6, MET[2]); k.r(5, 14, 6, 2, O);
+      k.box(3, 0, 10, 10, MET); k.disc(8, 4, 3, O); k.disc(8, 4, 2.2, PAPER[2]);
+      k.line(8, 4, 8, 2, O); k.px(9, 4, O);
+      k.r(4, 8, 8, 1, O); for (const x of [5, 7, 9, 11]) k.px(x, 7, PAPER[1]);
+      return;
+    }
     k.ball(8, 8, 6.5, WOOD); k.disc(8, 8, 4.5, PAPER[2]);
     for (const [x, y] of [[8, 4], [12, 8], [8, 12], [4, 8]]) k.px(x, y, O);
     k.line(8, 8, 8, 5, O); k.line(8, 8, 10 + (v % 2), 9, O); k.px(8, 8, '#8a4a2a');
@@ -1076,12 +1084,14 @@ export function paintProp(c, p, scale = 16) {
   c.restore();
 }
 export function drawDetails(ctx, details, scale = 16) { for (const p of details || []) paintProp(ctx, p, scale); }
-export function drawRoofs(ctx, buildings, g, tokens, isGM, unit = 0) {
+export function drawRoofs(ctx, buildings, g, tokens, isGM, unit = 0, view = null) {
   // The GM sees inside every house, but on the Arca the roofs stay while the
   // map is seen from far (one cell under ~28 screen px), so the overview shows
   // a town and not a floor plan; they fade out as the GM zooms in.
   const gmAlpha = Math.max(0, Math.min(1, (40 - unit) / 12));
   for (const b of buildings || []) {
+    // off screen (with a cell of margin for the shadow): nothing to draw
+    if (view && (b.x > view.right + 1 || b.y > view.bottom + 1 || b.x + b.w < view.left - 1 || b.y + b.h < view.top - 1)) continue;
     const inside = tokens.some((t) => t.x >= b.x && t.x < b.x + b.w && t.y >= b.y && t.y < b.y + b.h);
     const ark = b.id?.startsWith('arca-');
     if (inside || (isGM && (!ark || !gmAlpha))) continue;

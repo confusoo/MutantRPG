@@ -216,6 +216,7 @@ const PLACES = {
     // the buried playground still has its swing
     D.spot('swing', 107, 85, 'Balanço', 'O balanço range sozinho quando o vento sopra do leste. No assento, riscado com prego: "EU VOLTO".', 'egg', { v: 8, tight: true });
     D.spot('sign', 72, 80, 'Quadro de horários', 'Partidas para cidades que não existem mais. Todos os horários estão riscados, menos um: 14h10, PLATAFORMA 2.', 'board', { v: 8 });
+    D.put('antenna', 148, 89, { v: 1, r: 1 }); D.put('antenna', 146, 89, { v: 2, r: 1 });
     D.spot('radio', 147, 90, 'Estação de rádio', 'A antena ainda capta alguma coisa. Entre o chiado, uma voz repete números em ordem crescente.', 'radio', { v: 1 });
     // fused sand where something very hot landed
     D.patch(146, 78, 5, 3, (d) => (d > 0.3 ? 'G' : 'a'));
@@ -240,7 +241,7 @@ const PLACES = {
     // the yard: a forklift left mid-lift, pallets, the shift clock
     D.put('forklift', 88, 44, { v: 8 }); D.put('crate', 91, 44, { v: 2 }); D.put('crate', 91, 46, { v: 9 }); D.put('crate', 86, 47, { v: 3 });
     D.put('skeleton', 89, 47, { v: 1 });
-    D.spot('clock', 66, 38, 'Relógio de ponto', 'Uma fileira de cartões de ponto ainda no suporte. O último foi marcado SAÍDA 17:02, com um bilhete grampeado: "até amanhã, pessoal".', 'egg', { v: 1 });
+    D.spot('clock', 66, 38, 'Relógio de ponto', 'Um relógio de ponto num poste de ferro, ao lado do portão do pátio. Uma fileira de cartões ainda no suporte. O último foi marcado SAÍDA 17:02, com um bilhete grampeado: "até amanhã, pessoal".', 'egg', { v: 20 });
     D.spot('radio', 44, 52, 'Alto-falante do pátio', 'Um alto-falante de corneta no poste, os fios descendo até uma caixa aberta. Quando venta, ele estala como se fosse anunciar a troca de turno.', 'radio', { v: 1 });
     D.spot('sign', 38, 44, 'Mural do sindicato', 'Avisos sobrepostos: ASSEMBLEIA SEXTA · TURNO EXTRA SEM PAGAMENTO NÃO · PERDEU-SE UM GATO CINZA. O gato aparece em três avisos diferentes.', 'board', { v: 2 });
     // an old worker's grave in the yard, and a vending machine that gave up
@@ -344,10 +345,15 @@ const PLACES = {
     for (const [x, y] of [[73, 60], [83, 60], [72, 68], [84, 68]]) D.put('chair', x, y, { r: 1, v: 3 });
     for (const [x, y] of [[70, 56], [88, 56], [66, 66], [90, 72], [76, 74]]) D.put('lamp', x, y, { r: 1, v: 2 });
     D.put('flag', 78, 58, { v: 1 }); D.put('planter', 74, 64); D.put('planter', 82, 64); D.put('paper', 80, 70);
-    // the birthday house: a family of mannequins at the table
-    D.put('table', 88, 27, { inside: true, r: 2 });
-    D.spot('mannequin', 87, 28, 'Família à mesa', 'Quatro manequins com chapéus de festa sentados em volta de um bolo petrificado. Um deles está virado para a porta.', 'egg', { inside: true, v: 1, r: 2 });
-    D.put('mannequin', 90, 28, { inside: true, v: 3, r: 2 }); D.put('mannequin', 87, 26, { inside: true, v: 4, r: 2 });
+    // the birthday house: a family of mannequins at the table. Its east wall
+    // stays whole (no rubble heap in it) and the family photo hangs on the
+    // inner wall instead of lying on the floor.
+    // The family sits clear of the inner doorway (x 89-90), so the east room
+    // stays reachable and the build never has to knock a hole in the outer wall.
+    for (const d of m.details) if (d.type === 'photo' && d.x === 85 && d.y === 30 && m.get(85, 29) === 'W') d.y = 29;
+    D.put('table', 87, 25, { inside: true, r: 0, tight: true });
+    D.spot('mannequin', 86, 25, 'Família à mesa', 'Quatro manequins com chapéus de festa sentados em volta de um bolo petrificado. Um deles está virado para a porta.', 'egg', { inside: true, v: 1, r: 0, tight: true });
+    D.put('mannequin', 88, 25, { inside: true, v: 3, r: 0, tight: true }); D.put('mannequin', 85, 27, { inside: true, v: 4, r: 0, tight: true });
     // the bus stop on the south-west road, someone still waiting
     D.put('sign', 46, 88, { v: 4, r: 2 });
     D.spot('skeleton', 44, 90, 'Ponto de ônibus', 'Um esqueleto sentado no banco do ponto, de pernas cruzadas e com a passagem na mão. O ônibus das 7h15.', null, { v: 3 });

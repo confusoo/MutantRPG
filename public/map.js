@@ -159,6 +159,12 @@ export class MapView {
         for (const c of chunks) c.make = () => renderSector({ ...opts, layers: null, region: { x: c.x, y: c.y, w: c.w, h: c.h } });
         this.ground = chunks;
       }
+      // the walking rules (solid objects, kept-open gaps) cost a few hundred ms
+      // on a slow phone: work them out while idle, not on the first step
+      if (sec) {
+        const cols = state.map.cols, warm = () => { if (this.state?.sector?.id === sec.id) effective(sec.tiles, cols, sec.walls, campGround(sec)); };
+        if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 2000 }); else setTimeout(warm, 300);
+      }
       if (sec?.id !== prevSector && this.fitted) this.fit();
       if (!light || prevSector !== sec?.id) this.focusPending = !!sec && !state.isGM;
     }
@@ -600,7 +606,7 @@ export class MapView {
       for (const draw of this.layers) draw(ctx, g, view);
       // flames, lamp glow, bubbles: still when the device asks for less motion
       if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
-      drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM,g*this.cam.z);
+      drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM,g*this.cam.z,view);
       ctx.imageSmoothingEnabled = true;
     } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
     else {
