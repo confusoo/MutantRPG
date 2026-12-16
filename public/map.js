@@ -10,6 +10,8 @@ import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS } from './walk.js';
+import { CombatFx } from './combat-fx.js';
+import { step as stepSound } from './sfx.js';
 import { spotList, spotAt, cellBox, spotTitle } from './spots.js';
 import { SHOPS } from './shops.js';
 import { lineOfSight, reachable, checkMove, effective, campGround, objectCells, BLOCK, blockedBy } from '/shared/sector-rules.js';
@@ -38,6 +40,7 @@ export class MapView {
     this.strides = new Map(); // token id -> steps taken, to alternate the feet
     this.serverPos = new Map();
     this.walker = new Walker(this);
+    this.fx = new CombatFx(this);
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     canvas.addEventListener('pointerdown', (e) => this.down(e));
@@ -68,10 +71,10 @@ export class MapView {
       const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= interval && canvas.clientWidth;
       this.walker.tick(now);
       this.chaseCam(now);
-      if (this.glides.size) this.dirty = true;
-      if (this.dirty || this.pings.length || this.impact || flicker) {
+      if (this.glides.size || this.fx.busy) this.dirty = true;
+      if (this.dirty || this.pings.length || flicker) {
         frameStart = now;
-        const idle = this.night && !this.dirty && !this.pings.length && !this.impact;
+        const idle = this.night && !this.dirty && !this.pings.length;
         this.ctx.save();
         this.draw(idle);
         this.ctx.restore();
@@ -90,17 +93,7 @@ export class MapView {
     const lightStarted = light && !this.state?.map.dynamicLight;
     const floorChange = state.sector?.env === 'arca' &&
       this.state?.sector?.floors[this.state.sector.floor]?.level !== state.sector.floors[state.sector.floor].level;
-    const last = state.table?.fight?.last;
-    const target = last && state.tokens.find((t) => t.id === last.to);
-    if (
-      this.state &&
-      target &&
-      last.id !== this.state.table?.fight?.last?.id &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      this.impact = { target, hit: last.hit, damage: last.damage, start: performance.now() };
-      this.addPing(target.x + target.size / 2, target.y + target.size / 2, last.hit ? '#f47e50' : '#a9d8bd');
-    }
+    const prevState = this.state;
     const before = new Map((this.state?.tokens || []).map((t) => [t.id, t]));
     for (const t of state.tokens) {
       this.serverPos.set(t.id, { x: t.x, y: t.y });
@@ -112,6 +105,7 @@ export class MapView {
       else if (!own && old && (old.x !== t.x || old.y !== t.y)) this.glides.delete(t.id);
     }
     this.state = state;
+    this.fx.observe(prevState, state);
     const sec = state.sector;
     // props are compared by identity: a cached update reuses the same array,
     // and serializing thousands of props on every step cost more than drawing
@@ -191,6 +185,9 @@ export class MapView {
     this.strides.set(id, n);
     this.glides.set(id, { fx, fy, start: now, n });
     this.dirty = true;
+    // footsteps: loud for your own mutant, soft for the others; none while flying
+    const tk = this.state?.tokens.find((x) => x.id === id);
+    if (tk && !this.state.table?.aura?.[id] && walks(tk.icon)) stepSound(tk.owner !== this.state.me);
   }
 
   // where a gliding token is drawn (in cells), or null when it stands still
@@ -788,40 +785,21 @@ export class MapView {
     const clock = performance.now();
     // lower on the screen = in front
     const order = tokens.map((t) => ({ t, p: this.glidePos(t.id, clock) })).sort((a, b) => (a.p?.y ?? a.t.y) + a.t.size - ((b.p?.y ?? b.t.y) + b.t.size));
+    this.fx.drawUnder(ctx, g, clock);
     for (const { t, p } of order) {
       const dragging = this.drag?.type === 'token' && this.drag.t.id === t.id;
-      const x = dragging ? this.drag.wx : (p ? p.x : t.x) * g,
-        y = dragging ? this.drag.wy : (p ? p.y : t.y) * g;
+      const o = dragging ? null : this.fx.offset(t.id, clock);
+      const x = dragging ? this.drag.wx : ((p ? p.x : t.x) + (o?.dx || 0)) * g,
+        y = dragging ? this.drag.wy : ((p ? p.y : t.y) + (o?.dy || 0)) * g;
       // two steps, each half a stride on one foot, then standing
       const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
-      this.drawToken(t, x, y, g * t.size, foot);
+      this.drawToken(t, x, y, g * t.size, foot, o);
     }
     this.tactics?.drawOver?.(ctx, g, this.cam.z);
+    this.fx.drawOver(ctx, g, this.cam.z, clock);
     this.drawSpotMark(ctx, g);
 
-    // A short, local animation of the authoritative result.
     const now = performance.now();
-    if (this.impact) {
-      const { target, hit, damage, start } = this.impact;
-      const t = Math.min(1, (now - start) / 1600);
-      if (t === 1 || !tokens.some((u) => u.id === target.id)) this.impact = null;
-      else {
-        const text = hit ? (damage ? '−' + damage + ' FOR' : 'BLOQUEIO') : 'SEM ACERTO';
-        ctx.save();
-        ctx.translate((target.x + target.size / 2) * g, (target.y - 0.1 - t) * g);
-        ctx.scale(1 / this.cam.z, 1 / this.cam.z);
-        ctx.font = 'bold 17px system-ui';
-        ctx.textAlign = 'center';
-        ctx.globalAlpha = Math.min(1, 4 - 4 * t);
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = '#19160d';
-        ctx.strokeText(text, 0, 0);
-        ctx.fillStyle = damage ? '#ffae83' : '#bcf3c9';
-        ctx.fillText(text, 0, 0);
-        ctx.restore();
-      }
-    }
-
     // pings
     this.pings = this.pings.filter((p) => now - p.t < 1800);
     for (const p of this.pings) {
@@ -942,19 +920,65 @@ export class MapView {
     }
   }
 
-  drawToken(t, x, y, s, foot = 0) {
+  // just the sprite of a token (used for afterimages of fast mutations)
+  drawSprite(t, x, y, s) {
+    const { ctx } = this;
+    ctx.imageSmoothingEnabled = false;
+    if (!t.img && walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', 0), x, y - s * 0.05, s, s);
+    else if (!t.img && iconById[t.icon]) {
+      const im = iconImage(t.icon, () => (this.dirty = true));
+      if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05, s, s);
+    }
+  }
+  // insect wings beating behind a flying mutant
+  drawWings(cx, cy, s, beat) {
+    const { ctx } = this;
+    // two pairs of dragonfly wings, beating fast; the front pair a beat behind
+    const now = performance.now();
+    const speed = beat > 1 ? 18 : 30;
+    ctx.save();
+    ctx.lineWidth = Math.max(1.5, s * 0.022);
+    for (const [pair, dy, len, lag] of [[0, -0.2, 0.44, 0], [1, -0.04, 0.34, 1.3]]) {
+      const flap = 0.25 + 0.75 * Math.abs(Math.sin(now / speed + lag));
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(cx + side * s * 0.08, cy + dy * s);
+        ctx.rotate(side * (pair ? 0.35 : -0.25));
+        ctx.scale(side, flap);
+        ctx.beginPath();
+        ctx.ellipse(s * len * 0.55, 0, s * len * 0.55, s * 0.11, 0, 0, Math.PI * 2);
+        ctx.fillStyle = pair ? 'rgba(170,230,210,0.45)' : 'rgba(215,250,238,0.6)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(30,60,52,0.9)';
+        ctx.stroke();
+        // a vein down the middle
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(s * len * 0.95, 0);
+        ctx.strokeStyle = 'rgba(30,60,52,0.55)';
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+  drawToken(t, x, y, s, foot = 0, o = null) {
     const { ctx } = this;
     const r = s / 2 - 4, cx = x + s / 2, cy = y + s / 2;
     const redraw = () => (this.dirty = true);
     ctx.save();
     if (t.hidden) ctx.globalAlpha = 0.5;
+    if (o?.alpha !== undefined && o.alpha !== 1) ctx.globalAlpha *= o.alpha;
+    const lift = (o?.lift || 0) * s;
     if (!t.img && iconById[t.icon]) {
       const im = iconImage(t.icon, redraw);
       const active = this.state.table?.fight?.active === t.id;
       const mine = t.owner === this.state.me || t.handler === this.state.me;
+      // the shadow stays on the ground and shrinks while the token is in the air
+      const shrink = 1 - Math.min(0.45, lift / s * 0.6);
       ctx.beginPath();
-      ctx.ellipse(cx, y + s * 0.85, s * 0.39, s * 0.11, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.ellipse(cx, y + s * 0.85, s * 0.39 * shrink, s * 0.11 * shrink, 0, 0, Math.PI * 2);
+      ctx.fillStyle = lift ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.72)';
       ctx.fill();
       if (t.hidden) ctx.setLineDash([6, 4]);
       if (active || mine) {
@@ -966,8 +990,16 @@ export class MapView {
       ctx.lineWidth = Math.max(2, s * 0.035);
       ctx.stroke();
       ctx.imageSmoothingEnabled = false;
-      if (walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', foot), x, y - s * 0.05, s, s);
-      else if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05, s, s);
+      if (o?.wings) this.drawWings(cx, cy - lift, s, o.wings);
+      if (o?.tilt) {
+        ctx.translate(cx, y + s * 0.85);
+        ctx.rotate(o.tilt * Math.PI);
+        ctx.translate(-cx, -(y + s * 0.85));
+      }
+      if (o?.flash) ctx.filter = 'brightness(1.6) sepia(1) saturate(6) hue-rotate(-40deg)';
+      if (walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', lift ? 1 + (Math.floor(performance.now() / 120) % 2) : foot), x, y - s * 0.05 - lift, s, s);
+      else if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05 - lift, s, s);
+      ctx.filter = 'none';
     } else {
       ctx.shadowColor = 'rgba(0,0,0,0.7)';
       ctx.shadowBlur = 8;
