@@ -7,6 +7,7 @@
 import { spotList, spotGap, REACH } from './public/spots.js';
 import { SHOPS } from './public/shops.js';
 import { activeSector, tokenOnMap, currentLevel } from './sectors.js';
+import { placeRumours } from './zone-lore.js';
 
 export const DEFAULT_RUMOURS = [
   'Dizem que o Barqueiro viu luzes azuis no meio do rio, três noites seguidas. Na quarta, não quis mais sair.',
@@ -154,7 +155,9 @@ export function registerInteract(on, { socket, broadcast, addLog, sendState }) {
         break;
       case 'board': {
         const list = room.rumours?.length ? room.rumours : DEFAULT_RUMOURS;
-        out.notes = sample(list, Math.min(3, list.length));
+        // a board out in the Zone tells first what is said about this place's surroundings
+        const local = room.rumours?.length ? [] : placeRumours(activeSector(room)?.env);
+        out.notes = [...sample(local, Math.min(2, local.length)), ...sample(list, Math.max(1, 3 - Math.min(2, local.length)))];
         if (p.isGM) out.all = list;
         break;
       }

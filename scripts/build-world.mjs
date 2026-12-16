@@ -8,6 +8,8 @@ import {buildBasements,BASEMENTS} from './world/basements.mjs';
 import {WORLD_PROPS} from '../public/world-art.js';
 import {STORIES} from './world/stories.mjs';
 import {LARGE} from './world/large.mjs';
+import {SPECIAL_NAMES} from './world/special.mjs';
+import {buildSpecialFloors} from './world/special-floors.mjs';
 import {generateSector} from '../sectors.js';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 const specs = [
@@ -25,11 +27,11 @@ const specs = [
 ['ruinas_deterioradas',160,128,'_','Ruínas Deterioradas','Cinema Última Sessão|Supermercado Popular|Farmácia Esperança|Restaurante dos noivos|Lavandaria|Hotel Continental|Oficina de televisões|Estação do metrô'],
 ['ruinas_encobertas',160,128,';','Ruínas Encobertas','Jardim botânico|Escritórios verdes|Biblioteca das raízes|Estufa municipal|Galeria inundada|Teatro das trepadeiras|Casa do colecionador|Laboratório das sementes'],
 ['ruinas_intactas',160,128,'l','Ruínas Intactas','Hotel Alvorada|Hospital Central|Banco da Praça|Apartamento 047|Restaurante Mirante|Museu do Amanhã|Centro telefônico|Arquivo municipal'],
-['esp_estacao',192,144,'l','A Estação Pura','Recepção de quarentena|Laboratório clínico|Observação|Alojamento técnico|Arquivo de pesquisa|Controle central|Ventilação|Ala restrita'],
-['esp_outra_arca',192,144,',','A Outra Arca','Assembleia|Casas das bandeiras|Mercado das trocas|Casa da liderança|Refeitório coletivo|Oficina comunitária|Memorial antigo|Primeiro assentamento'],
-['esp_culto_nova',192,144,'l','O Culto Nova','Templo principal|Hospedaria dos peregrinos|Câmara ritual|Jardim sagrado|Arquivo das escrituras|Casa das velas|Observatório sagrado|Santuário fechado'],
-['esp_helldrivers',192,144,'_','Os Helldrivers','Garagem dos campeões|Oficina de motores|Depósito de combustível|Tribuna da corrida|Casas contêineres|Ferro-velho|Salão das apostas|Garagem subterrânea'],
-['esp_castelo',192,144,'r','Castelo da Ferrugem','Portão das correntes|Torre central|Salão do trono|Prisão dos rebites|Fornos antigos|Terraços habitados|Casa dos elevadores|Fundação selada']
+['esp_estacao',192,144,'~','A Estação Pura',SPECIAL_NAMES.esp_estacao.join('|')],
+['esp_outra_arca',192,144,',','A Outra Arca',SPECIAL_NAMES.esp_outra_arca.join('|')],
+['esp_culto_nova',192,144,',','O Culto Nova',SPECIAL_NAMES.esp_culto_nova.join('|')],
+['esp_helldrivers',192,144,'.','Os Helldrivers',SPECIAL_NAMES.esp_helldrivers.join('|')],
+['esp_castelo',192,144,'w','Castelo da Ferrugem',SPECIAL_NAMES.esp_castelo.join('|')]
 ];
 mkdirSync('public/world',{recursive:true});
 const catalog=[];
@@ -52,35 +54,33 @@ for(let si=0;si<specs.length;si++){
   details.push({type:prop,x:b.clue.x,y:b.clue.y,w:1,h:1,v:i});
  });
  for(const d of details){if(!PROPS.has(d.type))d.type=ALIAS[d.type]||'crate';}
- // the large props; on a special sector, never over the preserved heart
- const heartArea=env.startsWith('esp_')?(x,y,w,h)=>x<128&&x+w>64&&y<96&&y+h>48:()=>false;
- for(const [type,x,y,v] of LARGE[env]||[])if(!m.big(type,x,y,v,heartArea))console.warn(`${env}: no room for ${type} near ${x},${y}`);
- // Retain the individually authored special-sector heart within the larger grounds.
- if(env.startsWith('esp_')){
-   const heart=generateSector({env,seed:1500}),ox=Math.floor((cols-heart.cols)/2),oy=Math.floor((rows-heart.rows)/2);
-   for(let y=0;y<heart.rows;y++)for(let x=0;x<heart.cols;x++)m.put(ox+x,oy+y,heart.tiles[y*heart.cols+x]);
-   for(const l of heart.labels||[])labels.push({...l,x:l.x+ox,y:l.y+oy});
-   for(const it of heart.items.filter(i=>i.kind==='note'))secrets.push({id:`heart-${it.id}`,x:it.x+ox,y:it.y+oy,title:it.name,text:it.story||it.name});
-   // the way in to the preserved central compound
-   for(let x=ox-4;x<ox+2;x++)for(let y=oy+heart.start.y-1;y<=oy+heart.start.y+1;y++)if(x<ox||!'#BvhWUCXSgK'.includes(m.get(x,y)))m.put(x,y,x<ox?'.':m.get(x,y));
- }
- // The inset overwrites the original southern approach with deep water.
- if(env==='esp_castelo'){
-   m.rect(123,48,6,2,'k',true);
-   const sign=details.find(d=>d.type==='sign'&&d.x===125&&d.y===49);
-   Object.assign(sign,{x:129,y:49});
- }
+ // the large props
+ for(const [type,x,y,v] of LARGE[env]||[])if(!m.big(type,x,y,v))console.warn(`${env}: no room for ${type} near ${x},${y}`);
  // Keep the collector's threshold clear of the later vine scatter.
  if(env==='ruinas_encobertas'){
    const i=details.findIndex(d=>d.type==='vine'&&d.x===112&&d.y===76);
    if(i>=0)details.splice(i,1);
+ }
+ // the special sectors' own floors, up and down (scripts/world/special-floors.mjs):
+ // their stairs on the surface, with room around them and nothing standing on them
+ const inside=env.startsWith('esp_')?buildSpecialFloors(env,cols,rows,si):null;
+ if(inside)for(const st of inside.surface){
+  const tally={};
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const c=m.get(st.x+dx,st.y+dy);if(c&&!'#BvhWUCXSgKeyFDmcQJOfEwL'.includes(c))tally[c]=(tally[c]||0)+1;}
+  const fl=Object.entries(tally).sort((p,q)=>q[1]-p[1])[0]?.[0]||'x';
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if('#BvhWUCXSgKeyFDmcQJOfEw'.includes(m.get(st.x+dx,st.y+dy)))m.put(st.x+dx,st.y+dy,fl);
+  m.put(st.x,st.y,'L');
+  for(let i=details.length-1;i>=0;i--){const d=details[i];if(st.x>=d.x-1&&st.x<=d.x+d.w&&st.y>=d.y-1&&st.y<=d.y+d.h){for(let y=d.y;y<d.y+d.h;y++)for(let x=d.x;x<d.x+d.w;x++)if('QJ'.includes(m.get(x,y)))m.put(x,y,fl);details.splice(i,1);}}
+  for(let i=secrets.length-1;i>=0;i--){const c=secrets[i];if(Math.abs(c.x-st.x)<=1&&Math.abs(c.y-st.y)<=1){c.x+=c.x>=st.x?2:-2;}}
+  labels.push({x:st.x,y:st.y-1,text:(st.up?'▲ ':'▼ ')+st.name});
  }
  // Make every authored chamber reachable while keeping its outline.
  let cells=openUp(m.cells.join(''),cols,rows,[start]).split('');
  const floors=[];
  floors.push({level:0,name:'Superfície',tiles:'',items:[],labels,details,buildings,secrets,revealed:{}});
  // Permanent floors under the building that explains them (scripts/world/basements.mjs).
- const below=buildBasements(env,cols,rows,ground,si,out,name);
+ if(inside){const f0=inside.surface.find(f=>!f.up)||inside.surface[0];floors[0].start={x:f0.x,y:f0.y};floors.push(...inside.floors);}
+ const below=inside?{floors:[],stairs:[]}:buildBasements(env,cols,rows,ground,si,out,name);
  if(below.floors.length){
   const up=below.stairs[0].up;
   // the stairs and the squares around them stay clear of furniture
@@ -117,7 +117,9 @@ for(let si=0;si<specs.length;si++){
  }
  const s={...old,name,cols,rows,templateId:env,templateVersion:5,tiles:cells.join(''),items:[],labels:[...(env==='arca'?old.labels:[]),...labels],details:floors[0].details,buildings,secrets:floors[0].secrets,revealed:{},walls:{},floors,floor:0,start,seed:1};
  delete s.camp;if(env==='arca')s.camp=old.camp;
- if(['arca','fabricas','ruinas_intactas','ruinas_encobertas','esp_castelo'].includes(env))s.templateVersion=6;
+ if(['arca','fabricas','ruinas_intactas','ruinas_encobertas'].includes(env))s.templateVersion=6;
+ // the special sectors as the rulebook lays them out (scripts/world/special.mjs)
+ if(env.startsWith('esp_'))s.templateVersion=8;
  if(['arca','fabricas','ruinas_intactas'].includes(env))s.templateVersion=7;
  if(env==='arca'){
    const market=s.labels.find(l=>l.text==='Feira');

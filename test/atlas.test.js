@@ -77,8 +77,9 @@ test('atlas floors: matching stairs, clear landings, reachable clues', () => {
       if (i > 0) {
         // the stairs you arrive on are under (or over) stairs on the floor above
         assert.equal(at(f.tiles, f.start), 'L', `${env} ${f.name} landing`);
-        assert.equal(at(s.floors[i - 1].tiles, f.start), 'L', `${env} ${f.name} stairs above`);
-        assert.equal(at(s.floors[i - 1].tiles, s.floors[i - 1].start || s.start) !== undefined, true);
+        // the floor next to it towards the surface (above a cellar, below an upper floor)
+        const toward = f.level < 0 ? f.level + 1 : f.level - 1, parent = s.floors.find((p) => (p.level ?? 0) === toward) || s.floors[0];
+        assert.equal(at(parent.tiles, f.start), 'L', `${env} ${f.name} stairs on the floor towards the surface`);
         assert.ok(walk.has(`${f.start.x},${f.start.y}`), `${env} ${f.name} landing walkable`);
       }
       if (i === 0 && s.floors.length > 1) assert.ok(walk.has(`${f.start.x},${f.start.y}`), `${env}: the stairs down can be reached`);

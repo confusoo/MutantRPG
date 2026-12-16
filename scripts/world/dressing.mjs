@@ -11,6 +11,7 @@
 
 import { PROP_INFO } from '../../public/world-art.js';
 import { BLOCK } from '../../sector-rules.js';
+import { SPECIAL_DRESSING } from './special.mjs';
 
 // ground that can take a pool, a scorch or a trail (natural, paved, rubble)
 const GROUND = new Set('.,;"dasorl_%~jubGP-pk'.split(''));
@@ -438,102 +439,7 @@ const PLACES = {
     D.trail([[10, 87], [150, 87]], ['lamp', 'chair'], 10, { v: 0 });
   },
 
-  esp_estacao(D, m) {
-    D.spot('billboard', 4, 62, 'Painel de quarentena', 'ZONA LIMPA · PARE · DESCONTAMINAÇÃO OBRIGATÓRIA. Embaixo, menor: "Os que entram não saem até o fim da análise."', null, { v: 1 });
-    D.spot('skeleton', 12, 34, 'Traje de proteção', 'Um traje de proteção amarelo com um esqueleto dentro, encostado na cerca de fora. O visor está riscado por dentro.', null, { v: 1 });
-    D.spot('sign', 44, 66, 'Lista de quarentena', 'Uma prancheta presa ao portão com nomes e números. Ao lado de cada nome, um carimbo: LIMPO ou NÃO LIMPO. O último foi carimbado há três dias.', 'board', { v: 2 });
-    D.spot('radio', 56, 60, 'Alto-falante da Estação', 'Uma voz calma repete em loop: "Mantenham distância da cerca. Aguardem a análise. A Estação agradece."', 'radio', { v: 1 });
-    D.spot('planter', 28, 80, 'Planta de plástico', 'Uma samambaia de plástico num vaso, com um cartão de rega preso: todos os dias assinados, por décadas, com a mesma letra.', 'egg', { inside: true, v: 1 });
-    for (const [x, y] of [[22, 66], [22, 76]]) D.put('barrier', x, y, { v: 0, r: 2 });
-    D.scorch(40, 112, 4, 3); D.trail([[36, 110], [46, 114]], ['helmet', 'debris', 'bone'], 3);
-    D.put('vending', 52, 86, { v: 2 });
-    // a quarantine camp in the north-west apron: rows of tents, cots, floodlights
-    for (let y = 28; y < 54; y += 7) for (let x = 28; x < 58; x += 8) {
-      if (D.cellOk(x, y) && D.cellOk(x + 1, y)) { m.put(x, y, 'D'); m.put(x + 1, y, 'D'); }
-      D.put('bedroll', x, y + 2, { r: 1, v: (x + y) % 5 });
-    }
-    for (const [x, y] of [[26, 26], [58, 26], [26, 54], [58, 54]]) D.put('lamp', x, y, { r: 1, v: 1 });
-    D.spot('teddy', 45, 44, 'Brinquedo desinfetado', 'Um ursinho dentro de um saco plástico lacrado com a etiqueta LIMPO — AGUARDAR DONO. A data do lacre é de antes de qualquer um aqui ter nascido.', null, { v: 1 });
-    // the south apron: where suits were burned, floodlights over it
-    for (const [x, y] of [[30, 98], [54, 98], [30, 118], [54, 118]]) D.put('lamp', x, y, { r: 1, v: 0 });
-    D.trail([[28, 104], [56, 108]], ['barrel', 'helmet', 'debris'], 4);
-  },
-
-  esp_outra_arca(D, m) {
-    D.put('stall', 72, 108); D.put('stall', 80, 108, { v: 1 }); D.put('crate', 76, 112, { v: 2 });
-    D.spot('pump', 101, 36, 'Poço comunitário', 'Uma bomba de mão com uma escala de horários de quem pode tirar água. O nome de cada família tem uma cor.', 'well', { v: 1 });
-    D.spot('sign', 60, 68, 'Mural da assembleia', 'Votações riscadas a giz: 31 A FAVOR · 29 CONTRA. Embaixo, outra contagem, apagada às pressas.', 'board', { v: 2 });
-    D.spot('stone', 52, 52, 'Memorial dos que partiram', 'Pedras com nomes pintados à mão. Algumas foram repintadas por cima de outros nomes, mais antigos.', 'grave', { v: 3 });
-    D.spot('jukebox', 136, 108, 'Vitrola do refeitório', 'Uma vitrola remendada com fios de cobre. Só tem um disco, e todos sabem a letra.', 'jukebox', { inside: true, v: 1 });
-    D.spot('capsule', 140, 92, 'Cápsula dos fundadores', 'Uma lata soldada com a inscrição: "PARA QUEM VIER DEPOIS — NÃO REPITAM O ERRO DA ÁGUA".', 'egg', { inside: true, v: 1 });
-    // allotments between the wall and the ring road
-    for (let y = 30; y < 38; y += 2) for (let x = 100; x < 126; x++) if (m.get(x, y) === ',') m.put(x, y, ';');
-    D.put('scarecrow', 112, 33, { v: 2 });
-    D.trail([[40, 60], [40, 82]], ['crate', 'barrel', 'sack'], 6);
-    // tents of the newcomers south of the old foundation, each with its cold fire
-    for (let x = 66; x < 126; x += 9) {
-      if (D.cellOk(x, 98) && D.cellOk(x + 1, 98)) { m.put(x, 98, 'D'); m.put(x + 1, 98, 'D'); }
-      D.put(x % 2 ? 'ashpit' : 'bedroll', x + 3, 99, { r: 1, v: x % 5 });
-    }
-    // crops north of the foundation
-    for (let y = 43; y < 47; y += 2) for (let x = 66; x < 126; x++) if (',.'.includes(m.get(x, y))) m.put(x, y, ';');
-    D.put('scarecrow', 90, 44, { v: 1 }); D.put('scarecrow', 112, 45, { v: 3 });
-    // a goat pen west of the foundation, laundry lines and water barrels to the east
-    m.wallRing(44, 58, 12, 9, 'f', [['e', 3, 2]]);
-    for (const [t, x, y] of [['hay', 46, 60], ['hay', 46, 62], ['bucket', 50, 64], ['bone', 52, 60]]) D.put(t, x, y, { r: 1, inside: true });
-    for (let y = 60; y < 82; y += 5) { D.put('rope', 134, y, { r: 1 }); D.put('banner', 136, y, { r: 1, v: (y % 5) }); D.put('barrel', 142, y + 1, { r: 1, v: 2 }); }
-    // market stalls along the east-west street
-    for (const x of [44, 52, 134, 144]) { D.put('stall', x, 66, { r: 2, v: x % 3 }); D.put('stall', x, 76, { r: 2, v: (x + 1) % 3 }); }
-    D.put('firebarrel', 60, 70, { v: 0 }); D.put('firebarrel', 156, 70, { v: 0 });
-  },
-
-  esp_culto_nova(D, m) {
-    for (const [x, y, v] of [[86, 30, 1], [89, 30, 1], [92, 30, 1], [101, 30, 1], [104, 30, 1]]) D.put('mannequin', x, y, { inside: true, v, r: 1 });
-    D.tag('mannequin', 89, 30, 'Coro de manequins', 'Manequins de túnica branca enfileirados como um coro, bocas pintadas abertas. Os fiéis dizem que eles cantam quando o templo está vazio.', 'egg', 3);
-    D.spot('scope', 140, 84, 'Luneta sagrada', 'Uma luneta apontada sempre para o mesmo ponto do céu, travada com arame. Ninguém pode girá-la.', 'scope', { inside: true, v: 1 });
-    D.spot('radio', 46, 62, 'A Voz', 'Um rádio enrolado em fitas brancas. Uma voz suave fala de uma estrela nova a cada noite, sem pausa para respirar.', 'radio', { v: 1 });
-    D.spot('sign', 128, 58, 'Mural das escrituras', 'Páginas copiadas à mão, todas com a mesma frase no fim: "E a luz voltará para os pacientes."', 'board', { v: 2 });
-    D.spot('stone', 150, 124, 'Círculo de pedras', 'Dez pedras em círculo. No centro, a terra é morna e não cresce nada.', 'egg', { v: 3, r: 1 });
-    for (const [x, y] of [[88, 100], [103, 100], [88, 120], [103, 120]]) { D.put('flower', x, y, { r: 1 }); D.put('bone', x, y + 2, { r: 1 }); }
-  },
-
-  esp_helldrivers(D, m) {
-    // wreck piles at the turns
-    D.wrecks([['car', 22, 34, 9], ['car', 24, 108, 8], ['car', 166, 34, 9], ['car', 166, 110, 8], ['car', 26, 112, 9]]);
-    D.spot('sign', 137, 85, 'Quadro de apostas', 'Nomes de pilotos e odds a giz. Um nome está riscado com tanta força que furou a tábua.', 'board', { v: 2 });
-    D.spot('jukebox', 133, 90, 'Jukebox do salão', 'Uma jukebox de luzes quebradas que só toca músicas rápidas. A seleção foi arrancada e trocada por nomes de corridas.', 'jukebox', { inside: true, v: 1 });
-    D.spot('car', 150, 58, 'O Recordista', 'Um esqueleto de capacete ainda ao volante, com a mão no câmbio. Uma placa pregada no capô: RECORDE DA PISTA — NINGUÉM BATEU.', 'egg', { v: 4 });
-    D.spot('radio', 100, 28, 'Cabine do narrador', 'Um microfone preso a um rádio de carro. Quando o motor de alguém ronca por perto, ele chia uma narração: "E LÁ VEM ELE!"', 'radio', { v: 1 });
-    D.trail([[30, 60], [30, 96]], ['tire', 'debris', 'tire', 'helmet'], 5);
-    D.scorch(156, 72, 4, 3);
-    // the infield: a heap of crashed cars, a plank jump ramp, the starting grid on the straight
-    D.scorch(42, 82, 6, 4);
-    for (const [x, y, v] of [[38, 78, 9], [43, 80, 8], [37, 83, 9], [44, 85, 7], [40, 88, 8]]) D.put('car', x, y, { v, r: 1 });
-    D.put('firebarrel', 48, 82, { v: 0 }); D.put('skull', 42, 77);
-    m.rect(146, 64, 6, 4, 'k'); for (let y = 64; y < 68; y++) m.put(152, y, 'n');
-    D.spot('flag', 145, 62, 'Rampa da morte', 'Uma rampa de pranchas e pneus, com marcas de queimado no topo. Uma placa: "PULOU, GANHOU. NÃO PULOU, ESQUECEU."', 'egg', { v: 1 });
-    for (const [x, y, v] of [[86, 8, 0], [86, 11, 1], [80, 8, 2], [80, 11, 3]]) D.put('car', x, y, { v, r: 0 });
-    for (const [x, y] of [[60, 60], [62, 100], [130, 60], [128, 104]]) D.put('tire', x, y, { r: 2 });
-  },
-
-  esp_castelo(D, m) {
-    for (const [x, y] of [[34, 62], [36, 62], [34, 82], [36, 82]]) D.put('cage', x, y, { r: 1 });
-    D.tag('cage', 34, 62, 'Gaiolas penduradas', 'Gaiolas de ferro do tamanho de uma pessoa, presas por correntes. Uma ainda está trancada, vazia.', null, 2);
-    D.spot('sign', 52, 53, 'Decretos', 'Placas rebitadas com leis: QUEM ROUBA FERRO, VIRA FERRO. TODO DOMINGO É DIA DO REI. NINGUÉM SOBE NA TORRE.', 'board', { v: 8 });
-    D.spot('scope', 146, 42, 'Luneta da torre', 'Uma luneta feita de canos e lentes de óculos, apontada para a estrada.', 'scope', { inside: true, v: 1 });
-    D.spot('stone', 78, 120, 'Túmulos acorrentados', 'Lápides presas com correntes, como se os mortos pudessem fugir.', 'grave', { v: 8 });
-    D.spot('teddy', 60, 114, 'O rei de pelúcia', 'Um ursinho com uma coroa de latas sentado num caixote, cercado de oferendas. As crianças do Castelo o chamam de Majestade.', 'egg', { v: 1 });
-    for (const [x, y] of [[134, 66], [134, 82]]) D.put('firebarrel', x, y, { r: 2 });
-    D.trail([[40, 32], [150, 32]], ['chain', 'debris', 'barrel'], 12);
-    // the approach from the west gate: banners of the Rust King, braziers, a row of cages
-    D.trail([[24, 69], [62, 69]], ['banner', 'firebarrel', 'banner', 'cage'], 5, { v: 1 });
-    D.trail([[24, 76], [62, 76]], ['cage', 'banner', 'firebarrel', 'banner'], 5, { v: 3 });
-    // scrap heaps where the castle's iron is sorted
-    for (const [cx, cy] of [[172, 60], [40, 124], [170, 110]]) {
-      D.patch(cx, cy, 3, 2, (d) => (d > 0.3 ? 'r' : null));
-      for (const [t, dx, dy] of [['engine', 0, 0], ['chain', 2, 1], ['debris', -2, 1], ['tire', 1, -2], ['wire', -1, -1]]) D.put(t, cx + dx, cy + dy, { r: 1, v: 9 });
-    }
-  },
+  ...SPECIAL_DRESSING,
 };
 
 export function dress(m, env, { out, start }) {

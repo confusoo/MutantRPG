@@ -35,11 +35,7 @@ export const BASEMENTS = {
   ruinas_deterioradas: [{ name: 'Plataforma do metrô', under: 7, kind: 'vault', link: 1, linkKind: 'cellar', tunnel: 'rail' }],
   ruinas_encobertas: [{ name: 'Banco de sementes', under: 7, kind: 'lab' }],
   ruinas_intactas: [{ name: 'Ala subterrânea', under: 1, kind: 'lab' }, { name: 'Morgue', under: 1, kind: 'crypt' }],
-  esp_estacao: [{ name: 'Laboratório selado', under: 4, kind: 'lab', link: 5, linkKind: 'bunker' }, { name: 'Ala zero', under: 4, kind: 'bunker' }],
-  esp_outra_arca: [{ name: 'Fundações', under: 6, kind: 'crypt', link: 7, linkKind: 'cave' }],
-  esp_culto_nova: [{ name: 'Santuário selado', under: 7, kind: 'crypt', link: 2, linkKind: 'crypt' }],
-  esp_helldrivers: [{ name: 'Garagem subterrânea', under: 7, kind: 'garage', link: 0, linkKind: 'garage' }],
-  esp_castelo: [{ name: 'Poço dos elevadores', under: 6, kind: 'workshop', link: 1, linkKind: 'bunker' }, { name: 'Fundação selada', under: 6, kind: 'vault' }],
+  // the special sectors have hand-drawn floors instead: scripts/world/special-floors.mjs
 };
 
 const clear = (m, x, y) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ('#BvhWUCXSgKeyFDmcQJ'.includes(m.get(x + dx, y + dy)) && (dx || dy)) m.put(x + dx, y + dy, m.get(x, y) === 'L' ? 'x' : m.get(x, y)); };
@@ -73,7 +69,7 @@ export function buildBasements(env, cols, rows, ground, si, out, title) {
     clue(main.clue, 0);
     if (level.link !== undefined) {
       const t = out[level.link];
-      const room = carve(m, env, t, level.linkKind, level.linkKind === 'cave' ? 'Caverna' : 'Porão · ' + t.name);
+      const room = carve(m, env, t, level.linkKind, (level.linkKind === 'cave' ? 'Caverna' : 'Porão · ' + t.name));
       clue(room.clue, 1);
       // the tunnel between the two: walls, then a walkway (water or rails along it)
       const a = [b.x + Math.floor(b.w / 2), b.y + Math.floor(b.h / 2)], z = [t.x + Math.floor(t.w / 2), t.y + Math.floor(t.h / 2)];
