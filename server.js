@@ -26,6 +26,7 @@ import { registerBlackjack, bjView, isDealer } from './blackjack.js';
 import { registerTalk, talkView } from './talk.js';
 import { registerInteract, shopVisit, publicDetails, rumourFor } from './interact.js';
 import { SHOPS, sells } from './public/shops.js';
+import { registerVoice } from './voice.js';
 import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -652,6 +653,7 @@ io.on('connection', (socket) => {
   const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
   const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack });
   registerInteract(on, { socket, broadcast, addLog, sendState });
+  registerVoice(io, socket, { live, room: (code) => rooms[code] });
   registerScene(on, { broadcast, addLog, uid, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
 
   // ----- tokens -----

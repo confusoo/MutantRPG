@@ -10,6 +10,7 @@ import { initItems } from './items-ui.js';
 import { initSounds } from './sounds.js';
 import { initBlackjack } from './blackjack-ui.js';
 import { initTalk } from './talk-ui.js';
+import { initVoice } from './voice-ui.js';
 import { initCharMenu } from './charmenu.js';
 import { watchRolls } from './roll-watch.js';
 import { ICONS, ROLE_ICON, iconSvg, iconById } from './tokens.js';
@@ -129,6 +130,7 @@ $$('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
 const sectors = initSectors({ $, $$, esc, send, toast, mapView, getState: () => S, setTool });
 const blackjack = initBlackjack({ $, send, toast, getState: () => S });
 const talk = initTalk({ $, esc, send, toast, getState: () => S, mapView });
+const voice = initVoice({ $, esc, socket, toast, getState: () => S });
 $('#fit').onclick = () => mapView.fit();
 
 // ---------- state ----------
@@ -158,6 +160,7 @@ socket.on('state', (state) => {
   sounds.render();
   blackjack.update(S);
   talk.update();
+  voice.update();
   mesa.render(S);
   charMenu.render();
   renderFab();
