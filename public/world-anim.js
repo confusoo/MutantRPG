@@ -21,6 +21,9 @@ export function animLayer(sec, cols) {
     else if (d.type === 'lamp' && v % 3 !== 2) glows.push({ x: d.x + 0.5, y: d.y + 0.25, r: 2.4, col: '243,217,140', flick: 0.08, p });
     else if (d.type === 'altar') glows.push({ x: d.x + 1, y: d.y + 0.3, r: 2.2, col: '243,190,100', flick: 0.3, p });
     else if (d.type === 'pod' && v < 7) pods.push({ x: d.x + 1, y: d.y + 1, p });
+    // atlas dressing (Worker C): machines of the old world that still hum
+    else if (d.type === 'vending' && v < 8) glows.push({ x: d.x + 0.5, y: d.y + 0.45, r: 1.8, col: '143,224,255', flick: 0.6, p });
+    else if (d.type === 'jukebox') glows.push({ x: d.x + 0.5, y: d.y + 0.35, r: 2, col: '243,170,90', flick: 0.4, p });
   }
   const count = fires.length + pools.length + glows.length + pods.length;
   if (!count) return null;
