@@ -325,6 +325,36 @@ test('mutations, costs, forced failure and rest', () => {
   assert.equal(r.sheets.a.res.grub, 1);
 });
 
+test('a cast leaves an animation cue; insect wings keep the mutant aloft until landing', () => {
+  const { r, send, gm, start } = game();
+  const s = r.sheets.a;
+  s.mutations = 'Asas de Inseto';
+  s.mp = 5;
+  send('a', 'cast', { key: 'Asas de Inseto', cost: 1, index: 0, attr: 'agi', to: 'b' });
+  assert.equal(r.table.fx.key, 'Asas de Inseto');
+  assert.equal(r.table.fx.effect, 'Voar');
+  assert.equal(r.table.fx.token, 'a');
+  assert.equal(r.table.fx.to, 'b');
+  assert.equal(r.table.aura.a, 'fly');
+  assert.equal(mesaView(r, { id: 'b' }).aura.a, 'fly');
+  send('a', 'land');
+  assert.equal(r.table.aura.a, undefined);
+  assert.equal(r.table.fx.effect, 'Pousar');
+  assert.throws(() => send('a', 'land'));
+  // the fight's result says whether it was a melee or a ranged attack
+  const [u, v] = start();
+  r.table.fight.turn[u].action = true;
+  send(u, 'attack', { kind: 'fight', to: v });
+  const q = r.table.fight.pending;
+  if (q.step === 'react') send(v, 'respond', { id: q.id });
+  if (r.table.fight.pending.step === 'guard') send(v, 'resolve', { id: q.id, list: [] });
+  send(u, 'resolve', { id: q.id, list: [] });
+  assert.equal(r.table.fight.last.kind, 'fight');
+  r.table.aura[u] = 'fly';
+  gm('end');
+  assert.deepEqual(r.table.aura, {});
+});
+
 test('guided creation reserves cards, validates point pools and commits individual dice exactly once', async () => {
   const { startingBuild, split } = await import('../public/livro.js');
   const { r, send } = game();

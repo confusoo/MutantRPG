@@ -46,7 +46,11 @@ export function initBag({ $, esc, send, toast, getState, items }) {
   document.addEventListener('keydown', (e) => {
     if (e.target.closest('input, textarea, select, [contenteditable]')) return;
     if (e.key === 'Escape' && !el.classList.contains('hidden')) { pop ? closePop() : close(); }
-    if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey && S()) el.classList.contains('hidden') ? open() : close();
+    if ((e.key === 'i' || e.key === 'I') && !e.ctrlKey && !e.metaKey && !e.altKey && S()) {
+      // players get their own character window; the GM keeps the group's backpacks
+      if (!S().isGM && S().sheets[S().me]) return document.dispatchEvent(new CustomEvent('cm:open', { detail: { tab: 'inv' } }));
+      el.classList.contains('hidden') ? open() : close();
+    }
   });
 
   function slotHtml(owner, sheet, slot) {
@@ -201,7 +205,7 @@ export function initBag({ $, esc, send, toast, getState, items }) {
   hud.addEventListener('click', (e) => {
     const b = e.target.closest('[data-hud]');
     if (b?.dataset.hud === 'min') { hudMin = !hudMin; localStorage.setItem('zt:hudMin', hudMin ? '1' : '0'); closePop(); return renderHud(); }
-    if (b?.dataset.hud === 'big') return open(hudOwner());
+    if (b?.dataset.hud === 'big') return document.dispatchEvent(new CustomEvent('cm:open', { detail: { tab: 'inv', who: hudOwner() } }));
     if (b?.dataset.hud === 'x') { hudWho = null; closePop(); return renderHud(); }
     const cell = e.target.closest('.cell[data-item]');
     if (cell) return pop?.id === cell.dataset.item ? closePop() : showPop(cell.dataset.owner, cell.dataset.item);

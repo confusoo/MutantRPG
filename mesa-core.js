@@ -159,6 +159,7 @@ export function ensureTable(room) {
     'approvals',
     'rewards',
     'buffs',
+    'aura',
   ])
     m[k] ??= {};
   m.history ??= [];

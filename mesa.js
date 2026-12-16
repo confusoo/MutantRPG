@@ -61,6 +61,8 @@ function mutant(s, others = []) {
   s.mutations = [...cards, name].join('\n');
   return name;
 }
+// powers that leave a visible state on the token until it lands or the fight ends
+const AURA = { Voar: 'fly', 'A Voo em conflito': 'fly', Camuflagem: 'camo', Iluminar: 'glow', Ocultar: 'camo' };
 function cast(r, p, z) {
   const m = r.table,
     s = r.sheets[p.id],
@@ -127,6 +129,11 @@ function cast(r, p, z) {
   if (mis === 3) s.mp = Math.max(0, s.mp - cost);
   if (mis === 4) used[z.key] = true;
   if (mis === 6) s.mp += cost;
+  // what the table animates: who used which power, on whom, and any state it leaves
+  const tokenOf = (k) => Object.values(r.tokens).find((t) => t.owner === k)?.id || (r.tokens[k] ? k : null);
+  m.fx = { id: id(), token: actor?.id || null, to: tokenOf(z.to), key: z.key, effect, cost, mis };
+  const aura = AURA[effect];
+  if (aura && actor) m.aura[actor.id] = aura;
   return (
     z.key +
     ' • ' +
@@ -440,6 +447,14 @@ function command(r, p, z) {
     case 'cast':
       fail(s && !m.jobs[who]);
       return cast(r, p, z);
+    case 'land': {
+      const t = Object.values(r.tokens).find((x) => x.owner === who);
+      fail(t && m.aura[t.id], 'Nenhum poder ativo.');
+      const was = m.aura[t.id];
+      delete m.aura[t.id];
+      m.fx = { id: id(), token: t.id, key: '', effect: was === 'fly' ? 'Pousar' : 'Encerrar', cost: 0, mis: 0 };
+      return was === 'fly' ? 'Pousou' : 'Poder encerrado';
+    }
     case 'rest': {
       fail(s && !f && !s.cond.hypothermic, 'Aqueça-se primeiro.');
       const meal = num(z.grub || 0, 0, s.dmg.str),
