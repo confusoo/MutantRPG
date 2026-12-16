@@ -843,6 +843,14 @@ export const MONSTER_SIZE = {
 };
 export const isMonster = (id) => Object.hasOwn(ART, id);
 const BOSSES = new Set(['mudmother', 'threehound', 'twinbrute', 'moldprophet', 'scrapking', 'waspqueen']);
+// more painted creatures from other files (public/compendium-art.js): art id -> painter,
+// size in squares, and which ones are bosses (deeper tones, inner lines, rim light)
+export function addArt(art, sizes = {}, bosses = []) {
+  Object.assign(ART, art);
+  Object.assign(MONSTER_SIZE, sizes);
+  for (const id of bosses) BOSSES.add(id);
+  for (const id of Object.keys(art)) cache.delete(id);
+}
 
 const cache = new Map();
 export function monsterGrid(id) {
