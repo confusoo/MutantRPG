@@ -1051,9 +1051,10 @@ export class MapView {
     ctx.textBaseline = 'middle';
     // one of a pack shows just its number
     const label = t.scale && /\d+$/.test(t.label) ? t.label.match(/\d+$/)[0] : t.label;
-    ctx.font = `600 ${Math.max(12, Math.round(s * 0.18))}px "Barlow Condensed", sans-serif`;
+    // big monsters keep a name tag the size of a person's
+    ctx.font = `600 ${Math.max(12, Math.round(Math.min(s, this.g * 1.2) * 0.18))}px "Barlow Condensed", sans-serif`;
     const tw = ctx.measureText(label).width + 8;
-    const th = Math.max(s * 0.22, 15);
+    const th = Math.max(Math.min(s, this.g * 1.2) * 0.22, 15);
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
     ctx.fillRect(cx - tw / 2, y + s - 6, tw, th);
     ctx.fillStyle = '#e8dcc4';

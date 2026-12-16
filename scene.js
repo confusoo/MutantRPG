@@ -46,6 +46,15 @@ function foeSheet(preset, name) {
     { id: 'w' + Math.random().toString(36).slice(2, 8), name: wname, pt: wname, kind: 'weapon', skill, bonus, dmg, range,
       slot: 'main', understood: true, natural: true, weight: 0 },
   ];
+  // a second natural weapon (a gun arm, acid spit) in the other hand
+  if (preset.weapon2) {
+    const [n2, k2, b2, d2, r2] = preset.weapon2;
+    s.items.push({ id: 'x' + Math.random().toString(36).slice(2, 8), name: n2, pt: n2, kind: 'weapon', skill: k2, bonus: b2, dmg: d2,
+      range: r2, slot: 'off', understood: true, natural: true, second: true, weight: 0 });
+  }
+  for (const [k, v] of Object.entries(preset.skills || {})) s.skills[k] = v;
+  if (preset.mutations) s.mutations = preset.mutations.join('\n');
+  if (preset.mp) s.mp = preset.mp;
   if (preset.armor)
     s.items.push({ id: 'a' + Math.random().toString(36).slice(2, 8), name: 'Couro', pt: 'Couro grosso', kind: 'armor',
       prot: preset.armor, slot: 'body', understood: true, natural: true, weight: 0 });

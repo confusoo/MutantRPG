@@ -5,36 +5,81 @@
 // [label, icon, size, attrs [str, agi, wit, emp], fight, shoot, weapon, armor, extra]
 // weapon: [name, skill, bonus, damage, range]; size = squares per side;
 // scale < 1 draws a small creature inside its square; count = how many come at once.
+// Monster numbers follow the rulebook's Zone threats (Strength, Agility, skills,
+// armour, natural weapons); monsters have no Wits or Empathy, kept at 1 here.
+// The notes and the bosses are this table's own.
 const F = (label, icon, size, [str, agi, wit, emp], fight, shoot, weapon, armor, extra = {}) => ({
   label, icon, size, attrs: { str, agi, wit, emp }, fight, shoot, weapon, armor, scale: 1, count: 1, ...extra,
 });
 export const FOES = {
   // small ones that come in packs
-  rats: F('Rato da Zona', 'rat', 1, [1, 4, 1, 1], 1, 0, ['Mordida', 'fight', 0, 1, 'arm'], 0,
-    { kind: 'swarm', scale: 0.62, count: 6, note: 'Pequeno, vem em bando. Age numa só iniciativa.' }),
-  ants: F('Formiga da Podridão', 'rotant', 1, [1, 3, 1, 1], 2, 0, ['Ferrão', 'fight', 0, 1, 'arm'], 1,
-    { kind: 'swarm', scale: 0.6, count: 8, note: 'Carapaça dura. Um ferrão pode trazer Podridão.' }),
-  wasps: F('Vespa da Zona', 'wasps', 1, [1, 5, 1, 1], 2, 0, ['Ferroada', 'fight', 0, 1, 'arm'], 0,
-    { kind: 'swarm', scale: 0.55, count: 5, note: 'Voa: ignora terreno difícil.' }),
-  dogs: F('Cão Sarnento', 'zonedog', 1, [3, 4, 1, 2], 2, 0, ['Mordida', 'fight', 0, 1, 'arm'], 0,
-    { kind: 'swarm', scale: 0.82, count: 3, note: 'Matilha. Cerca quem estiver sozinho.' }),
-  // one square, people and monsters
-  ghoul: F('Carniçal', 'ghoul', 1, [3, 3, 2, 2], 1, 0, ['Garras', 'fight', 0, 1, 'arm'], 0, { kind: 'normal' }),
-  cannibal: F('Canibal', 'cannibal', 1, [4, 3, 2, 2], 2, 0, ['Cutelo', 'fight', 1, 2, 'arm'], 1, { kind: 'normal' }),
+  rats: F('Rato da Zona', 'zrat', 1, [2, 4, 1, 1], 1, 0, ['Mordida', 'fight', 0, 1, 'arm'], 0,
+    { kind: 'swarm', scale: 0.6, count: 6, page: 183, note: 'Cada mordida pode trazer Podridão.' }),
+  ants: F('Formiga da Podridão', 'zant', 1, [1, 3, 1, 1], 2, 0, ['Mordida', 'fight', 0, 1, 'arm'], 1,
+    { kind: 'swarm', scale: 0.55, count: 8, page: 181, note: 'Cegas e incontáveis. Espalham Podridão.' }),
+  wasps: F('Vespa da Zona', 'zwasp', 1, [1, 5, 1, 1], 2, 0, ['Ferrão', 'fight', 0, 1, 'arm'], 0,
+    { kind: 'swarm', scale: 0.55, count: 5, page: 184, note: 'Voam. O veneno confunde quem é picado.' }),
+  leeches: F('Sanguessuga da Zona', 'zleech', 1, [1, 2, 1, 1], 2, 0, ['Mordida', 'fight', 0, 1, 'arm'], 0,
+    { kind: 'swarm', scale: 0.55, count: 4, page: 184, note: 'Grudam: +1 de dano por turno até alguém arrancar.' }),
+  crows: F('Corvo Sucateiro', 'zcrow', 1, [2, 6, 1, 1], 2, 0, ['Bico e garras', 'fight', 0, 1, 'arm'], 0,
+    { kind: 'swarm', scale: 0.6, count: 5, page: 179, note: 'Atacam os olhos e roubam sucata brilhante.' }),
+  dogs: F('Cão da Zona', 'zdog', 1, [4, 6, 1, 1], 2, 0, ['Mordida', 'fight', 0, 2, 'arm'], 0,
+    { kind: 'swarm', scale: 0.8, count: 3, page: 179, note: 'Matilha sem pelos. Mover 3.' }),
+  // one square
+  hawk: F('Gavião do Lixo', 'zhawk', 1, [6, 8, 1, 1], 3, 0, ['Garras', 'fight', 0, 2, 'arm'], 1,
+    { kind: 'normal', page: 182, note: 'Mergulha de longe e pode levar a presa voando.' }),
+  grazer: F('Pastejador de duas cabeças', 'grazer', 1, [4, 3, 1, 1], 1, 0, ['Chifres', 'fight', 0, 1, 'arm'], 0,
+    { kind: 'normal', page: 183, note: 'Gado mutante, ataca quem chega perto do rebanho.' }),
+  rotfish: F('Peixe da Podridão', 'rotfish', 1, [7, 5, 1, 1], 3, 0, ['Mordida', 'fight', 0, 2, 'arm'], 5,
+    { kind: 'normal', page: 183, note: 'Puxa a presa para a água: 1 de dano por turno até escapar.' }),
+  pod: F('Vagem da Árvore', 'treepod', 1, [3, 3, 1, 1], 2, 0, ['Socos', 'fight', 0, 1, 'arm'], 0,
+    { kind: 'normal', page: 179, note: 'Cópia verde de um mutante. Sem emoções.' }),
+  ghoul: F('Carniçal', 'ghoul', 1, [3, 3, 2, 2], 1, 0, ['Garras', 'fight', 0, 1, 'arm'], 0, { kind: 'normal', page: 173 }),
+  cannibal: F('Canibal', 'cannibal', 1, [5, 4, 3, 2], 2, 0, ['Cutelo', 'fight', 1, 2, 'arm'], 1, { kind: 'normal', page: 172 }),
   morlock: F('Morlock', 'morlock', 1, [3, 3, 3, 2], 1, 2, ['Lança', 'fight', 1, 2, 'arm'], 1,
-    { kind: 'normal', note: 'Vê no escuro.' }),
-  raider: F('Saqueador', 'helldriver', 1, [3, 4, 2, 2], 1, 2, ['Espingarda de cano serrado', 'shoot', 1, 2, 'short'], 1,
-    { kind: 'normal' }),
-  cultist: F('Fanático', 'cultist', 1, [2, 3, 3, 4], 1, 1, ['Faca ritual', 'fight', 1, 1, 'arm'], 0, { kind: 'normal' }),
+    { kind: 'normal', page: 176, note: 'Vê no escuro.' }),
+  raider: F('Helldriver', 'helldriver', 1, [4, 5, 2, 3], 1, 2, ['Espingarda de cano serrado', 'shoot', 1, 2, 'short'], 1,
+    { kind: 'normal', page: 175 }),
+  cultist: F('Cultista', 'cultist', 1, [3, 2, 3, 4], 1, 1, ['Faca ritual', 'fight', 1, 1, 'arm'], 0, { kind: 'normal', page: 173 }),
   // big ones: more than one square
-  brute: F('Fera Mutante', 'beast', 2, [8, 3, 1, 1], 3, 0, ['Chifres', 'fight', 1, 2, 'arm'], 3,
-    { kind: 'big', note: 'Ocupa 2×2. Derruba quem atropela.' }),
-  automaton: F('Autômato de Guerra', 'automaton', 2, [8, 2, 3, 1], 2, 3, ['Canhão de pregos', 'shoot', 2, 2, 'long'], 6,
-    { kind: 'big', note: 'Ocupa 2×2. Blindado, lento para virar.' }),
-  tree: F('Árvore Carnívora', 'killertree', 3, [10, 1, 1, 1], 4, 0, ['Galhos', 'fight', 2, 2, 'arm'], 5,
-    { kind: 'big', still: true, note: 'Ocupa 3×3. Não anda: prende quem chega perto.' }),
+  spider: F('Aranha da Zona', 'zspider', 2, [5, 3, 1, 1], 2, 0, ['Mordida venenosa', 'fight', 0, 1, 'arm'], 3,
+    { kind: 'big', page: 178, note: '2×2. O veneno paralisa: use o efeito Preso.' }),
+  devourer: F('Devorador', 'devourer', 2, [6, 4, 1, 1], 3, 0, ['Garras', 'fight', 0, 1, 'arm'], 2,
+    { kind: 'big', page: 181, note: '2×2. Esgueirar 4. Mandíbula (dano 3) só em ataque furtivo.' }),
+  bitter: F('Bestamarga', 'bitterbeast', 2, [5, 4, 1, 1], 2, 3, ['Mordida', 'fight', 0, 2, 'arm'], 2,
+    { kind: 'big', page: 179, weapon2: ['Cuspe ácido', 'shoot', 0, 1, 'short'], note: '2×2. Lagarto gigante que cospe ácido.' }),
+  automaton: F('Autômato', 'automech', 2, [8, 6, 1, 1], 4, 4, ['Serra elétrica', 'fight', 0, 2, 'arm'], 10,
+    { kind: 'big', page: 180, weapon2: ['Arma laser', 'shoot', 0, 2, 'long'], note: '2×2. Nunca sofre fadiga.' }),
+  worm: F('Verme Mortal', 'deathworm', 2, [8, 3, 1, 1], 3, 0, ['Bocarra', 'fight', 0, 2, 'arm'], 0,
+    { kind: 'big', page: 184, note: '2×2. Agarra e arrasta para baixo da terra.' }),
+  wormswarm: F('Enxame de Vermes', 'wormswarm', 2, [8, 1, 1, 1], 2, 0, ['Englobar', 'fight', 0, 1, 'arm'], 0,
+    { kind: 'big', page: 181, note: '2×2. Só fogo ou explosão fere. Cresce a cada dano que causa.' }),
+  javardo: F('Javardo', 'javardo', 3, [10, 6, 1, 1], 4, 0, ['Presas', 'fight', 0, 3, 'arm'], 8,
+    { kind: 'big', page: 182, note: '3×3. Investida (dano 2) de distância Curta.' }),
+  tree: F('Árvore Assassina', 'killtree', 3, [10, 6, 1, 1], 3, 0, ['Tentáculos', 'fight', 0, 1, 'near'], 6,
+    { kind: 'big', still: true, page: 178, note: '3×3. Não anda. Tentáculos enrolam (Preso); a bocarra (dano 3) só em quem está preso.' }),
+  // bosses: one of a kind, with their own mutations (this table's own)
+  mudmother: F('Mãe-Lodo', 'mudmother', 3, [12, 3, 2, 1], 4, 0, ['Tentáculos', 'fight', 1, 2, 'near'], 4,
+    { kind: 'boss', mp: 6, mutations: ['Tentáculos: divide o ataque entre até 3 alvos Perto', 'Papa-Podridão', 'Emitir podridão'],
+      note: '3×3. Uma massa de lodo podre com oito tentáculos.' }),
+  hound: F('Trincabeça', 'threehound', 2, [7, 6, 2, 1], 4, 0, ['Mordidas', 'fight', 1, 2, 'arm'], 2,
+    { kind: 'boss', mp: 4, mutations: ['Três cabeças: uma mordida extra por turno', 'Rastreador', 'Nunca é pego de surpresa'],
+      note: '2×2. Cão de três cabeças, cada uma com vontade própria.' }),
+  twins: F('Irmãos Grude', 'twinbrute', 2, [8, 3, 3, 2], 4, 0, ['Marreta', 'fight', 2, 3, 'arm'], 3,
+    { kind: 'boss', mp: 5, mutations: ['Duas cabeças: age duas vezes por rodada', 'Quatro Braços', 'Homem-Fera'],
+      note: '2×2. Dois irmãos num só corpo; discutem entre si.' }),
+  prophet: F('Profeta do Mofo', 'moldprophet', 2, [4, 3, 5, 6], 1, 0, ['Cajado', 'fight', 1, 1, 'arm'], 1,
+    { kind: 'boss', mp: 8, skills: { manipulate: 4 }, mutations: ['Esporos', 'Telepatia', 'Titereiteiro'],
+      note: '2×2. Líder de culto tomado por fungos. Fala na cabeça dos jogadores.' }),
+  scrapking: F('Rei Ferro-Velho', 'scrapking', 3, [11, 2, 4, 3], 3, 3, ['Punhos de ferro', 'fight', 1, 3, 'arm'], 8,
+    { kind: 'boss', mp: 6, weapon2: ['Sucata arremessada', 'shoot', 0, 2, 'short'],
+      mutations: ['Ímã Humano', 'Corpo de sucata: recupera 1 de blindagem por turno', 'Puxa armas de metal das mãos'],
+      note: '3×3. Gigante feito da sucata que o ímã do peito arrasta.' }),
+  queen: F('Rainha Vespa', 'waspqueen', 2, [6, 6, 3, 2], 4, 0, ['Ferrão', 'fight', 1, 2, 'arm'], 4,
+    { kind: 'boss', mp: 5, mutations: ['Asas de Inseto', 'Insetóide', 'Feromônio: chama mais 5 vespas'],
+      note: '2×2. Voa. O veneno do ferrão confunde (Atordoado).' }),
 };
-export const FOE_KINDS = { swarm: 'Pequenos (bando)', normal: 'Do tamanho de gente', big: 'Grandes' };
+export const FOE_KINDS = { swarm: 'Pequenos (bando)', normal: 'Do tamanho de gente', big: 'Monstros grandes', boss: 'Chefes (mutações únicas)' };
 
 // Effects a token can carry. secret = only that player and the GM see it.
 // blocks = the token cannot walk until it frees itself (one action in a fight).
@@ -101,7 +146,7 @@ export const FOE_FIELDS = [
   ['armor', 'Blind'],
 ];
 export const ATTR_KEYS = ['str', 'agi', 'wit', 'emp'];
-export const natural = (s) => s.items?.find((i) => i.natural && i.kind === 'weapon');
+export const natural = (s) => s.items?.find((i) => i.natural && i.kind === 'weapon' && !i.second);
 export const hide = (s) => s.items?.find((i) => i.natural && i.kind === 'armor');
 export function foeRow(s) {
   const w = natural(s), a = hide(s);

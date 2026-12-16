@@ -2,8 +2,15 @@
 // effect badges over tokens, the weather over the whole map, the whispers a
 // player with "Ouvindo vozes" sees, and the jolt of a quake.
 import { EVENTS } from './scene-data.js';
+import { Painter, R, gridCanvas } from './monster-art.js';
+import { iconCanvas } from './scene-icons.js';
 
-// a steady pseudo-random number per event and index, so roots don't jump around
+// Everything here is drawn as pixel art at 32 art pixels per square, like the
+// sprites: painted on small canvases and drawn without smoothing.
+const PX = 32;
+const FIRE = ['#3a0e08', '#b8231f', '#ff6a1a', '#ffb030', '#fff0a0'];
+
+// a steady pseudo-random number per seed and index
 function rnd(seed, i) {
   let h = 2166136261;
   for (const c of seed + ':' + i) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -11,205 +18,218 @@ function rnd(seed, i) {
 }
 const ease = (k) => 1 - Math.pow(1 - Math.min(1, Math.max(0, k)), 3);
 
-function roots(ctx, ev, g, now, grow) {
-  const n = Math.max(3, Math.round(ev.w * ev.h * 2.4));
-  ctx.lineCap = 'round';
+function flame(p, x, y, h, seed) {
+  // a tongue of fire from (x, y) upwards, h art pixels tall
+  p.blob(x, y - 3, 5, 4, FIRE, { light: [0, 0.7] });
+  p.blob(x + (rnd(seed, 1) - 0.5) * 2, y - h * 0.45, 3.6, h * 0.28, FIRE, { light: [0, 0.7] });
+  p.blob(x + (rnd(seed, 2) - 0.5) * 3, y - h * 0.8, 1.8, h * 0.16, FIRE, { light: [0, 0.6] });
+}
+function rootsArt(p, ev, grow, sway) {
+  const W = ev.w * PX, H = ev.h * PX;
+  for (let y = 0; y < H; y += 2)
+    for (let x = 0; x < W; x += 2) if (rnd(ev.id, x * 977 + y) < 0.34) p.rect(x, y, 2, 2, '#2e1c1466');
+  const n = Math.max(3, Math.round(ev.w * ev.h * 2.2));
   for (let i = 0; i < n; i++) {
-    const sx = (ev.x + rnd(ev.id, i) * ev.w) * g, sy = (ev.y + rnd(ev.id, i + 99) * ev.h) * g;
-    const len = g * (0.5 + rnd(ev.id, i + 7) * 0.7) * grow;
-    const a = rnd(ev.id, i + 3) * Math.PI * 2;
-    const sway = Math.sin(now / 700 + i) * 0.12;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    const mx = sx + Math.cos(a + 0.8 + sway) * len * 0.6, my = sy + Math.sin(a + 0.8 + sway) * len * 0.6;
-    const ex = sx + Math.cos(a + sway) * len, ey = sy + Math.sin(a + sway) * len;
-    ctx.quadraticCurveTo(mx, my, ex, ey);
-    ctx.strokeStyle = '#2b1d10';
-    ctx.lineWidth = g * 0.13;
-    ctx.stroke();
-    ctx.strokeStyle = i % 3 ? '#5e4424' : '#6c8a2e';
-    ctx.lineWidth = g * 0.07;
-    ctx.stroke();
-    // a thorn or a leaf at the tip
-    if (grow > 0.8) {
-      ctx.fillStyle = '#86b23a';
-      ctx.beginPath();
-      ctx.ellipse(ex, ey, g * 0.06, g * 0.11, a, 0, Math.PI * 2);
-      ctx.fill();
+    const sx = rnd(ev.id, i) * W, sy = rnd(ev.id, i + 99) * H;
+    const a = rnd(ev.id, i + 3) * Math.PI * 2, len = PX * (0.5 + rnd(ev.id, i + 7) * 0.6) * grow;
+    if (len < 3) continue;
+    const bend = (i % 2 ? 1 : -1) * (0.7 + sway * 0.12);
+    const mx = sx + Math.cos(a + bend) * len * 0.55, my = sy + Math.sin(a + bend) * len * 0.55;
+    const ex = sx + Math.cos(a + sway * 0.1) * len, ey = sy + Math.sin(a + sway * 0.1) * len;
+    p.tube([[sx, sy], [mx, my], [ex, ey]], 2.6, 0.9, i % 3 ? p.ramps.bark : p.ramps.rot);
+    if (grow > 0.9) p.blob(ex, ey, 1.6, 2.2, p.ramps.rot, { rim: false });
+  }
+}
+function cloudArt(p, ev, frame, light, dark) {
+  const W = ev.w * PX, H = ev.h * PX;
+  for (let y = 0; y < H; y += 2)
+    for (let x = 0; x < W; x += 2) {
+      const nx = (x - W / 2) / (W / 2), ny = (y - H / 2) / (H / 2);
+      const edge = 1 - Math.min(1, nx * nx + ny * ny);
+      if (edge <= 0) continue;
+      const v = rnd(ev.id, ((x + frame * 2) >> 3) * 131 + (y >> 3)) * 0.6 + rnd(ev.id, ((x + frame) >> 2) * 71 + (y >> 2)) * 0.4;
+      const k = v * 0.7 + edge * 0.6;
+      if (k > 0.78) p.rect(x, y, 2, 2, light);
+      else if (k > 0.55) p.rect(x, y, 2, 2, dark);
     }
-  }
 }
-function flames(ctx, x, y, s, now, seed, i) {
-  for (let j = 0; j < 3; j++) {
-    const fx = x + s * (0.25 + 0.25 * j + (rnd(seed, i * 3 + j) - 0.5) * 0.15);
-    const h = s * (0.45 + 0.25 * Math.sin(now / (110 + j * 17) + i + j * 2));
-    const w = s * 0.16;
-    const base = y + s * 0.85;
-    const grad = ctx.createLinearGradient(fx, base, fx, base - h);
-    grad.addColorStop(0, 'rgba(255,214,90,0.95)');
-    grad.addColorStop(0.45, 'rgba(255,122,42,0.85)');
-    grad.addColorStop(1, 'rgba(160,30,10,0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(fx - w, base);
-    ctx.quadraticCurveTo(fx - w * 0.9, base - h * 0.6, fx, base - h);
-    ctx.quadraticCurveTo(fx + w * 0.9, base - h * 0.6, fx + w, base);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-function cloud(ctx, ev, g, now, rgb, k = 1) {
-  const n = Math.max(4, ev.w * ev.h);
-  for (let i = 0; i < n; i++) {
-    const t = now / 3000 + rnd(ev.id, i) * 6;
-    const cx = (ev.x + ev.w / 2 + Math.sin(t) * ev.w * 0.32 + (rnd(ev.id, i + 5) - 0.5) * ev.w * 0.5) * g;
-    const cy = (ev.y + ev.h / 2 + Math.cos(t * 0.8) * ev.h * 0.3 + (rnd(ev.id, i + 9) - 0.5) * ev.h * 0.5) * g;
-    const r = g * (0.7 + rnd(ev.id, i + 2) * 0.6);
-    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    grad.addColorStop(0, `rgba(${rgb},${0.38 * k})`);
-    grad.addColorStop(1, `rgba(${rgb},0)`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-  }
-}
-function rubble(ctx, ev, g) {
-  ctx.fillStyle = 'rgba(40,32,24,0.55)';
-  ctx.fillRect(ev.x * g, ev.y * g, ev.w * g, ev.h * g);
-  const n = ev.w * ev.h * 6;
-  for (let i = 0; i < n; i++) {
-    const cx = (ev.x + rnd(ev.id, i) * ev.w) * g, cy = (ev.y + rnd(ev.id, i + 50) * ev.h) * g;
-    const r = g * (0.12 + rnd(ev.id, i + 20) * 0.2);
-    ctx.beginPath();
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2 + rnd(ev.id, i + k);
-      const rr = r * (0.7 + rnd(ev.id, i * 7 + k) * 0.5);
-      k ? ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : ctx.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+function mudArt(p, ev, frame) {
+  const W = ev.w * PX, H = ev.h * PX;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const r = rnd(ev.id, (x >> 2) * 313 + (y >> 2));
+      p.dot(x, y, (x + y) % 2 && r < 0.4 ? '#3a2410dd' : r > 0.85 ? '#6a4a2add' : '#4e341cdd');
     }
-    ctx.closePath();
-    ctx.fillStyle = ['#8a7a68', '#6e6151', '#a39280', '#5a5044'][i % 4];
-    ctx.fill();
-    ctx.strokeStyle = '#2a231b';
-    ctx.lineWidth = g * 0.02;
-    ctx.stroke();
+  for (let i = 0; i < ev.w * ev.h; i++) {
+    const cx = rnd(ev.id, i + 5) * W, cy = rnd(ev.id, i + 9) * H, r = ((frame + i * 3) % 6) * 1.5;
+    if (r < 1) { p.rect(cx, cy, 2, 2, '#8a6a42'); continue; }
+    for (let a = 0; a < 16; a++) p.dot(cx + Math.cos(a / 2.55) * r * 1.5, cy + Math.sin(a / 2.55) * r * 0.7, '#7a5a32');
+  }
+}
+function rubbleArt(p, ev) {
+  const W = ev.w * PX, H = ev.h * PX;
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if ((x + y) % 4 === 0) p.rect(x, y, 2, 2, '#2a231b66');
+  const n = ev.w * ev.h * 7;
+  for (let i = 0; i < n; i++) {
+    const x = rnd(ev.id, i) * W, y = rnd(ev.id, i + 50) * H, r = 2.5 + rnd(ev.id, i + 20) * 4;
+    if (i % 7 === 3) p.tube([[x - 6, y + 2], [x + 6, y - 2]], 1.6, 1.6, p.ramps.bark);
+    else if (i % 5 === 1) {
+      p.rect(x - 4, y - 2, 8, 5, p.ramps.rust[0]);
+      p.rect(x - 3, y - 1, 6, 3, p.ramps.rust[2]);
+      p.rect(x - 3, y - 1, 6, 1, p.ramps.rust[3]);
+    } else p.blob(x, y, r, r * 0.8, p.ramps.grey);
+  }
+}
+function darkArt(p, ev) {
+  const W = ev.w * PX, H = ev.h * PX;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const edge = Math.min(x, y, W - 1 - x, H - 1 - y);
+      if (edge > 3 || (x + y) % (edge > 1 ? 2 : 3) === 0) p.dot(x, y, '#04040af0');
+    }
+}
+function fireArt(p, ev, frame) {
+  const W = ev.w * PX, H = ev.h * PX;
+  for (let y = 0; y < H; y += 2)
+    for (let x = 0; x < W; x += 2) {
+      const r = rnd(ev.id, (x >> 1) * 41 + (y >> 1));
+      if (r < 0.3) p.rect(x, y, 2, 2, '#1a0c06aa');
+      else if (r > 0.93) p.rect(x, y, 2, 2, (frame + x) % 3 ? '#ff6a1a' : '#ffb030');
+    }
+  let i = 0;
+  for (let cy = 0; cy < ev.h; cy++)
+    for (let cx = 0; cx < ev.w; cx++, i++)
+      for (let j = 0; j < 3; j++) {
+        const h = 14 + rnd(ev.id, i * 3 + j + frame * 17) * 12;
+        flame(p, cx * PX + 6 + j * 10 + (rnd(ev.id, i + j) - 0.5) * 4, cy * PX + 28 - ((i + j) % 2) * 6, h, ev.id + frame + j);
+      }
+  // sparks
+  for (let k = 0; k < ev.w * ev.h * 3; k++) {
+    const x = rnd(ev.id, k + 300) * W, y = H - ((frame * 3 + k * 7) % H);
+    p.dot(x, y, k % 2 ? '#ffd061' : '#ff8a3d');
   }
 }
 
+const artCache = new Map();
+function eventCanvas(ev, frame, grow) {
+  const animated = ['fogo', 'nuvem', 'gas', 'lama', 'raizes'].includes(ev.kind);
+  const g = Math.round(grow * 4) / 4;
+  const f = ev.kind === 'raizes' ? frame % 2 : animated ? frame % 8 : 0;
+  const key = `${ev.id}:${ev.w}:${ev.h}:${f}:${g}`;
+  if (artCache.has(key)) return artCache.get(key);
+  const p = new Painter(ev.w * PX, ev.h * PX);
+  p.ramps = R;
+  if (ev.kind === 'raizes') rootsArt(p, ev, g, f ? 1 : -1);
+  else if (ev.kind === 'fogo') fireArt(p, ev, f);
+  else if (ev.kind === 'nuvem') cloudArt(p, ev, f, '#c8e07099', '#8fae4a77');
+  else if (ev.kind === 'gas') cloudArt(p, ev, f, '#d8ffb088', '#71d6a066');
+  else if (ev.kind === 'lama') mudArt(p, ev, f);
+  else if (ev.kind === 'escombros') rubbleArt(p, ev);
+  else if (ev.kind === 'sombra') darkArt(p, ev);
+  if (['raizes', 'escombros'].includes(ev.kind)) p.outline();
+  const c = gridCanvas(p.g);
+  if (artCache.size > 400) artCache.clear();
+  artCache.set(key, c);
+  return c;
+}
+
 export function drawEvents(ctx, g, events, now, isGM) {
+  const frame = Math.floor(now / 140);
   for (const ev of events) {
     const base = EVENTS[ev.kind];
     if (!base) continue;
     const grow = ease((Date.now() - (ev.at || 0)) / 1400);
-    ctx.save();
-    if (ev.hidden) ctx.globalAlpha = 0.45;
     const X = ev.x * g, Y = ev.y * g, W = ev.w * g, H = ev.h * g;
-    if (ev.kind === 'raizes') {
-      ctx.fillStyle = 'rgba(48,36,18,0.35)';
-      ctx.fillRect(X, Y, W, H);
-      roots(ctx, ev, g, now, grow);
-    } else if (ev.kind === 'fogo') {
-      const glow = ctx.createRadialGradient(X + W / 2, Y + H / 2, 0, X + W / 2, Y + H / 2, Math.max(W, H) * 0.8);
-      glow.addColorStop(0, `rgba(255,140,40,${0.3 + 0.06 * Math.sin(now / 90)})`);
-      glow.addColorStop(1, 'rgba(255,100,20,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(X - g, Y - g, W + 2 * g, H + 2 * g);
-      ctx.fillStyle = 'rgba(30,14,6,0.4)';
-      ctx.fillRect(X, Y, W, H);
-      let i = 0;
-      for (let y = ev.y; y < ev.y + ev.h; y++) for (let x = ev.x; x < ev.x + ev.w; x++) flames(ctx, x * g, y * g, g * grow, now, ev.id, i++);
-    } else if (ev.kind === 'nuvem') cloud(ctx, ev, g, now, '150,180,40', grow);
-    else if (ev.kind === 'gas') cloud(ctx, ev, g, now, '120,210,100', grow);
-    else if (ev.kind === 'lama') {
-      ctx.fillStyle = 'rgba(78,52,28,0.62)';
-      ctx.fillRect(X, Y, W, H);
-      ctx.strokeStyle = 'rgba(30,20,10,0.5)';
-      ctx.lineWidth = g * 0.04;
-      for (let i = 0; i < ev.w * ev.h; i++) {
-        const k = ((now / 2600 + rnd(ev.id, i)) % 1);
-        ctx.globalAlpha = (ev.hidden ? 0.45 : 1) * (1 - k);
-        ctx.beginPath();
-        ctx.ellipse((ev.x + rnd(ev.id, i + 1) * ev.w) * g, (ev.y + rnd(ev.id, i + 2) * ev.h) * g, g * 0.4 * k, g * 0.2 * k, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    } else if (ev.kind === 'escombros') rubble(ctx, ev, g);
-    else if (ev.kind === 'sombra') {
-      ctx.fillStyle = `rgba(4,4,10,${isGM ? 0.6 : 0.88})`;
-      ctx.fillRect(X, Y, W, H);
-    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (ev.hidden) ctx.globalAlpha = 0.45;
+    ctx.drawImage(eventCanvas(ev, frame, grow), X, Y, W, H);
     if (isGM) {
+      // a pixel frame: solid when everyone sees it, dotted when it is a hidden trap
+      const u = g / PX;
       ctx.globalAlpha = 1;
-      ctx.setLineDash(ev.hidden ? [g * 0.12, g * 0.08] : []);
-      ctx.strokeStyle = ev.hidden ? '#e8dcc4' : base.color;
-      ctx.lineWidth = g * 0.04;
-      ctx.strokeRect(X + 1, Y + 1, W - 2, H - 2);
-      ctx.setLineDash([]);
-      if (ev.hidden) {
-        ctx.font = `700 ${Math.round(g * 0.22)}px system-ui`;
-        ctx.fillStyle = '#e8dcc4';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText('🔒 armadilha', X + g * 0.08, Y + g * 0.06);
+      ctx.fillStyle = ev.hidden ? '#e8dcc4' : base.color;
+      for (let i = 0; i < ev.w * PX; i += ev.hidden ? 4 : 1) {
+        ctx.fillRect(X + i * u, Y, u, u);
+        ctx.fillRect(X + i * u, Y + H - u, u, u);
       }
+      for (let j = 0; j < ev.h * PX; j += ev.hidden ? 4 : 1) {
+        ctx.fillRect(X, Y + j * u, u, u);
+        ctx.fillRect(X + W - u, Y + j * u, u, u);
+      }
+      if (ev.hidden) ctx.drawImage(iconCanvas('lock'), X + 2 * u, Y + 2 * u, 12 * u, 12 * u);
     }
     ctx.restore();
   }
 }
 
+// small pixel overlays on a token, by effect
+const overCache = new Map();
+function tokenOverlay(key, size, frame) {
+  const k = `${key}:${size}:${frame}`;
+  if (overCache.has(k)) return overCache.get(k);
+  const n = size * PX, p = new Painter(n, n);
+  p.ramps = R;
+  if (key === 'preso') {
+    // roots wrapped around the feet
+    for (let i = 0; i < 5; i++) {
+      const x0 = n * (0.12 + i * 0.19), lift = n * (0.18 + (i % 2) * 0.08) + (frame && i % 2 ? 1 : 0);
+      p.tube([[x0, n - 2], [x0 + (i % 2 ? 4 : -4), n - lift * 0.6], [x0 + (i % 2 ? -2 : 2), n - lift]], 2.2, 0.9, i % 2 ? R.bark : R.rot);
+    }
+    p.outline();
+  } else if (key === 'chamas') {
+    for (let j = 0; j < 3; j++) flame(p, n * (0.3 + j * 0.2), n * 0.75 - (j % 2) * 4, n * (0.35 + rnd(key, j + frame * 3) * 0.2), key + j + frame);
+  } else if (key === 'vozes') {
+    // purple sound waves at the head
+    for (let r = 0; r < 3; r++) {
+      const rr = 4 + r * 3 + (frame % 2);
+      for (let a = -0.9; a <= 0.9; a += 0.12) {
+        p.dot(n / 2 - 9 - Math.cos(a) * rr, n * 0.18 + Math.sin(a) * rr, '#b48ad8');
+        p.dot(n / 2 + 9 + Math.cos(a) * rr, n * 0.18 + Math.sin(a) * rr, '#b48ad8');
+      }
+    }
+  } else if (key === 'veneno' || key === 'podre') {
+    for (let i = 0; i < 6; i++) {
+      const y = n - ((frame * 3 + i * 9) % n);
+      p.rect(n * (0.2 + rnd(key, i) * 0.6), y, 2, 2, key === 'veneno' ? '#97ee61' : '#c8e070');
+    }
+  } else if (key === 'sangrando') {
+    for (let i = 0; i < 3; i++) p.rect(n * (0.35 + i * 0.15), n * 0.5 + ((frame + i * 2) % 6) * 2, 2, 3, '#d24a4a');
+  }
+  const c = gridCanvas(p.g);
+  if (overCache.size > 300) overCache.clear();
+  overCache.set(k, c);
+  return c;
+}
+
 // effect badges over a token, plus roots or flames on the token itself
 export function drawEffects(ctx, g, z, order, now) {
+  const frame = Math.floor(now / 160) % 4;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
   for (const { t, p } of order) {
     if (!t.effects?.length) continue;
     const x = (p ? p.x : t.x) * g, y = (p ? p.y : t.y) * g, s = g * t.size;
-    ctx.save();
+    for (const e of t.effects)
+      if (['preso', 'chamas', 'vozes', 'veneno', 'podre', 'sangrando'].includes(e.key))
+        ctx.drawImage(tokenOverlay(e.key, t.size, e.key === 'preso' ? frame % 2 : frame), x, y, s, s);
+    // the badges: pixel icons on a dark plate, in a row over the head
+    const b = Math.max(18 / z, g * 0.3), gap = b * 1.08;
+    let bx = x + s / 2 - ((t.effects.length - 1) * gap) / 2 - b / 2;
+    const by = y - b * 0.85;
     for (const e of t.effects) {
-      if (e.key === 'preso') {
-        ctx.lineCap = 'round';
-        for (let i = 0; i < 5; i++) {
-          const a = (i / 5) * Math.PI * 2 + Math.sin(now / 900 + i) * 0.1;
-          ctx.beginPath();
-          ctx.ellipse(x + s / 2, y + s * 0.82, s * 0.36, s * 0.12, 0, a, a + 1.2);
-          ctx.strokeStyle = '#3a2814';
-          ctx.lineWidth = s * 0.07;
-          ctx.stroke();
-          ctx.strokeStyle = '#6c8a2e';
-          ctx.lineWidth = s * 0.035;
-          ctx.stroke();
-        }
-      } else if (e.key === 'chamas') {
-        ctx.globalAlpha = 0.85;
-        flames(ctx, x + s * 0.15, y + s * 0.05, s * 0.7, now, t.id, 1);
-        ctx.globalAlpha = 1;
-      } else if (e.key === 'vozes') {
-        ctx.strokeStyle = `rgba(180,138,216,${0.35 + 0.25 * Math.sin(now / 300)})`;
-        ctx.lineWidth = s * 0.03;
-        for (let k = 0; k < 2; k++) {
-          ctx.beginPath();
-          ctx.arc(x + s / 2, y + s * 0.15, s * (0.18 + k * 0.1 + ((now / 1500) % 0.1)), Math.PI * 1.1, Math.PI * 1.9);
-          ctx.stroke();
-        }
-      }
+      const u = b / 14;
+      ctx.fillStyle = '#16151c';
+      ctx.fillRect(bx, by, b, b);
+      ctx.fillStyle = e.secret ? '#b48ad8' : e.color || '#c7b17a';
+      ctx.fillRect(bx + u, by + u, b - 2 * u, b - 2 * u);
+      ctx.fillStyle = '#1e1a14';
+      ctx.fillRect(bx + 2 * u, by + 2 * u, b - 4 * u, b - 4 * u);
+      ctx.drawImage(iconCanvas(e.key), bx + u, by + u, 12 * u, 12 * u);
+      bx += gap;
     }
-    // the badges: a row of round chips over the head
-    const r = Math.max(9 / z, g * 0.15);
-    const n = t.effects.length;
-    let bx = x + s / 2 - ((n - 1) * r * 2.1) / 2;
-    const by = y - r * 0.6;
-    ctx.font = `${Math.round(r * 1.25)}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const e of t.effects) {
-      ctx.beginPath();
-      ctx.arc(bx, by, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(14,12,9,0.86)';
-      ctx.fill();
-      ctx.lineWidth = Math.max(1.5 / z, r * 0.16);
-      ctx.strokeStyle = e.secret ? '#b48ad8' : e.color || '#c7b17a';
-      ctx.stroke();
-      ctx.fillStyle = '#fff';
-      ctx.fillText(e.emoji, bx, by + r * 0.06);
-      bx += r * 2.1;
-    }
-    ctx.restore();
   }
+  ctx.restore();
 }
 
 // ---------- weather: its own canvas over the map, in screen space ----------
@@ -232,11 +252,13 @@ export class Weather {
     };
     requestAnimationFrame(loop);
   }
+  // the weather is painted at a third of the screen's resolution and scaled up
+  // without smoothing, so rain and flakes are chunky pixels like the map
   resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.c.width = this.c.clientWidth * dpr;
-    this.c.height = this.c.clientHeight * dpr;
-    this.dpr = dpr;
+    this.px = 3;
+    this.c.width = Math.max(1, Math.ceil(this.c.clientWidth / this.px));
+    this.c.height = Math.max(1, Math.ceil(this.c.clientHeight / this.px));
+    this.drops = [];
   }
   set(w) {
     const kind = w?.kind || 'none', power = w?.power || 2;
@@ -248,30 +270,28 @@ export class Weather {
     this.updateSound();
   }
   count() {
-    const area = (this.c.clientWidth * this.c.clientHeight) / 250000;
+    const area = (this.c.width * this.c.height) / 28000;
     const per = { rain: 90, storm: 150, acid: 90, ash: 40, dust: 60, snow: 45 }[this.kind] || 0;
     return Math.round(per * area * [0, 0.45, 1, 1.8][this.power]);
   }
   spawn(fresh) {
-    const W = this.c.clientWidth, H = this.c.clientHeight;
-    const k = this.kind;
-    const d = { x: Math.random() * (W + 200) - 100, y: fresh ? Math.random() * H : -20, life: 0 };
-    if (k === 'rain' || k === 'storm' || k === 'acid') Object.assign(d, { v: 900 + Math.random() * 500, len: 14 + Math.random() * 14 });
-    else if (k === 'snow' || k === 'ash') Object.assign(d, { v: 30 + Math.random() * 50, r: 1 + Math.random() * 2.4, ph: Math.random() * 6 });
-    else if (k === 'dust') Object.assign(d, { x: fresh ? Math.random() * W : -40, y: Math.random() * H, v: 260 + Math.random() * 300, len: 20 + Math.random() * 50 });
+    const W = this.c.width, H = this.c.height, k = this.kind;
+    const d = { x: Math.random() * (W + 60) - 30, y: fresh ? Math.random() * H : -8 };
+    if (k === 'rain' || k === 'storm' || k === 'acid') Object.assign(d, { v: 300 + Math.random() * 160, len: 3 + Math.floor(Math.random() * 4) });
+    else if (k === 'snow' || k === 'ash') Object.assign(d, { v: 10 + Math.random() * 16, r: Math.random() < 0.25 ? 2 : 1, ph: Math.random() * 6 });
+    else if (k === 'dust') Object.assign(d, { x: fresh ? Math.random() * W : -20, y: Math.random() * H, v: 90 + Math.random() * 100, len: 6 + Math.floor(Math.random() * 14) });
     return d;
   }
   frame(now) {
     const dt = Math.min(0.05, (now - (this.last || now)) / 1000);
     this.last = now;
     const { ctx } = this;
-    const W = this.c.clientWidth, H = this.c.clientHeight;
-    if (!this.dpr) this.resize();
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (!this.px) this.resize();
+    const W = this.c.width, H = this.c.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    if (this.kind === 'none' || !W) return;
+    if (this.kind === 'none' || W < 2) return;
     const k = this.kind, still = this.reduced.matches;
-    // a tint over the whole scene
     const tint = { rain: 'rgba(20,30,48,', storm: 'rgba(10,14,30,', acid: 'rgba(60,80,10,', ash: 'rgba(60,58,56,',
       dust: 'rgba(120,84,40,', snow: 'rgba(200,205,215,' }[k];
     ctx.fillStyle = tint + [0, 0.1, 0.18, 0.3][this.power] * (k === 'snow' ? 0.5 : 1) + ')';
@@ -280,63 +300,66 @@ export class Weather {
     const want = this.count();
     while (this.drops.length < want) this.drops.push(this.spawn(this.drops.length < want / 2));
     if (this.drops.length > want) this.drops.length = want;
-    const wind = k === 'storm' ? 0.35 : k === 'dust' ? 0 : 0.15;
-    ctx.lineCap = 'round';
+    const wind = k === 'storm' ? 0.5 : 0.25;
     if (k === 'rain' || k === 'storm' || k === 'acid') {
-      ctx.strokeStyle = k === 'acid' ? 'rgba(190,230,80,0.55)' : 'rgba(190,210,235,0.45)';
-      ctx.lineWidth = k === 'storm' ? 1.6 : 1.2;
-      ctx.beginPath();
+      ctx.fillStyle = k === 'acid' ? '#c8e070b0' : '#bcd2ec90';
       for (const d of this.drops) {
         d.y += d.v * dt;
         d.x += d.v * wind * dt;
-        ctx.moveTo(d.x, d.y);
-        ctx.lineTo(d.x - d.len * wind, d.y - d.len);
-        if (d.y > H + 20) Object.assign(d, this.spawn(false));
+        const x = Math.round(d.x), y = Math.round(d.y);
+        for (let i = 0; i < d.len; i++) ctx.fillRect(x - Math.round(i * wind), y - i, 1, 1);
+        if (d.y > H + 8) Object.assign(d, this.spawn(false));
       }
-      ctx.stroke();
+      // splashes on the ground
+      ctx.fillStyle = k === 'acid' ? '#c8e07070' : '#dfe8f060';
+      for (let i = 0; i < want / 6; i++) {
+        const x = Math.floor(Math.random() * W), y = Math.floor(Math.random() * H);
+        ctx.fillRect(x - 1, y, 1, 1);
+        ctx.fillRect(x + 1, y, 1, 1);
+      }
     } else if (k === 'snow' || k === 'ash') {
-      ctx.fillStyle = k === 'snow' ? 'rgba(235,238,240,0.85)' : 'rgba(170,165,160,0.75)';
+      ctx.fillStyle = k === 'snow' ? '#eef0f2e0' : '#aaa5a0d0';
       for (const d of this.drops) {
         d.y += d.v * dt;
-        d.x += Math.sin(now / 900 + d.ph) * 18 * dt + 10 * dt;
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-        ctx.fill();
-        if (d.y > H + 10) Object.assign(d, this.spawn(false));
+        d.x += Math.sin(now / 900 + d.ph) * 6 * dt + 3 * dt;
+        ctx.fillRect(Math.round(d.x), Math.round(d.y), d.r, d.r);
+        if (d.y > H + 4) Object.assign(d, this.spawn(false));
       }
     } else if (k === 'dust') {
-      ctx.strokeStyle = 'rgba(200,150,90,0.35)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
+      ctx.fillStyle = '#c8965a60';
       for (const d of this.drops) {
         d.x += d.v * dt;
-        d.y += Math.sin(now / 500 + d.x / 80) * 12 * dt;
-        ctx.moveTo(d.x, d.y);
-        ctx.lineTo(d.x - d.len, d.y + 2);
-        if (d.x > W + 60) Object.assign(d, this.spawn(false));
+        d.y += Math.sin(now / 500 + d.x / 30) * 4 * dt;
+        ctx.fillRect(Math.round(d.x - d.len), Math.round(d.y), d.len, 1);
+        if (d.x > W + 30) Object.assign(d, this.spawn(false));
       }
-      ctx.stroke();
-      // a moving haze
-      const off = (now / 30) % W;
-      const g = ctx.createLinearGradient(off - W, 0, off + W, 0);
-      g.addColorStop(0, 'rgba(150,100,50,0)');
-      g.addColorStop(0.5, `rgba(150,100,50,${0.12 * this.power})`);
-      g.addColorStop(1, 'rgba(150,100,50,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
+      // bands of haze rolling across, in steps
+      const off = Math.floor((now / 60) % (W * 2)) - W;
+      ctx.fillStyle = `rgba(150,100,50,${0.08 * this.power})`;
+      for (let b = 0; b < 4; b++) ctx.fillRect(off + b * (W / 3), 0, W / 5, H);
     }
-    // lightning
     if (k === 'storm') {
       if (now > this.nextBolt) {
         if (this.nextBolt) {
           this.flash = 1;
+          this.bolt = { x: Math.floor(W * (0.15 + Math.random() * 0.7)), seed: Math.random() };
           this.thunder();
         }
         this.nextBolt = now + 5000 + Math.random() * (14000 / this.power);
       }
       if (this.flash > 0) {
-        ctx.fillStyle = `rgba(235,240,255,${this.flash * 0.55})`;
+        ctx.fillStyle = `rgba(235,240,255,${this.flash * 0.5})`;
         ctx.fillRect(0, 0, W, H);
+        // a jagged pixel bolt
+        if (this.flash > 0.6 && this.bolt) {
+          ctx.fillStyle = '#fffbe0';
+          let x = this.bolt.x, s = this.bolt.seed * 1000;
+          for (let y = 0; y < H * 0.6; y++) {
+            s = (s * 9301 + 49297) % 233280;
+            if (y % 4 === 0) x += Math.round((s / 233280 - 0.5) * 6);
+            ctx.fillRect(x, y, 2, 1);
+          }
+        }
         this.flash = Math.max(0, this.flash - dt * (this.flash > 0.5 ? 2.5 : 1.4));
       }
     }

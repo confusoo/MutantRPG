@@ -36,6 +36,9 @@ test('every preset has the numbers the panel edits', () => {
   }
   assert.ok(Object.values(FOES).some((f) => f.size > 1), 'some enemies are big');
   assert.ok(Object.values(FOES).some((f) => f.count > 1 && f.scale < 1), 'some come in small packs');
+  const bosses = Object.values(FOES).filter((f) => f.kind === 'boss');
+  assert.ok(bosses.length >= 5, 'at least five bosses');
+  assert.equal(new Set(bosses.map((b) => b.mutations.join())).size, bosses.length, 'each boss has its own mutations');
 });
 
 test('the GM spawns a pack and a big one, then edits many at once', async () => {
@@ -43,7 +46,7 @@ test('the GM spawns a pack and a big one, then edits many at once', async () => 
   assert.ok((await emit(pl, 'scene:spawn', { preset: 'rats', x: 10, y: 8 })).error, 'only the GM');
   const pack = await emit(gm, 'scene:spawn', { preset: 'rats', count: 5, x: 10, y: 8 });
   assert.equal(pack.ids.length, 5);
-  const big = await emit(gm, 'scene:spawn', { preset: 'brute', x: 4, y: 10 });
+  const big = await emit(gm, 'scene:spawn', { preset: 'devourer', x: 4, y: 10 });
   let st = await sync(gm);
   const rats = st.tokens.filter((t) => pack.ids.includes(t.id));
   assert.equal(new Set(rats.map((t) => t.x + ',' + t.y)).size, 5, 'no two rats on one square');
@@ -68,6 +71,14 @@ test('the GM spawns a pack and a big one, then edits many at once', async () => 
   // players see the pack but not its numbers
   const ps = await sync(pl);
   assert.equal(ps.table.npc[pack.ids[0]].attrs, undefined);
+  // a boss comes with its mutations, mutation points and a second weapon
+  const boss = await emit(gm, 'scene:spawn', { preset: 'scrapking', x: 14, y: 2 });
+  st = await sync(gm);
+  const k = st.table.npc[boss.ids[0]];
+  assert.match(k.mutations, /Ímã Humano/);
+  assert.equal(k.mp, 6);
+  assert.equal(k.items.filter((i) => i.natural && i.kind === 'weapon').length, 2);
+  assert.equal(st.tokens.find((t) => t.id === boss.ids[0]).size, 3);
   await emit(gm, 'scene:foes', { ids: pack.ids.slice(0, 2), remove: true });
   st = await sync(gm);
   assert.equal(st.tokens.filter((t) => pack.ids.includes(t.id)).length, 3);

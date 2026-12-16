@@ -3,6 +3,7 @@
 import { FOES, FOE_KINDS, EFFECTS, EVENTS, WEATHER, FOE_FIELDS, foeRow, DEFAULT_VOICES } from './scene-data.js';
 import { drawEvents, drawEffects, Weather, Voices, shake } from './scene-fx.js';
 import { iconSvg } from './tokens.js';
+import { iconImg } from './scene-icons.js';
 
 export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCell, setTool, socket }) {
   const wrap = $('#mapwrap');
@@ -155,13 +156,13 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
         Object.entries(FOES)
           .filter(([, f]) => f.kind === kind)
           .map(([k, f]) =>
-            `<button type="button" class="sc-card ${k === preset ? 'on' : ''}" data-preset="${k}">${iconSvg(f.icon, f.size > 1 ? 46 : f.scale < 1 ? 30 : 38)}<b>${esc(f.label)}</b><small>${f.size > 1 ? `${f.size}×${f.size} casas` : f.count > 1 ? `bando de ${f.count}` : '1 casa'}</small></button>`,
+            `<button type="button" class="sc-card ${k === preset ? 'on' : ''}" data-preset="${k}">${iconSvg(f.icon, f.size > 2 ? 58 : f.size > 1 ? 50 : f.scale < 1 ? 32 : 40)}<b>${esc(f.label)}</b><small>${f.kind === 'boss' ? `chefe · ${f.size}×${f.size}` : f.size > 1 ? `${f.size}×${f.size} casas` : f.count > 1 ? `bando de ${f.count}` : '1 casa'}</small></button>`,
           )
           .join('') +
         '</div>',
       )
       .join('');
-    const stats = `<p class="sc-stats">For ${p.attrs.str} · Agi ${p.attrs.agi} · Ast ${p.attrs.wit} · Emp ${p.attrs.emp} · Luta ${p.fight} · Tiro ${p.shoot} · ${esc(p.weapon[0])} (dano ${p.weapon[3]}) · Blindagem ${p.armor}${p.note ? `<br><i>${esc(p.note)}</i>` : ''}</p>`;
+    const stats = `<p class="sc-stats"><b>${esc(p.label)}</b> · For ${p.attrs.str} · Agi ${p.attrs.agi}${p.kind === 'big' || p.kind === 'swarm' || p.attrs.wit + p.attrs.emp <= 2 ? '' : ` · Ast ${p.attrs.wit} · Emp ${p.attrs.emp}`} · Luta ${p.fight}${p.shoot ? ` · Tiro ${p.shoot}` : ''} · ${esc(p.weapon[0])} (dano ${p.weapon[3]})${p.weapon2 ? ` · ${esc(p.weapon2[0])} (dano ${p.weapon2[3]})` : ''} · Blindagem ${p.armor}${p.page ? ` · <small>livro p. ${p.page}</small>` : ''}${p.mutations ? `<br>Mutações: <b>${p.mutations.map(esc).join(' · ')}</b> · ${p.mp} Pontos de Mutação` : ''}${p.note ? `<br><i>${esc(p.note)}</i>` : ''}</p>`;
     const place =
       `<div class="sc-row"><label>Quantos<input type="number" min="1" max="20" data-opt="count" value="${esc(opts.count)}" placeholder="${p.count}"></label>` +
       `<label class="grow">Nome<input data-opt="name" maxlength="20" value="${esc(opts.name)}" placeholder="${esc(p.label)}"></label></div>` +
@@ -193,7 +194,7 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
           const life = r.str - r.hurt.str;
           return `<tr class="${sel.has(t.id) ? 'on' : ''} ${t.hidden ? 'hid' : ''}" data-row="${t.id}">
             <td><input type="checkbox" data-sel="${t.id}" ${sel.has(t.id) ? 'checked' : ''}></td>
-            <td class="nm"><button type="button" class="sc-link" data-focus="${t.id}" title="Mostrar no mapa">${t.hidden ? '👁‍🗨 ' : ''}${esc(t.label)}</button>${(t.effects || []).map((e) => e.emoji).join('')}</td>
+            <td class="nm"><button type="button" class="sc-link" data-focus="${t.id}" title="Mostrar no mapa">${t.hidden ? '👁‍🗨 ' : ''}${esc(t.label)}</button>${(t.effects || []).map((e) => iconImg(e.key, 16)).join('')}</td>
             ${FOE_FIELDS.map(([k]) => `<td><input type="number" inputmode="numeric" data-f="${k}" data-id="${t.id}" value="${r[k]}" min="0" max="20"></td>`).join('')}
             <td><span class="sc-life ${life <= 0 ? 'down' : r.hurt.str ? 'hurt' : ''}" title="Força atual">${Math.max(0, life)}/${r.str}</span></td>
           </tr>`;
@@ -223,11 +224,11 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
     const st = getState();
     const people = st.tokens.filter((t) => t.owner || t.handler);
     const others = st.tokens.filter((t) => !t.owner && !t.handler);
-    const chip = (t) => `<button type="button" class="sc-chip ${sel.has(t.id) ? 'on' : ''}" data-sel="${t.id}">${esc(t.label)}${(t.effects || []).map((e) => ' ' + e.emoji).join('')}</button>`;
+    const chip = (t) => `<button type="button" class="sc-chip ${sel.has(t.id) ? 'on' : ''}" data-sel="${t.id}">${esc(t.label)} ${(t.effects || []).map((e) => iconImg(e.key, 16)).join('')}</button>`;
     const targets = `<h4>Personagens</h4><div class="sc-chips">${people.map(chip).join('') || '<span class="muted">Ninguém no mapa.</span>'}</div>` +
       (others.length ? `<h4>Outros tokens</h4><div class="sc-chips">${others.map(chip).join('')}</div>` : '');
     const effects = Object.entries(EFFECTS)
-      .map(([k, e]) => `<button type="button" class="sc-fx" data-fx="${k}" title="${esc(e.text)}" style="--c:${e.color}"><span>${e.emoji}</span>${esc(e.label)}${e.secret ? ' <small>🔒</small>' : ''}</button>`)
+      .map(([k, e]) => `<button type="button" class="sc-fx" data-fx="${k}" title="${esc(e.text)}" style="--c:${e.color}">${iconImg(k, 24)}${esc(e.label)}${e.secret ? ' <small>(secreto)</small>' : ''}</button>`)
       .join('');
     const active = st.tokens.filter((t) => t.effects?.length);
     return `<section class="sc-box"><h3>Em quem?</h3>${targets}
@@ -237,30 +238,30 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
         <label>O que as vozes dizem (uma frase por linha; vazio = frases prontas)<textarea data-opt="voices" rows="3" placeholder="${esc(DEFAULT_VOICES.slice(0, 3).join('\n'))}">${esc(opts.voices)}</textarea></label>
         <p class="muted">🔒 = só o próprio jogador vê. Preso: o jogador não anda até gastar uma ação para se soltar.</p>
         <details><summary>Efeito inventado</summary>
-          <div class="sc-row"><label>Ícone<input data-c="emoji" maxlength="4" value="✦" style="width:56px"></label><label class="grow">Nome<input data-c="label" maxlength="24" placeholder="Ex.: Marcado pelo culto"></label></div>
+          <div class="sc-row"><label class="grow">Nome<input data-c="label" maxlength="24" placeholder="Ex.: Marcado pelo culto"></label></div>
           <label>O que faz<input data-c="text" maxlength="160"></label>
           <label class="sc-check"><input type="checkbox" data-c="secret"> Só o jogador vê</label>
           ${btn('Aplicar', { x: 'custom' }, 'hot')}
         </details></section>
-      <section class="sc-box"><h3>Efeitos ativos</h3>${active.length ? active.map((t) => `<div class="sc-active"><b>${esc(t.label)}</b>${t.effects.map((e) => `<button type="button" class="sc-chip" data-unfx="${e.key}" data-id="${t.id}" title="${esc(e.text)}">${e.emoji} ${esc(e.label)} ✕</button>`).join('')}</div>`).join('') : '<p class="muted">Nenhum.</p>'}</section>`;
+      <section class="sc-box"><h3>Efeitos ativos</h3>${active.length ? active.map((t) => `<div class="sc-active"><b>${esc(t.label)}</b>${t.effects.map((e) => `<button type="button" class="sc-chip" data-unfx="${e.key}" data-id="${t.id}" title="${esc(e.text)}">${iconImg(e.key, 16)} ${esc(e.label)} ✕</button>`).join('')}</div>`).join('') : '<p class="muted">Nenhum.</p>'}</section>`;
   }
 
   function eventsTab() {
     const st = getState();
     const [w, h] = size();
     const kinds = Object.entries(EVENTS)
-      .map(([k, e]) => `<button type="button" class="sc-fx ${k === evKind ? 'on' : ''}" data-ev="${k}" title="${esc(e.text)}" style="--c:${e.color}"><span>${e.emoji}</span>${esc(e.label)}</button>`)
+      .map(([k, e]) => `<button type="button" class="sc-fx ${k === evKind ? 'on' : ''}" data-ev="${k}" title="${esc(e.text)}" style="--c:${e.color}">${iconImg(k, 24)}${esc(e.label)}</button>`)
       .join('');
     const list = st.scene?.events || [];
     return `<section class="sc-box"><h3>Colocar no mapa</h3><div class="sc-grid fx">${kinds}</div>
-        <p class="sc-stats">${esc(EVENTS[evKind].text)}${EVENTS[evKind].effect ? ` → <b>${EFFECTS[EVENTS[evKind].effect].emoji} ${EFFECTS[EVENTS[evKind].effect].label}</b>` : ''}</p>
+        <p class="sc-stats">${esc(EVENTS[evKind].text)}${EVENTS[evKind].effect ? ` → <b>${iconImg(EVENTS[evKind].effect, 16)} ${EFFECTS[EVENTS[evKind].effect].label}</b>` : ''}</p>
         <div class="sc-row"><label>Largura<input type="number" min="1" max="12" data-evw value="${w}"></label><label>Altura<input type="number" min="1" max="12" data-evh value="${h}"></label></div>
         <label class="sc-check"><input type="checkbox" data-opt="trap" ${opts.trap ? 'checked' : ''}> Armadilha escondida (aparece quando alguém pisa)</label>
         ${btn(pick?.kind === 'event' ? '📍 Toque no mapa… (Parar)' : '📍 Colocar no mapa', { x: pick?.kind === 'event' ? 'stop' : 'pick-event' }, 'hot')}
       </section>
       <section class="sc-box"><h3>Na hora, para todos</h3><div class="sc-row wrap">${btn('🌋 Tremor', { shake: 'quake' })}${btn('⚡ Clarão', { shake: 'flash' })}${btn('💥 Explosão', { shake: 'boom' })}</div></section>
       <section class="sc-box"><h3>Eventos neste mapa (${list.length})</h3>${list
-        .map((ev) => `<div class="sc-active"><b>${EVENTS[ev.kind]?.emoji || ''} ${esc(ev.label)}</b> <small>(${ev.x},${ev.y}) ${ev.w}×${ev.h}${ev.hidden ? ' · escondido' : ''}</small>
+        .map((ev) => `<div class="sc-active"><b>${iconImg(ev.kind, 16)} ${esc(ev.label)}</b> <small>(${ev.x},${ev.y}) ${ev.w}×${ev.h}${ev.hidden ? ' · escondido' : ''}</small>
           ${btn('📍', { goev: ev.id })}${btn(ev.hidden ? '👁 Revelar' : '🙈 Esconder', { revev: ev.id })}${btn('✕', { delev: ev.id }, 'danger')}</div>`)
         .join('') || '<p class="muted">Nenhum.</p>'}
         ${list.length ? btn('Remover todos', { delev: 'all' }, 'danger') : ''}</section>`;
@@ -270,7 +271,7 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
     const st = getState();
     const cur = st.scene?.weather || { kind: 'none', power: 2 };
     return `<section class="sc-box"><h3>Clima para todos</h3><div class="sc-grid fx">${Object.entries(WEATHER)
-      .map(([k, w]) => `<button type="button" class="sc-fx ${k === cur.kind ? 'on' : ''}" data-wx="${k}"><span>${w.emoji}</span>${esc(w.label)}</button>`)
+      .map(([k, w]) => `<button type="button" class="sc-fx ${k === cur.kind ? 'on' : ''}" data-wx="${k}">${iconImg(k, 24)}${esc(w.label)}</button>`)
       .join('')}</div>
       <h4>Intensidade</h4><div class="sc-row">${['Fraca', 'Média', 'Forte'].map((l, i) => btn(l, { pw: i + 1 }, cur.power === i + 1 ? 'hot' : '')).join('')}</div>
       <p class="muted">Todos veem o clima sobre o mapa. Chuva e tempestade têm som (cada um pode silenciar no 🔊).</p></section>`;
@@ -368,12 +369,12 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
     if (d.fx) {
       if (!sel.size) return toast('Escolha em quem: toque nos nomes ou nos tokens.');
       const extra = d.fx === 'vozes' ? { voices: opts.voices } : {};
-      return send('scene:effect', { ids: [...sel], key: d.fx, ...extra }).then((r) => !r?.error && toast(`${EFFECTS[d.fx].emoji} ${EFFECTS[d.fx].label} • ${sel.size} alvo(s)`));
+      return send('scene:effect', { ids: [...sel], key: d.fx, ...extra }).then((r) => !r?.error && toast(`${EFFECTS[d.fx].label} • ${sel.size} alvo(s)`));
     }
     if (d.x === 'custom') {
       if (!sel.size) return toast('Escolha em quem: toque nos nomes ou nos tokens.');
       const v = (k) => body.querySelector(`[data-c=${k}]`);
-      return send('scene:effect', { ids: [...sel], key: 'custom', emoji: v('emoji').value, label: v('label').value, text: v('text').value, secret: v('secret').checked });
+      return send('scene:effect', { ids: [...sel], key: 'custom', label: v('label').value, text: v('text').value, secret: v('secret').checked });
     }
     if (d.unfx) return send('scene:effect', { ids: [d.id], remove: d.unfx });
     if (d.ev) { evKind = d.ev; evSize = null; return render(); }
@@ -419,10 +420,10 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
     const w = st.scene?.weather;
     const chips = [];
     if (w && w.kind !== 'none')
-      chips.push(`<span class="sc-pill">${WEATHER[w.kind]?.emoji} ${esc(WEATHER[w.kind]?.label || '')}<button type="button" data-mute title="Som do clima">${weather.muted ? '🔇' : '🔊'}</button></span>`);
+      chips.push(`<span class="sc-pill">${iconImg(w.kind, 20)} ${esc(WEATHER[w.kind]?.label || '')}<button type="button" data-mute title="Som do clima">${weather.muted ? '🔇' : '🔊'}</button></span>`);
     for (const t of mine)
       for (const e of t.effects || [])
-        chips.push(`<span class="sc-pill fx" style="--c:${e.color}" title="${esc(e.text)}">${e.emoji} <b>${esc(e.label)}</b>${mine.length > 1 ? ` <small>${esc(t.label)}</small>` : ''}<em>${esc(e.text)}</em>${e.blocks ? `<button type="button" data-free="${t.id}">Soltar-se (1 ação)</button>` : ''}</span>`);
+        chips.push(`<span class="sc-pill fx" style="--c:${e.color}" title="${esc(e.text)}">${iconImg(e.key, 20)} <b>${esc(e.label)}</b>${mine.length > 1 ? ` <small>${esc(t.label)}</small>` : ''}<em>${esc(e.text)}</em>${e.blocks ? `<button type="button" data-free="${t.id}">Soltar-se (1 ação)</button>` : ''}</span>`);
     bar.innerHTML = chips.join('');
     bar.hidden = !chips.length;
   }

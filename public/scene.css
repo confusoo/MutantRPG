@@ -1,5 +1,6 @@
 /* The GM's scene panel, the weather layer, the voices and the players' effect bar */
-#weather { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; display: none; }
+#weather { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; display: none; image-rendering: pixelated; }
+.px-ico { image-rendering: pixelated; vertical-align: middle; flex: none; }
 #weather.on { display: block; }
 #voices { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; display: none; }
 #voices.on { display: block; animation: sc-vignette 7s ease-in-out infinite; }
