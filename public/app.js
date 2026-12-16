@@ -114,6 +114,7 @@ const mapView = new MapView($('#map'), {
   paintFog: (cells, reveal) => send('fog:set', { cells, reveal }),
   notice: (msg, vars) => toast(msg, vars),
 });
+window.__mv = mapView; // for browser checks (scripts/*-review.cjs)
 socket.on('map:bg', ({ dataUrl }) => mapView.setBg(dataUrl));
 socket.on('ping', ({ x, y, color }) => mapView.addPing(x, y, color));
 function setTool(tool) {
@@ -156,6 +157,7 @@ socket.on('state', (state) => {
   mesa.render(S);
   shop?.render();
   interact?.update();
+  scene?.render();
   translateDom();
 });
 
@@ -640,7 +642,10 @@ $('#rules-open').onclick = () => rules.open();
 import { initMesa } from './mesa-ui.js';
 import { initShop } from './shop-ui.js';
 import { initInteract } from './interact-ui.js';
+import { initScene } from './scene-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
+// the GM's scene: enemies from presets, effects, events on the map, weather
+const scene = initScene({ $, esc, send, toast, getState: () => S, mapView, viewCenterCell, setTool, socket });
 // the GM taps El Tigre on the map: set his prize and how many hands he deals.
 // Any other NPC: the GM opens its dialogue; a player standing next to it talks to it.
 {
