@@ -23,6 +23,7 @@ const ICON = {
   next: 'M5 5l8 7-8 7zM15 5v14M19 5v14',
   focus: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 12h.01',
   cancel: 'M6 6l12 12M18 6L6 18',
+  mutate: 'M12 12h.01M12 3a3 3 0 0 1 3 4l-3 5-3-5a3 3 0 0 1 3-4zM4 18a3 3 0 0 1 2-5l6-1-3 5a3 3 0 0 1-5 1zM20 18a3 3 0 0 1-5 1l-3-5 6 1a3 3 0 0 1 2 3z',
 };
 const icon = (k) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
@@ -33,7 +34,7 @@ const button = (id, label, { off = false, style = '', key = id, hint = '', kbd =
     kbd ? `<kbd>${kbd}</kbd>` : ''
   }</button>`;
 // keys for the command row; arrows and WASD stay with walking
-const KEYS = { 1: 'move', 2: 'target', 3: 'aim', 4: 'cover', 5: 'more', 6: 'next', q: 'fight', e: 'shoot', tab: 'target' };
+const KEYS = { 1: 'move', 2: 'target', 3: 'aim', 4: 'cover', 5: 'more', 6: 'next', 7: 'mutate', m: 'mutate', q: 'fight', e: 'shoot', tab: 'target' };
 const STEPS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
 // A row of blank Mutant dice: yellow base, green skill (red when negative), black gear.
@@ -175,7 +176,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         me,
       );
     }
-    turn = actor ? who : null;
+    // a pending attack or defence is still the same turn: no new banner when it resolves
+    turn = actor ? who : f ? turn : null;
     dock.hidden = !actor;
     wrap.classList.toggle('tactical', !!actor);
     choices = [];
@@ -314,6 +316,9 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         hint: rating ? 'Abrigar-se atrás do obstáculo' : 'Fique colado a um obstáculo',
         kbd: '4',
       }) +
+      (actor.owner && String(s.mutations || '').trim()
+        ? button('mutate', 'Mutação', { style: 'mut', hint: 'Ativar uma mutação', kbd: '7' })
+        : '') +
       button('more', 'Detalhes', { style: 'ghost', kbd: '5' }) +
       button('next', 'Passar', { style: 'end', hint: 'Encerrar o turno', kbd: '6' })) +
       '</footer>';
@@ -368,6 +373,10 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     if (!cmd || !actor || busy) return;
     if (cmd === 'more' || (cmd === 'cover' && !rating && state.sector)) return details();
     if (cmd === 'focus') return focus(actor);
+    if (cmd === 'mutate')
+      return document.dispatchEvent(
+        new CustomEvent('cm:open', { detail: { tab: 'mut', who: actor.owner, target: target ? target.owner || target.id : null } }),
+      );
     if (cmd === 'move') {
       moving = !moving;
       target = null;
