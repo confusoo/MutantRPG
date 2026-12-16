@@ -1,4 +1,5 @@
 import { spriteUrl } from './sprites.js';
+import { ARC_ICONS } from './compendium-art.js';
 export const ICONS = [
   { id: 'enforcer', name: 'Enforcer', group: 'role', color: '#7a3b1e' },
   { id: 'gearhead', name: 'Gearhead', group: 'role', color: '#4c5a3a' },
@@ -35,6 +36,7 @@ export const ICONS = [
   { id: 'oracle', name: 'Oráculo', group: 'people', color: '#427a72' },
   { id: 'novice', name: 'Iniciado', group: 'people', color: '#427a72' },
   { id: 'dealer', name: 'El Tigre (blackjack)', group: 'people', color: '#b8231f' },
+  ...ARC_ICONS, // the Compêndio da Zona I people (public/compendium-art.js)
   { id: 'acidrain', name: 'Acid rain', group: 'phenomenon', color: '#3a4a1a' },
   { id: 'rothotspot', name: 'Rot hotspot', group: 'phenomenon', color: '#2a3a10' },
   { id: 'storm', name: 'Zone storm', group: 'phenomenon', color: '#2a3048' },

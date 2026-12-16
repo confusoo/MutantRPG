@@ -1,5 +1,6 @@
 import { drawRoofs } from './world-art.js';
 import { animLayer } from './world-anim.js';
+import { arcAmbient } from './compendium-anim.js';
 import { arkAnim } from './ark-anim.js';
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
@@ -131,6 +132,7 @@ export class MapView {
       this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
       this.hover = null;
       this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols) : animLayer(sec, state.map.cols)) : null;
+      arcAmbient(sec); // the sounds of a Compêndio place, or silence
       this.animSeen = 0;
       this.layers = [];
       const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };

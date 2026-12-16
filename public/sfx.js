@@ -272,6 +272,68 @@ const FX = {
     tone({ type: 'square', f: 160, d: 0.12, v: 0.06 });
     tone({ type: 'square', f: 120, t: 0.13, d: 0.14, v: 0.06 });
   },
+  // ----- the Compêndio da Zona I places: ambience and map events -----
+  // a wave rolling up the sand and pulling back
+  waves(v = 1) {
+    noise({ a: 0.6, d: 1.3, v: 0.07 * v, type: 'lowpass', f: 500, f2: 1400, q: 0.4 });
+    noise({ t: 0.9, a: 0.3, d: 0.9, v: 0.04 * v, type: 'highpass', f: 2500, f2: 5000, q: 0.3 });
+  },
+  // a sea bird far off
+  gull() {
+    for (let i = 0; i < 3; i++) tone({ type: 'triangle', f: rnd(1300, 1500), f2: rnd(900, 1000), t: i * 0.22, a: 0.02, d: 0.16, v: 0.035 });
+  },
+  // rusted steel shifting under its own weight
+  creak() {
+    tone({ type: 'sawtooth', f: rnd(70, 95), f2: rnd(55, 65), a: 0.15, d: 0.9, v: 0.05 });
+    noise({ a: 0.1, d: 0.8, v: 0.03, f: rnd(300, 600), q: 9 });
+  },
+  drip() {
+    tone({ type: 'sine', f: rnd(1400, 2000), f2: rnd(500, 700), a: 0.002, d: 0.09, v: 0.06 });
+    tone({ type: 'sine', f: rnd(2200, 2600), t: 0.05, a: 0.002, d: 0.04, v: 0.02 });
+  },
+  // the reactor, or the egg's machines: a low steady hum with a slow beat
+  hum(v = 1) {
+    tone({ type: 'sine', f: 55, a: 0.6, d: 2.4, v: 0.09 * v });
+    tone({ type: 'sine', f: 110.7, a: 0.6, d: 2.4, v: 0.04 * v });
+    tone({ type: 'triangle', f: 220, a: 0.8, d: 1.8, v: 0.012 * v });
+  },
+  beeps() {
+    [0, 1, 2].forEach((i) => tone({ type: 'square', f: [880, 1175, 990][i] * rnd(0.98, 1.02), t: i * 0.12, d: 0.06, v: 0.025 }));
+  },
+  heartbeat(v = 1) {
+    for (const t of [0, 0.24]) {
+      tone({ type: 'sine', f: 62, f2: 40, t, a: 0.01, d: 0.18, v: 0.22 * v * (t ? 0.7 : 1) });
+      noise({ t, a: 0.005, d: 0.08, v: 0.05 * v, type: 'lowpass', f: 200 });
+    }
+  },
+  wind(v = 1) {
+    noise({ a: 1.2, d: 2.2, v: 0.04 * v, type: 'bandpass', f: rnd(300, 500), f2: rnd(700, 900), q: 0.8 });
+  },
+  bark() {
+    for (let i = 0, n = 1 + Math.floor(rnd(1, 3.5)); i < n; i++) {
+      const t = i * rnd(0.22, 0.32);
+      tone({ type: 'sawtooth', f: rnd(330, 420), f2: rnd(180, 220), t, a: 0.01, d: 0.12, v: 0.05 });
+      noise({ t, a: 0.005, d: 0.1, v: 0.05, f: 900, q: 2 });
+    }
+  },
+  chime() {
+    [1568, 1976, 2349, 1760].forEach((f, i) => tone({ type: 'sine', f, t: i * rnd(0.12, 0.3), a: 0.003, d: 1.1, v: 0.02 }));
+  },
+  // a net thrown, the tide, a cloud of pollen, a gush of steam
+  net() {
+    noise({ d: 0.35, v: 0.2, f: 800, f2: 2400, q: 1.5 });
+    for (let i = 0; i < 4; i++) noise({ t: 0.3 + i * 0.05, d: 0.04, v: 0.06, f: 3000, q: 6 });
+  },
+  tide() {
+    noise({ a: 0.5, d: 1.6, v: 0.12, type: 'lowpass', f: 300, f2: 900, q: 0.6 });
+  },
+  pollen() {
+    noise({ a: 0.3, d: 1.2, v: 0.05, type: 'highpass', f: 4000, q: 0.5 });
+    [784, 988, 1175].forEach((f, i) => tone({ type: 'sine', f, t: i * 0.15, a: 0.1, d: 0.5, v: 0.02 }));
+  },
+  steam() {
+    noise({ a: 0.02, d: 0.9, v: 0.12, type: 'highpass', f: 2500, f2: 1200, q: 0.4 });
+  },
 };
 
 // play a named effect; silently ignored when muted or not yet unlocked

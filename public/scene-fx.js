@@ -166,11 +166,17 @@ function eventCanvas(ev, frame, grow) {
   return c;
 }
 
+// the Compêndio events make a sound once, when they appear
+const EVENT_SOUND = { rede: 'net', mare: 'tide', polen: 'pollen', vapor: 'steam' }, heard = new Set();
 export function drawEvents(ctx, g, events, now, isGM) {
   const frame = Math.floor(now / 140);
   for (const ev of events) {
     const base = EVENTS[ev.kind];
     if (!base) continue;
+    if (EVENT_SOUND[ev.kind] && !heard.has(ev.id)) {
+      heard.add(ev.id);
+      if (Date.now() - (ev.at || 0) < 5000) import('./sfx.js').then((m) => m.sfx(EVENT_SOUND[ev.kind])).catch(() => {});
+    }
     const grow = ease((Date.now() - (ev.at || 0)) / 1400);
     const X = ev.x * g, Y = ev.y * g, W = ev.w * g, H = ev.h * g;
     ctx.save();
