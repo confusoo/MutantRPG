@@ -54,6 +54,28 @@ export const NPCS = {
       L('e', 'Se trouxerem Ssil de volta, eu conto pra todo mundo que mutante é bom. Todo mundo!', O('Combinado.', null)),
     ],
   },
+  sentinela: {
+    label: 'Sentinela Rrask', icon: 'saurguard', foe: 'saurguard',
+    talk: [
+      L('a', 'Pare. Aqui a Mãe-Casco pensa. Ninguém de sangue quente passa do trono sem a palavra da Matriarca.',
+        O('A Matriarca nos deixou entrar.', 'b'), O('O que tem lá na frente?', 'c'), O('Saia da frente, lagarto.', 'x')),
+      L('b', 'Hm. Então ande devagar, toque em nada que faz tic, e não sente na cadeira.', O('Combinado.', null)),
+      L('c', 'Os ovos. Os de casca e os de ferro. Os dois dormem juntos. Se um de ferro acordar, ninguém volta para contar.',
+        O('Por que guardam os de ferro?', 'd'), O('Entendi.', null)),
+      L('d', 'Porque os homens da jangada querem. E o que eles querem, nós não damos.', O('Justo.', null)),
+      L('x', 'Hssss! A cauda de Rrask quebra ossos. Venha.', O('(Preparar-se para lutar)', null)),
+    ],
+  },
+  ssil: {
+    label: 'Ssil', icon: 'saurkid',
+    talk: [
+      L('a', '(Um filhote sáurio preso na gaiola de rede, a boca amarrada com corda. Os olhos dele vão de vocês para a fogueira dos piratas.)',
+        O('Soltar as cordas, em silêncio.', 'b'), O('Você é o irmão do Kesh?', 'c'), O('Deixar ele aí, por enquanto.', null)),
+      L('b', 'Sss… obrigado. A capitã vai voltar. Eles vão trocar eu por um ovo de ferro amanhã. Me leva pra Kesh?',
+        O('Vamos, fique atrás de nós.', null), O('Fuja sozinho, rápido.', null)),
+      L('c', 'Kesh! Kesh tá bem? Ele fala demais. Fala até com morto. Diz pra ele que eu não chorei.', O('Vamos tirar você daqui.', 'b')),
+    ],
+  },
   hssiv: {
     label: 'Velho Hssiv', icon: 'saurelder',
     talk: [

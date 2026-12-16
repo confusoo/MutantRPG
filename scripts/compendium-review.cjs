@@ -14,11 +14,14 @@ const URL = 'http://localhost:' + PORT;
 const OUT = process.argv[2] || 'review/compendio';
 const SHOTS = [
   // env, floor index, focus cell, zoom, name
-  ['cz_saurios', 0, [72, 42], 0.32, '01-ilha-submarino'],
+  ['cz_saurios', 0, [72, 44], 0.2, '01-ilha-submarino'],
+  ['cz_saurios', 0, [70, 44], 0.5, '01b-submarino-perto'],
   ['cz_saurios', 0, [66, 64], 0.5, '02-aldeia-sauria'],
   ['cz_saurios', 0, [58, 18], 0.5, '03-piratas'],
-  ['cz_saurios', 1, [72, 42], 0.5, '04-convés'],
-  ['cz_saurios', 2, [57, 43], 0.55, '05-reator'],
+  ['cz_saurios', 1, [71, 43], 0.36, '04-dentro-do-submarino'],
+  ['cz_saurios', 1, [56, 43], 0.9, '04b-popa-motores-rancho'],
+  ['cz_saurios', 1, [88, 43], 0.9, '04c-radio-beliches-ovos'],
+  ['cz_saurios', 2, [66, 43], 0.7, '05-reator'],
   ['cz_oraculo', 0, [66, 42], 0.32, '06-ovo-de-prata'],
   ['cz_oraculo', 1, [70, 36], 0.45, '07-ventre-do-ovo'],
   ['cz_semente', 0, [50, 34], 0.4, '08-horta-arvore'],
@@ -40,7 +43,7 @@ const SHOTS = [
       page.on('pageerror', (e) => problems.push(`${who} page error: ${e.message} ${(e.stack || '').split('\n').slice(1, 3).join(' ')}`));
       page.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.text()) && problems.push(`${who} console: ${m.text()}`));
     };
-    const gm = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    const gm = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.DSF || 1) });
     gm.setDefaultTimeout(8000);
     watch(gm, 'GM');
     await gm.goto(URL);
@@ -56,7 +59,7 @@ const SHOTS = [
     await emit('map:settings', { fog: false, dynamicLight: false });
     const state = () => new Promise((r) => { side.once('state', r); emit('chat', { text: '.' }); });
     let open = null;
-    for (const [env, floor, [x, y], z, name] of SHOTS) {
+    for (const [env, floor, [x, y], z, name] of SHOTS.filter((s) => !process.env.ONLY || s[4].startsWith(process.env.ONLY) || process.env.ONLY.split(',').some((o) => s[4].startsWith(o)))) {
       if (open !== env) {
         console.log(env, await emit('atlas:open', { env, open: true }));
         open = env;

@@ -13,64 +13,142 @@ const hash = (a, b) => (((a * 73856093) ^ (b * 19349663)) >>> 0) % 997;
 const PX = 16; // art pixels per square, like the tiles
 
 // ---------------------------------------------------------------- big art
-const RUSTHULL = ['#24140e', '#4a2a1c', '#6e3c26', '#94583a', '#b8784a'];
 const SILVER = ['#3a404a', '#7a8290', '#aab2bc', '#d6dce2', '#f4f8fb'];
 const BARK = R.bark, LEAF = ['#142014', '#24361e', '#35502a', '#4d6c34', '#6a8a44'];
 
-// the submarine, lying east-west, its tower to the north (box 52×16 squares from 46,33)
+// the submarine: a grey steel hull lying east-west, bow to the east, the sail
+// on its back, planes, rudder and a bronze propeller at the stern. Its squares
+// are SUB in scripts/world/compendium.mjs (hull 42–101 × 38–48, sail 66–75 ×
+// 41–45, hatch at 70,43): keep both in step. Box 65×19 squares from 38,36.
+const STEEL = ['#15191d', '#262c32', '#3a4249', '#525b63', '#6c767f', '#8b959d', '#aeb7bd'];
+const BRONZE = ['#3a2412', '#6a4420', '#9a6a32', '#c8964e', '#ecc078'];
+const SUBBOX = { x: 38, y: 36, w: 65, h: 19 };
+// half the hull's width (in squares) at square column sx, from the keel line 43.5
+function hullHalf(sx) {
+  if (sx < 42 || sx > 102) return -1;
+  if (sx > 93) return 5.5 * Math.sqrt(Math.max(0, 1 - ((sx - 93) / 9.2) ** 2));
+  if (sx < 54) return 2.5 + (3 * (sx - 42)) / 12;
+  return 5.5;
+}
 function paintSub() {
-  const W = 52 * PX, H = 16 * PX, p = new Painter(W, H);
-  const cx = W / 2, cy = 10.5 * PX, rx = W / 2 - 4, ry = 5.2 * PX;
-  // the hull: the same rounded-box outline as its tiles (|x|⁴ + y² ≤ 1), lit from the north-west
-  const HX = 46, HY = 38, HW = 52, HH = 11; // its squares on the map
-  const hcx = (HX + HW / 2 - 46) * PX, hcy = (HY + HH / 2 - 33) * PX, hrx = HW / 2 * PX, hry = HH / 2 * PX;
+  const { w: BW, h: BH } = SUBBOX, W = BW * PX, H = BH * PX, p = new Painter(W, H);
+  const X = (sx) => (sx - SUBBOX.x) * PX, Y = (sy) => (sy - SUBBOX.y) * PX;
+  const KEEL = Y(43.5);
+  const hullAt = (x, y) => { const sx = SUBBOX.x + (x + 0.5) / PX, hc = hullHalf(sx); return hc < 0 ? null : (y + 0.5 - KEEL) / (hc * PX); };
+  // a soft shadow on the sand to the south-east
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const n = hullAt(x - 6, y - 8);
+    if (n !== null && Math.abs(n) <= 1 && (x + y) % 2 === 0) p.dot(x, y, '#0000004d');
+  }
+  // the stern planes and the rudder, under the hull
+  p.next();
+  for (const dir of [-1, 1]) for (let k = 0; k < 3 * PX; k++) {
+    const sx = 44 * PX - SUBBOX.x * PX, y0 = KEEL + dir * (3.2 * PX + k * 0.9);
+    const len = 2.6 * PX - k * 0.45;
+    for (let i = 0; i < len; i++) p.dot(sx + i + k * 0.35, y0, STEEL[dir < 0 ? (i < 2 ? 5 : 4) : (i < 2 ? 3 : 2)]);
+  }
+  p.rect(X(40.6), KEEL - 2, 1.6 * PX, 4, STEEL[1]);
+  p.rect(X(40.6), KEEL - 2, 1.6 * PX, 1, STEEL[4]);
+  // the propeller: five bronze blades round a hub, half in the sand
+  p.next();
+  for (let b = 0; b < 5; b++) {
+    const a = -Math.PI / 2 + (b / 5) * Math.PI * 2, ex = X(40.5) + Math.cos(a) * 0.9 * PX, ey = KEEL + Math.sin(a) * 2.4 * PX;
+    p.tube([[X(40.5), KEEL], [ex, ey]], 3, 7, BRONZE);
+  }
+  p.blob(X(40.5), KEEL, 6, 6, BRONZE);
+  p.speckle(X(40.3), KEEL + 1.8 * PX, 1.2 * PX, 1.1 * PX, ['#b89a6a', '#9a8058', '#c8ac78'], 0.35, 4);
+  // the hull: a steel cylinder seen from above, lit from the north-west
   p.next();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const nx = (x + 0.5 - hcx) / hrx, ny = (y + 0.5 - hcy) / hry, d = nx ** 4 + ny * ny;
-    if (d > 1) continue;
-    const edge = d > 0.93;
-    let v = -ny * 0.9 - nx * 0.15 + (1 - d) * 0.5 + ((x >> 1) + (y >> 1)) % 2 * 0.06;
-    p.dot(x, y, edge ? RUSTHULL[0] : RUSTHULL[v < -0.25 ? 1 : v < 0.25 ? 2 : v < 0.65 ? 3 : 4]);
+    const n = hullAt(x, y);
+    if (n === null || Math.abs(n) > 1) continue;
+    const sx = SUBBOX.x + (x + 0.5) / PX;
+    const round = Math.sqrt(1 - n * n), end = sx > 93 ? (sx - 93) / 9.2 : 0;
+    const v = (round * 0.8 - n * 0.3 - end * 0.25) * 5 + 0.6;
+    const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][(y % 4) * 4 + (x % 4)] / 16;
+    const edge = Math.abs(n) > 0.95;
+    p.dot(x, y, edge ? STEEL[0] : STEEL[Math.max(1, Math.min(6, Math.floor(v) + (v % 1 > bayer ? 1 : 0)))]);
   }
-  // a flat deck along the top, with plates and rivets
+  // the casing: a flat deck along the keel line, plated, with a non-slip tread
   p.next();
-  for (let x = 60; x < W - 60; x++) {
-    const y0 = cy - ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 4)) + 10;
-    p.dot(x, y0, RUSTHULL[4]);
-    if (x % 48 === 0) for (let y = y0; y < cy + ry - 10; y++) p.dot(x, y, RUSTHULL[1]);
-    if (x % 12 === 0) { p.dot(x, y0 + 4, '#d0b08a'); p.dot(x, cy + 6, '#d0b08a'); }
+  for (let x = X(47); x < X(97); x++) for (let y = KEEL - 0.32 * 5.5 * PX; y <= KEEL + 0.32 * 5.5 * PX; y++) {
+    const n = hullAt(x, y | 0);
+    if (n === null || Math.abs(n) > 0.32) continue;
+    const seam = (x - X(47)) % (2 * PX) === 0, tread = (x + (y | 0)) % 4 === 0;
+    p.dot(x, y, seam ? STEEL[2] : tread ? STEEL[3] : STEEL[4]);
   }
-  // rust streaks, barnacles and weed at the waterline
-  p.strokes(cx, cy, rx * 0.95, ry * 0.8, RUSTHULL[1], 140, 7, Math.PI / 2, 3);
-  p.speckle(cx, cy + ry * 0.75, rx * 0.95, ry * 0.25, ['#8a8470', '#5b7a3a', '#3e5a2a'], 0.07, 5);
-  for (let x = 40; x < W - 40; x += 9) p.drip(x, cy + ry - 14 - (x % 5), 4 + (x % 7), '#2a3a1e', '#5b7a3a');
-  // the bow's torpedo doors (east) and the propeller guard (west)
-  for (const dy of [-14, 6]) { p.rect(W - 60, cy + dy, 14, 8, INK); p.rect(W - 58, cy + dy + 2, 10, 4, '#2a1810'); }
-  p.tube([[24, cy - 10], [10, cy], [24, cy + 10]], 3, 3, R.metal);
-  // the Saurians' marks: painted eyes along the side and claw hands
-  for (const x of [cx - 200, cx + 120]) { p.blob(x, cy + 8, 14, 9, ['#1a2a14', '#3e6a40', '#6a9a4a', '#a8d070', '#d8f0a0'], { flat: true }); p.blob(x + 2, cy + 8, 4, 6, [INK, INK, INK, INK, INK], { flat: true }); }
-  for (const x of [cx - 120, cx - 60, cx + 40, cx + 200]) for (let f = -1; f <= 1; f++) p.line(x, cy + 20, x + f * 5, cy + 30, '#a8d070', 2);
-  // the breach at the stern quarter (squares 47–50 of the box), torn open
-  p.blob(48 * PX + 4, 10.5 * PX, 26, 22, [INK, '#160c08', '#24140e', '#24140e', '#24140e'], { flat: true });
-  for (let a = 0; a < 14; a++) p.line(48 * PX + 4 + Math.cos(a * 0.45) * 26, 10.5 * PX + Math.sin(a * 0.45) * 22, 48 * PX + 4 + Math.cos(a * 0.45) * 32, 10.5 * PX + Math.sin(a * 0.45) * 27, RUSTHULL[3], 2);
-  // the conning tower (squares 22–29 × 1–6 of the box) with the hatch left open
-  const tx = 22 * PX, ty = 1 * PX;
+  for (let x = X(47); x < X(97); x += 6) for (const dy of [-0.34, 0.34]) { const y = KEEL + dy * 5.5 * PX; if (hullAt(x, y | 0) !== null) p.rivet(x, y, STEEL[6]); }
+  // plate seams across the hull's flanks
+  for (let sx = 50; sx < 98; sx += 4) for (let y = 0; y < H; y++) { const n = hullAt(X(sx), y); if (n !== null && Math.abs(n) > 0.36 && Math.abs(n) < 0.95 && y % 2) p.dot(X(sx), y, STEEL[2]); }
+  // the waterline: a band of old anti-fouling red under green weed, on the south flank
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const n = hullAt(x, y);
+    if (n === null || n < 0.8 || n > 0.96 || !p.g[y][x]) continue;
+    p.g[y][x] = hash(x, y) % 9 === 0 ? '#3e5a2a' : n > 0.88 ? '#4a2622' : '#6a3428';
+  }
+  for (let x = X(46); x < X(99); x += 11) p.drip(x, KEEL + 4.1 * PX, 3 + (x % 5), '#2a3a1e', '#4d6c34');
+  // a few rust streaks from the rivets, not too many: this hull was looked after
+  for (const sx of [58.3, 79.6, 88.2]) p.drip(X(sx), KEEL + 2.4 * PX, 5, '#4a3a30', '#6a5040');
+  // two round hatches on the casing: the aft one bent, the bow one welded shut
+  for (const [sx, shut] of [[55.5, false], [90.5, true]]) {
+    const cx = X(sx), r = 0.55 * PX;
+    p.blob(cx, KEEL, r + 2, r + 2, [STEEL[0], STEEL[1], STEEL[2], STEEL[3], STEEL[4]], { flat: true });
+    p.blob(cx, KEEL, r, r, [STEEL[1], STEEL[3], STEEL[4], STEEL[5], STEEL[6]]);
+    if (shut) { for (let a = 0; a < 10; a++) p.dot(cx + Math.cos(a * 0.63) * (r + 1), KEEL + Math.sin(a * 0.63) * (r + 1), '#d8e0c0'); }
+    else p.line(cx - r, KEEL - 2, cx + r + 4, KEEL + 3, '#8a5434', 2);
+  }
+  // the breach at the stern's south flank, torn open, sea weed hanging out
   p.next();
-  p.rect(tx, ty + 4, 8 * PX, 5 * PX + 8, RUSTHULL[1]);
-  p.rect(tx + 4, ty + 6, 8 * PX - 8, 5 * PX + 2, RUSTHULL[2]);
-  p.rect(tx + 4, ty + 6, 8 * PX - 8, 6, RUSTHULL[4]);
-  // the deck inside the tower is the walkable square: leave it to the tiles
-  for (let y = 2 * PX; y < 6 * PX; y++) for (let x = 23 * PX; x < 29 * PX; x++) p.g[y][x] = '';
-  // the periscope and a torn flag of net on a pole
-  p.tube([[tx + 6 * PX, ty + 6], [tx + 6 * PX, ty - 10]], 3, 2.4, R.yellow);
-  p.rect(tx + 6 * PX - 2, ty - 14, 10, 5, R.yellow[2]);
-  p.dot(tx + 6 * PX + 6, ty - 12, '#b2ffff');
-  // the gangway of planks over the hull, from the tower to the beach (squares 25–26)
-  for (let y = 6 * PX; y < H; y++) for (let x = 25 * PX; x < 27 * PX; x++) p.g[y][x] = '';
-  for (let y = 6 * PX; y < 16 * PX; y += 6) { p.rect(25 * PX, y, 2 * PX, 5, '#9b7a4d'); p.rect(25 * PX, y + 5, 2 * PX, 1, '#5e4024'); }
-  p.line(25 * PX - 1, 6 * PX, 25 * PX - 1, 16 * PX, '#5e4024');
-  p.line(27 * PX, 6 * PX, 27 * PX, 16 * PX, '#5e4024');
-  p.rimLight('#ffd8a0');
+  p.blob(X(49), Y(46.7), 0.9 * PX, 0.7 * PX, [INK, '#0c0e10', '#14181b', '#14181b', '#1a1f23'], { flat: true });
+  for (let a = 0; a < 12; a++) p.line(X(49) + Math.cos(a * 0.52) * 0.85 * PX, Y(46.7) + Math.sin(a * 0.52) * 0.65 * PX, X(49) + Math.cos(a * 0.52) * 1.15 * PX, Y(46.7) + Math.sin(a * 0.52) * 0.9 * PX, STEEL[a % 2 ? 4 : 2], 2);
+  for (let k = 0; k < 4; k++) p.drip(X(48.4) + k * 5, Y(47.1), 4 + k, '#2a3a1e', '#4d6c34');
+  // the sail: raised, so it throws its own shadow on the deck
+  const sx0 = X(66), sy0 = Y(41), sw = 10 * PX, sh = 5 * PX;
+  for (let y = sy0 + 6; y < sy0 + sh + 6; y++) for (let x = sx0 + 8; x < sx0 + sw + 8; x++) if ((x + y) % 2 === 0 && p.g[y]?.[x]) p.dot(x, y, STEEL[1]);
+  p.next();
+  const sail = (x, y) => { const u = (x - sx0) / sw, v = (y - sy0) / sh - 0.5; const half = u > 0.8 ? 0.5 * Math.sqrt(Math.max(0, 1 - ((u - 0.8) / 0.2) ** 2)) : u < 0.12 ? 0.32 + (u / 0.12) * 0.18 : 0.5; return u >= 0 && u <= 1 && Math.abs(v) <= half; };
+  // its south face shows as a dark band (the top-down view leans a little), its top is lit
+  for (let y = sy0; y < sy0 + sh + 8; y++) for (let x = sx0; x < sx0 + sw; x++) {
+    const top = sail(x, y), face = !top && sail(x, y - 8) && y >= sy0 + sh / 2;
+    if (!top && !face) continue;
+    if (face) { p.dot(x, y, (x >> 2) % 4 === 0 ? STEEL[0] : STEEL[1]); continue; }
+    const wall = !sail(x - 2, y) || !sail(x + 2, y) || !sail(x, y - 2) || !sail(x, y + 2);
+    const v = 4.6 - ((y - sy0) / sh) * 1.4 - ((x - sx0) / sw) * 0.4;
+    p.dot(x, y, wall ? (y < sy0 + sh / 2 ? STEEL[6] : STEEL[2]) : STEEL[Math.round(v)]);
+  }
+  for (let x = X(67) + 8; x < X(75) - 4; x += 2 * PX) for (let y = Y(42); y < Y(45); y++) if (sail(x, y) && y % 2) p.dot(x, y, STEEL[2]);
+  p.blob(X(70.5), Y(43.5), 0.6 * PX, 0.6 * PX, [STEEL[1], STEEL[3], STEEL[4], STEEL[5], STEEL[6]], { flat: true });
+  p.blob(X(70.5), Y(43.5), 0.42 * PX, 0.42 * PX, [INK, INK, '#0a0b0d', '#0a0b0d', '#0a0b0d'], { flat: true });
+  for (let k = -4; k <= 4; k += 4) p.rect(X(70.5) - 4, Y(43.5) + k, 9, 1, '#6c767f');
+  p.rect(X(70.5) + 6, Y(43.5) - 9, 9, 3, STEEL[4]); // the hatch lid, swung open
+  // the door at the foot of the sail, onto the gangway
+  p.rect(X(70) + 3, Y(45) + 4, PX - 6, PX + 2, '#0a0b0d');
+  p.rect(X(70) + 2, Y(45) + 3, PX - 4, 2, STEEL[5]);
+  // masts: periscope, snorkel and a bent radio whip with a net flag
+  p.next();
+  for (const [mx, my, r] of [[73.6, 43.1, 4], [74.4, 43.9, 3], [72.7, 42.5, 3]]) p.blob(X(mx), Y(my), r, r, STEEL.slice(2));
+  p.line(X(74.4), Y(43.9), X(76.2), Y(42.6), STEEL[5], 2);
+  p.rect(X(76.2) - 2, Y(42.6) - 3, 6, 5, '#5e5a3a');
+  // fairwater planes out from the sail's sides
+  p.next();
+  for (const dir of [-1, 1]) {
+    const y = dir < 0 ? Y(40) + 4 : Y(46) + 4;
+    p.rect(X(68), y, 2 * PX, PX - 8, STEEL[dir < 0 ? 5 : 3]);
+    p.rect(X(68), dir < 0 ? y : y + PX - 9, 2 * PX, 1, STEEL[6]);
+  }
+  // the Saurians' mark: a big painted eye on the sail and claw scratches on the bow
+  p.blob(X(68.4), Y(43.5), 7, 5, ['#1a2a14', '#3e6a40', '#6a9a4a', '#a8d070', '#d8f0a0'], { flat: true });
+  p.blob(X(68.4), Y(43.5), 2, 4, [INK, INK, INK, INK, INK], { flat: true });
+  for (const sx of [96, 98]) for (let f = -1; f <= 1; f++) p.line(X(sx) + f * 4, KEEL - 2.2 * PX, X(sx) + f * 4 + 6, KEEL - 0.9 * PX, STEEL[1]);
+  // shells and a coil of net on the deck
+  p.speckle(X(62), KEEL, 3 * PX, 1.2 * PX, ['#e8dcc0', '#d0b890'], 0.006, 9);
+  p.blob(X(84), KEEL + 1.3 * PX, 7, 4, ['#2a3a2a', '#4a5a3a', '#6a7a4a', '#8a9a5a', '#aab070'], { flat: true });
+  // the gangway of planks with rope rails, down onto the sand
+  p.next();
+  for (let y = Y(48); y < Y(55); y += 6) { p.rect(X(70), y, 2 * PX, 5, '#9b7a4d'); p.rect(X(70), y + 5, 2 * PX, 1, '#5e4024'); }
+  p.line(X(70) - 1, Y(48), X(70) - 1, Y(55), '#c8b088');
+  p.line(X(72), Y(48), X(72), Y(55), '#c8b088');
+  p.rimLight('#dfe8ee');
   return gridCanvas(p.outline().g);
 }
 
@@ -113,7 +191,74 @@ function paintTree() {
   return gridCanvas(p.outline().g);
 }
 
-const PAINT = { sub: [paintSub, 46, 33], egg: [paintEgg, 0, 0], tree: [paintTree, 0, 0] };
+// the hull from inside: every 'U' square of the floor becomes steel. The outer
+// hull is curved plating with ribs and a run of pipes; bulkheads are riveted
+// plates; where a bulkhead has its door, a round hatch frame with a wheel.
+function paintInside(at, box, { wallCh = 'U', ramp = STEEL, trim = ['#7a5434', '#3a2412', '#4a6a7a'], lamp = '#c8a030', hatches = true } = {}) {
+  const STEEL = ramp;
+  const W = box.w * PX, H = box.h * PX, p = new Painter(W, H);
+  const wall = (x, y) => at(x, y) === wallCh;
+  const void_ = (x, y) => at(x, y) === 'X';
+  for (let sy = box.y; sy < box.y + box.h; sy++) for (let sx = box.x; sx < box.x + box.w; sx++) {
+    if (!wall(sx, sy)) continue;
+    const ox = (sx - box.x) * PX, oy = (sy - box.y) * PX;
+    const outer = [[0, -1], [0, 1], [-1, 0], [1, 0]].some(([dx, dy]) => void_(sx + dx, sy + dy));
+    const inside = [[0, -1], [0, 1], [-1, 0], [1, 0]].find(([dx, dy]) => !wall(sx + dx, sy + dy) && !void_(sx + dx, sy + dy));
+    for (let y = 0; y < PX; y++) for (let x = 0; x < PX; x++) {
+      let c;
+      if (outer) {
+        // curved plating: dark at the outside, lit toward the room, a rib every two squares
+        const d = inside ? (inside[1] ? (inside[1] > 0 ? y : PX - 1 - y) : inside[0] > 0 ? x : PX - 1 - x) / PX : 0.5;
+        c = STEEL[Math.min(5, 1 + Math.floor(d * 4.4))];
+        if ((sx % 2 === 0 && (inside?.[1] ? x < 3 : y < 3))) c = STEEL[d > 0.5 ? 5 : 3];
+        if ((x + y * 3) % 23 === 0) c = STEEL[6];
+      } else {
+        // a bulkhead or partition: flat riveted plate
+        c = (x === 0 || y === 0) ? STEEL[2] : (x === PX - 1 || y === PX - 1) ? STEEL[1] : STEEL[3];
+        if ((x === 3 || x === PX - 4) && (y === 3 || y === PX - 4)) c = STEEL[6];
+      }
+      p.dot(ox + x, oy + y, c);
+    }
+    // a run of pipes along the inner face of the hull
+    if (outer && inside && inside[1]) {
+      const py = inside[1] > 0 ? oy + PX - 5 : oy + 1;
+      p.rect(ox, py, PX, 2, trim[0]); p.rect(ox, py + 2, PX, 1, trim[1]);
+      p.rect(ox, py + (inside[1] > 0 ? -3 : 4), PX, 1, trim[2]);
+      if (sx % 5 === 0) p.rect(ox + 6, py - 1, 3, 5, STEEL[1]);
+      if (sx % 7 === 3) { p.rect(ox + 4, py - (inside[1] > 0 ? 4 : -3), 4, 4, lamp); p.dot(ox + 5, py - (inside[1] > 0 ? 3 : -4), '#fff0a0'); }
+    }
+  }
+  // round hatch frames on the bulkhead doors: a floor square with wall above and below
+  for (let sy = box.y; sy < box.y + box.h; sy++) for (let sx = box.x; sx < box.x + box.w; sx++) {
+    if (!hatches || wall(sx, sy) || void_(sx, sy) || !wall(sx, sy - 1) || !wall(sx, sy + 1) || wall(sx - 1, sy) || wall(sx + 1, sy) || wall(sx - 1, sy - 1) || wall(sx + 1, sy - 1)) continue;
+    const cx = (sx - box.x) * PX + PX / 2, cy = (sy - box.y) * PX + PX / 2;
+    for (let a = 0; a < 64; a++) {
+      const r = PX * 0.95, x = cx + Math.cos((a / 64) * Math.PI * 2) * r, y = cy + Math.sin((a / 64) * Math.PI * 2) * r * 1.15;
+      if (Math.abs(x - cx) < PX / 2 - 1 && Math.abs(y - cy) < PX / 2) continue;
+      p.dot(x, y, a < 32 ? STEEL[1] : STEEL[6]); p.dot(x + Math.sign(cx - x), y, STEEL[4]);
+    }
+    // the swung-open hatch door with its wheel, against the bulkhead
+    const hx = cx - PX / 2 - 2, hy = cy - PX - 4;
+    p.blob(hx, hy, 5, 5, [STEEL[0], STEEL[2], STEEL[3], STEEL[4], STEEL[5]]);
+    for (let a = 0; a < 4; a++) p.line(hx, hy, hx + Math.cos(a * 1.57) * 4, hy + Math.sin(a * 1.57) * 4, '#a83a2a');
+  }
+  // the reactor: a round steel vessel over the green pool, its core glowing through a grille
+  const pool = [];
+  for (let sy = box.y; sy < box.y + box.h; sy++) for (let sx = box.x; sx < box.x + box.w; sx++) if (at(sx, sy) === 'R') pool.push([sx, sy]);
+  if (pool.length) {
+    const xs = pool.map((c) => c[0]), ys = pool.map((c) => c[1]);
+    const cx = ((Math.min(...xs) + Math.max(...xs) + 1) / 2 - box.x) * PX, cy = ((Math.min(...ys) + Math.max(...ys) + 1) / 2 - box.y) * PX;
+    p.next();
+    p.blob(cx, cy, 1.9 * PX, 1.9 * PX, [STEEL[0], STEEL[2], STEEL[3], STEEL[4], STEEL[5]]);
+    p.blob(cx, cy, 1.35 * PX, 1.35 * PX, ['#0e2a10', '#1e5a1e', '#3a9a2a', '#7ad84a', '#d8ff9a'], { light: [0, 0] });
+    for (let k = -1; k <= 1; k++) { p.rect(cx - 1.35 * PX, cy + k * 7 - 1, 2.7 * PX, 2, STEEL[1]); p.rect(cx + k * 7 - 1, cy - 1.35 * PX, 2, 2.7 * PX, STEEL[1]); }
+    for (let a = 0; a < 12; a++) p.rivet(cx + Math.cos(a * 0.52) * 1.65 * PX, cy + Math.sin(a * 0.52) * 1.65 * PX, STEEL[6]);
+    p.rect(cx - 3, cy - 1.9 * PX - 6, 6, 8, '#7a5434');
+  }
+  return gridCanvas(p.outline().g);
+}
+
+const PAINT = { sub: [paintSub, SUBBOX.x, SUBBOX.y], egg: [paintEgg, 0, 0], tree: [paintTree, 0, 0] };
 const painted = new Map();
 const art = (kind) => { if (!painted.has(kind)) painted.set(kind, PAINT[kind][0]()); return painted.get(kind); };
 
@@ -145,7 +290,18 @@ export function arcLayer(sec, cols) {
   }
   // the big paintings, under everything else that moves
   const big = [];
-  if (sec.templateId === 'cz_saurios' && level === 0) big.push({ kind: 'sub', x: 46, y: 33, w: 52, h: 16 });
+  if (sec.templateId === 'cz_saurios' && level === 0) big.push({ kind: 'sub', ...SUBBOX });
+  // inside the hull: the walls painted as steel plating, ribs, pipes and round hatches
+  if (sec.templateId === 'cz_saurios' && level < 0) {
+    const key = `inside${level}`;
+    if (!painted.has(key)) painted.set(key, paintInside(at, { x: 40, y: 36, w: 64, h: 15 }));
+    big.push({ kind: key, x: 40, y: 36, w: 64, h: 15, canvas: painted.get(key) });
+  }
+  // inside the egg: smooth silver panels with a strip of cold light
+  if (sec.templateId === 'cz_oraculo' && level < 0) {
+    if (!painted.has('egginside')) painted.set('egginside', paintInside(at, { x: 50, y: 16, w: 40, h: 34 }, { wallCh: '#', ramp: ['#2a3038', ...SILVER.slice(0, 4), '#ffffff', '#ffffff'], trim: ['#71d6cf', '#2a5a5a', '#aab2bc'], lamp: '#b2ffff', hatches: false }));
+    big.push({ kind: 'egginside', x: 50, y: 16, w: 40, h: 34, canvas: painted.get('egginside') });
+  }
   const egg = items.find((i) => i.kind === 'eggshine');
   if (egg) big.push({ kind: 'egg', x: egg.x, y: egg.y, w: 17, h: 23 });
   if (sec.templateId === 'cz_semente' && level === 0) { const h = items.find((i) => i.kind === 'heart'); if (h) big.push({ kind: 'tree', x: h.x - 6, y: h.y - 7, w: 12, h: 12 }); }
@@ -159,7 +315,7 @@ export function arcLayer(sec, cols) {
     ctx.imageSmoothingEnabled = false;
     for (const b of big) {
       if (!seen(b.x, b.y, b.w, b.h)) continue; n++;
-      ctx.drawImage(art(b.kind), b.x * g, b.y * g, b.w * g, b.h * g);
+      ctx.drawImage(b.canvas || art(b.kind), b.x * g, b.y * g, b.w * g, b.h * g);
     }
     for (const it of items) {
       switch (it.kind) {

@@ -27,6 +27,8 @@ Um submarino abandonado por quarentena encalhou na ilha numa tempestade. Uma tri
 - **Velho Hssiv** (Contador de marés, Fogueira do conselho): Contar a história do povo. Sabe onde fica o laboratório de onde vieram.
 - **Capitã Marola** (Líder dos Piratas da Sucata, Acampamento da praia norte): Os torpedos e o cobre. Oferece metade do saque a quem ajudar. Foge de barco quando perde.
 - **Bico-de-Lata** (Vigia da gaiola, Acampamento dos piratas): Balas. Por três punhados, "esquece" a gaiola aberta.
+- **Ssil** (Filhote sáurio prisioneiro, Na gaiola de rede do acampamento pirata): Voltar para Kesh. Solto, vira a prova de que os mutantes são aliados.
+- **Sentinela Rrask** (Guarda sáurio, Dentro da Mãe-Casco, na Sala de Comando): Que ninguém sem a palavra da Matriarca chegue aos ovos da proa.
 
 ### Passos dos jogadores
 
@@ -41,8 +43,9 @@ Um submarino abandonado por quarentena encalhou na ilha numa tempestade. Uma tri
 - Na travessia do vau, a maré sobe (evento Maré subindo): quem estiver fora das pedras numeradas anda metade e pode ser levado.
 - Uma patrulha de 3 Batedores Sáurios cerca o grupo na praia e espera a Matriarca decidir.
 - Os piratas armam uma rede sobre a trilha (evento Rede de pesca).
-- No convés, o Couraçado Sáurio guarda a escada para a Casa das Máquinas.
-- Na Casa das Máquinas, um cano estoura (evento Vapor do reator): exposição à Podridão.
+- Dentro da Mãe-Casco, a Sentinela Rrask barra a passagem junto ao Trono do Capitão: só deixa seguir para a proa quem tiver a palavra da Matriarca.
+- Nos motores ou no Porão do Reator, um cano estoura (evento Vapor do reator): exposição à Podridão.
+- Na Câmara dos Ovos de Ferro, um torpedo ainda faz tic. Mexer nele sem cuidado (ou lutar ali dentro) pode acordá-lo: o Mestre decide a contagem.
 - Na lua cheia, as jangadas chegam: 8 piratas e a Capitã atacam a ilha com fogo.
 
 ### Finais possíveis
@@ -54,7 +57,7 @@ Um submarino abandonado por quarentena encalhou na ilha numa tempestade. Uma tri
 
 ### Pista do Éden
 
-O diário de bordo no convés tem coordenadas de um "porto de evacuação" ao sul. O Mestre decide se é uma pista do Éden ou só mais uma ruína.
+O diário de bordo na Cabine do Capitão tem coordenadas de um "porto de evacuação" ao sul. O Mestre decide se é uma pista do Éden ou só mais uma ruína.
 
 ### Rumores
 

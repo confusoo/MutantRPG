@@ -16,6 +16,30 @@ const SHORE = (m, x0, y0, w, h) => m.fill(x0, y0, w, h, (x, y) => {
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!'w~'.includes(m.get(x + dx, y + dy) || 'w')) { m.put(x, y, '~'); return; }
 });
 
+// the Saurians' submarine: its squares on the island and inside, shared with
+// the painting in public/compendium-anim.js (keep the numbers in step)
+export const SUB = { x0: 42, x1: 101, cy: 43 };
+// half the hull's width at column x for a hull of half width h: a straight
+// body, a round bow to the east, a tapered stern to the west (-1: no hull)
+export function subHalf(x, h) {
+  if (x < SUB.x0 || x > SUB.x1) return -1;
+  if (x > 92) return Math.floor(h * Math.sqrt(Math.max(0, 1 - ((x - 92) / 9.6) ** 2)) + 0.35);
+  if (x < 54) return Math.round(2 + ((h - 2) * (x - SUB.x0)) / 12);
+  return h;
+}
+
+// rooms carved one after another into a floor: each a walled box (neighbours
+// share a wall), then the doors between them opened
+function carve(b, wall, floor, rooms, doors = []) {
+  for (const [x, y, w, h] of rooms)
+    for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) {
+      const edge = xx === x || yy === y || xx === x + w - 1 || yy === y + h - 1;
+      if (!edge) b.put(xx, yy, floor);
+      else if (b.get(xx, yy) !== floor) b.put(xx, yy, wall);
+    }
+  for (const [x, y] of doors) b.put(x, y, floor);
+}
+
 export const ARC = [
   // [env, cols, rows, ground, name]
   ['cz_saurios', 120, 88, 'w', 'Ilha da Mãe-Casco'],
@@ -49,24 +73,34 @@ export const LAYOUTS = {
     m.path([[34, 46], [44, 56], [58, 62], [74, 64], [90, 60]], 2, '.');
     m.path([[58, 62], [60, 30], [64, 20]], 2, '.');
 
-    // the submarine: a long rusted hull lying east-west, its tower to the north
-    const hx = 46, hy = 38, hw = 52, hh = 11;
-    for (let y = hy; y < hy + hh; y++) for (let x = hx; x < hx + hw; x++) {
-      const nx = (x + 0.5 - (hx + hw / 2)) / (hw / 2), ny = (y + 0.5 - (hy + hh / 2)) / (hh / 2);
-      if (nx * nx * nx * nx + ny * ny <= 1) { m.put(x, y, 'U'); m.reserved.add(y * 120 + x); }
+    // the submarine: a long grey hull lying east-west, bow to the east, the sail
+    // (conning tower) on its back with the hatch inside, planes and rudder at
+    // the stern. The deck is walkable: climb the gangway, walk the hull, go in
+    // by the sail. public/compendium-anim.js paints it over these squares.
+    const { x0, x1, cy } = SUB;
+    for (let x = x0; x <= x1; x++) {
+      const h = subHalf(x, 5);
+      for (let y = cy - h; y <= cy + h; y++) {
+        const rim = x === x0 || x === x1 || Math.abs(y - cy) === h || subHalf(x - 1, 5) < Math.abs(y - cy) || subHalf(x + 1, 5) < Math.abs(y - cy);
+        m.put(x, y, rim ? 'U' : 'x'); m.reserved.add(y * 120 + x);
+      }
     }
-    // the conning tower: a metal deck you can climb onto, with the hatch down
-    m.rect(68, 34, 8, 6, 'U', true);
-    m.rect(69, 35, 6, 4, 'x', true);
-    m.put(71, 36, 'L');
-    // a gangway of planks from the beach up to the tower (the tower's south side opens on it)
-    m.rect(71, 39, 2, 1, 'x', true);
-    for (let y = 40; y < 52; y++) { m.put(71, y, 'k'); m.put(72, y, 'k'); m.reserved.add(y * 120 + 71); m.reserved.add(y * 120 + 72); }
-    // a breach in the stern, rusted open, that the pirates keep eyeing
-    m.rect(93, 42, 3, 3, 'r', true);
-    const sub = { name: 'Mãe-Casco', clue: { x: 70, y: 53 } };
-    m.label(70, 33, 'Mãe-Casco');
-    m.spot('sign', 74, 52, { look: { t: 'Marcas na areia', d: 'Pegadas de três dedos e o rastro largo de uma cauda arrastada vão e voltam da escada de tábuas até o casco.' } });
+    // the sail, its fairwater planes, and the hatch down
+    m.rect(66, 41, 10, 5, 'U', true);
+    m.rect(67, 42, 8, 3, 'x', true);
+    m.put(70, 45, 'x');
+    for (const y of [40, 46]) for (const x of [68, 69]) m.put(x, y, 'U');
+    // stern planes, rudder and the propeller half buried in the sand
+    for (const y of [38, 39, 47, 48]) for (const x of [44, 45]) { m.put(x, y, 'U'); m.reserved.add(y * 120 + x); }
+    for (const [x, y] of [[41, 43], [40, 41], [40, 42], [40, 43], [40, 44], [40, 45]]) { m.put(x, y, 'U'); m.reserved.add(y * 120 + x); }
+    // a gangway of planks from the beach up onto the deck, under the sail's door
+    for (let y = 48; y < 55; y++) for (const x of [70, 71]) { m.put(x, y, y === 48 ? 'x' : 'k'); m.reserved.add(y * 120 + x); }
+    const sub = { name: 'Mãe-Casco', clue: { x: 80, y: 46 } };
+    m.label(70, 35, 'Mãe-Casco');
+    m.spot('sign', 73, 53, { look: { t: 'Marcas na areia', d: 'Pegadas de três dedos e o rastro largo de uma cauda arrastada vão e voltam da escada de tábuas até o casco.' } });
+    m.spot('vent', 90, 43, { look: { t: 'Escotilha de proa', d: 'A escotilha por onde se carregavam os torpedos. Os sáurios a soldaram com lodo e cascas de ovo. Por baixo, alguma coisa faz tic… tic… tic.' } });
+    m.spot('valve', 55, 43, { look: { t: 'Escotilha de ré', d: 'Emperrada de ferrugem. Marcas de pé de cabra em volta: os piratas tentaram abrir e só conseguiram entortar a alavanca.' } });
+    m.spot('sack', 38, 43, { act: 'egg', look: { t: 'Hélice enterrada', d: 'Entre as pás da hélice, alguém escondeu uma bolsa de lona: dentro, um mapa da costa marcado com cruzes e a palavra ÉDEN riscada três vezes.' } });
 
     // the Saurian village on the south beach
     const hut = (o) => m.building({ env, wall: 'W', floor: 'N', windows: false, ...o });
@@ -90,7 +124,7 @@ export const LAYOUTS = {
     for (const [x, y] of [[60, 16], [64, 17]]) m.put(x, y, 'D');
     m.prop('firebarrel', 52, 22, 1, 1, 0);
     m.prop('cage', 64, 20, 1, 1, 2);
-    m.spot('cage', 66, 20, { look: { t: 'Gaiola de redes', d: 'Uma gaiola feita de rede de pesca e vergalhão. Dentro, escamas soltas e um prato de peixe podre. Alguém pequeno esteve preso aqui há pouco.' } });
+    m.spot('cage', 66, 20, { look: { t: 'Gaiola de redes', d: 'Uma gaiola feita de rede de pesca e vergalhão. Dentro, escamas soltas e um prato de peixe podre. Um filhote sáurio está amarrado nela, de olhos arregalados.' } });
     // the broken lighthouse on the rocky east point
     m.rect(104, 22, 5, 5, 'C', true);
     m.rect(105, 23, 3, 3, 'x', true);
@@ -109,40 +143,98 @@ export const LAYOUTS = {
     return {
       out,
       start: { x: 3, y: 46 },
-      stairs: { x: 71, y: 36 },
-      anim: [['waves', 0, 0, 120, 88, 0], ['beacon', 106, 24, 1, 1, 0], ['steam', 94, 43, 1, 1, 0], ['nest', 84, 70, 1, 1, 0]],
-      npcs: [[56, 66, 'matriarca'], [40, 64, 'xama'], [78, 66, 'kesh'], [74, 70, 'hssiv'], [56, 24, 'marola'], [62, 22, 'bicodelata']],
+      stairs: { x: 70, y: 43 },
+      anim: [['waves', 0, 0, 120, 88, 0], ['beacon', 106, 24, 1, 1, 0], ['steam', 49, 46, 1, 1, 0], ['nest', 84, 70, 1, 1, 0]],
+      npcs: [[56, 66, 'matriarca'], [40, 64, 'xama'], [78, 66, 'kesh'], [74, 70, 'hssiv'], [56, 24, 'marola'], [62, 22, 'bicodelata'], [65, 21, 'ssil']],
       below: [
         {
-          name: 'Convés da Mãe-Casco',
+          name: 'Dentro da Mãe-Casco',
           build(b) {
-            // the hull from inside: a corridor of compartments, the tower's ladder in the middle
-            b.building({ env, name: '', x: hx + 2, y: hy + 1, w: hw - 4, h: hh - 2, wall: 'U', floor: 'x', layout: 'corridor', span: 6, door: 'none', windows: false, props: ['bed', 'locker', 'pipe', 'valve', 'lamp', 'gauge'] });
-            // the inside of the tower, open down into the hull
-            b.rect(68, 34, 8, 6, 'U', true);
-            b.rect(69, 35, 6, 5, 'x', true);
-            b.rect(71, 39, 2, 3, 'x', true);
-            b.label(56, 39, 'Beliches');
-            b.label(71, 39, 'Sala do Periscópio');
-            b.label(88, 39, 'Câmara dos Ovos de Ferro');
-            b.label(52, 47, 'Rancho');
-            for (const x of [85, 89]) b.prop('tank', x, 45, 2, 2, 1);
-            b.spot('scope', 73, 37, { look: { t: 'Periscópio', d: 'O periscópio ainda gira. Pela lente rachada se vê a praia inteira, e a fogueira dos piratas ao norte.' } });
-            return { up: { x: 71, y: 36 }, down: { x: 52, y: 41 }, clue: [{ x: 88, y: 43 }, { x: 60, y: 45 }] };
+            // the hull from inside, stern to bow: flooded stern, engines, galley,
+            // control room under the sail, radio room and captain's cabin,
+            // bunks, and the torpedo room the Saurians made their nursery
+            const H = 6, open = (x, y) => subHalf(x, H) >= Math.abs(y - cy);
+            for (let x = x0; x <= x1; x++) for (let y = cy - H; y <= cy + H; y++) {
+              if (!open(x, y)) continue;
+              const inner = x > x0 && x < x1 && Math.abs(y - cy) < subHalf(x, H) && open(x - 1, y) && open(x + 1, y);
+              b.put(x, y, inner ? 'x' : 'U');
+            }
+            // bulkheads, each with its round door on the keel line
+            for (const x of [51, 59, 66, 78, 86, 94]) for (let y = cy - H; y <= cy + H; y++) if (open(x, y)) b.put(x, y, y === cy ? 'x' : 'U');
+            // radio room to the north, captain's cabin to the south, a passage between
+            for (let x = 79; x <= 85; x++) for (const y of [cy - 1, cy + 1]) b.put(x, y, x === 82 ? 'x' : 'U');
+            // the flooded stern and the breach the sea comes in by
+            for (let x = 43; x <= 50; x++) for (let y = cy - H; y <= cy + H; y++) if (b.get(x, y) === 'x' && (x < 48 || (x + y) % 3)) b.put(x, y, '~');
+            for (const x of [47, 48, 49]) b.put(x, cy + subHalf(x, H), 'r');
+            b.label(46, cy - 5, 'Popa Alagada');
+            b.label(55, cy - 7, 'Motores');
+            b.label(62, cy - 7, 'Rancho');
+            b.label(72, cy - 7, 'Sala de Comando');
+            b.label(82, cy - 7, 'Rádio e Sonar');
+            b.label(82, cy + 7, 'Cabine do Capitão');
+            b.label(90, cy - 7, 'Beliches');
+            b.label(97, cy - 7, 'Câmara dos Ovos de Ferro');
+            // flooded stern
+            b.prop('skeleton', 46, 45, 1, 1, 1); b.prop('chain', 45, 41, 1, 1, 0); b.prop('barrel', 50, 39, 1, 1, 2);
+            b.spot('debris', 49, 47, { look: { t: 'O rombo', d: 'Um rasgo no casco, por onde a maré entra e sai. Do lado de dentro, marcas de pé de cabra e um arpão torto: os piratas já tentaram entrar por aqui.' } });
+            // engines
+            b.prop('engine', 53, 39, 1, 1, 0); b.prop('engine', 53, 47, 1, 1, 1);
+            b.prop('pipe', 56, 37, 1, 1, 0); b.prop('valve', 57, 37, 1, 1, 1); b.prop('gauge', 57, 49, 1, 1, 2); b.prop('pipe', 55, 49, 1, 1, 3);
+            b.spot('generator', 57, 40, { look: { t: 'Painel de lastro', d: 'Alavancas com etiquetas: ENCHER, ESVAZIAR, EMERGIR. Os sáurios amarraram todas com cordas e penas. Uma delas ainda pode ser puxada.' } });
+            // galley
+            b.prop('table', 61, 40, 1, 1, 0); b.prop('chair', 62, 40, 1, 1, 1); b.prop('chair', 61, 39, 1, 1, 2);
+            b.prop('stove', 64, 38, 1, 1, 0); b.prop('pan', 65, 39, 1, 1, 0); b.prop('net', 60, 47, 1, 1, 0); b.prop('plate', 62, 46, 1, 1, 0);
+            b.spot('fridge', 65, 47, { act: 'egg', look: { t: 'Geladeira do rancho', d: 'Atrás de peixes secos e ovos de gaivota, uma lata de pêssegos em calda de antes do Apocalipse, intacta. A data de validade é de um ano que ninguém lembra.' } });
+            // control room: the periscope, the chart table, the captain's chair turned altar
+            b.spot('scope', 72, 41, { act: 'scope', look: { t: 'Periscópio', d: 'O periscópio ainda gira. Pela lente rachada se vê a praia inteira e a fogueira dos piratas ao norte.' } });
+            b.prop('console', 67, 38, 1, 1, 0); b.prop('console', 68, 38, 1, 1, 1); b.prop('terminal', 76, 38, 1, 1, 2);
+            b.spot('table', 75, 40, { look: { t: 'Mesa de cartas', d: 'Cartas náuticas presas com pedras. Uma rota a lápis sai do mar aberto e termina numa ilha marcada com um círculo e uma palavra apagada pela água.' } });
+            b.spot('chair', 73, 47, { look: { t: 'Trono do Capitão', d: 'A cadeira do comandante, aparafusada no chão, coberta de conchas, dentes e penas. Ninguém senta: é o lugar da Mãe-Casco falar.' } });
+            b.prop('skull', 72, 47, 1, 1, 0); b.prop('candle', 74, 47, 1, 1, 1); b.prop('candle', 72, 48, 1, 1, 2); b.prop('lamp', 67, 48, 1, 1, 0);
+            // radio room
+            b.spot('radio', 80, 39, { act: 'radio', look: { t: 'Rádio de bordo', d: 'Um rádio militar ligado num banco de baterias. Os sáurios deixam ligado para "ouvir o mar falar".' } });
+            b.spot('terminal', 84, 38, { look: { t: 'Tela do sonar', d: 'Um círculo verde gira na tela e, a cada volta, faz pííng. Às vezes aparece um ponto grande ao sul, longe, que se move devagar.' } });
+            b.prop('chair', 81, 40, 1, 1, 3);
+            // captain's cabin
+            b.prop('bed', 84, 47, 1, 1, 0); b.prop('locker', 79, 47, 1, 1, 0); b.prop('photo', 85, 45, 1, 1, 0);
+            b.spot('cabinet', 80, 45, { act: 'egg', look: { t: 'Cofre do capitão', d: 'O cofre está aberto e vazio, exceto por uma medalha e um bilhete: "Para quem vier depois: não fomos covardes. Fomos os últimos."' } });
+            // bunks: the Saurians sleep in the old beds, nests of net and weed
+            for (const [x, y] of [[88, 38], [91, 38], [88, 48], [91, 48]]) b.prop('bed', x, y, 1, 1, x % 3);
+            b.prop('net', 90, 40, 1, 1, 1); b.prop('bedroll', 89, 46, 1, 1, 0); b.prop('locker', 93, 39, 1, 1, 1); b.prop('bone', 92, 46, 1, 1, 2);
+            // torpedo room: the iron eggs in their racks, the real eggs in warm sand
+            b.prop('tank', 95, 39, 2, 2, 1); b.prop('tank', 95, 46, 2, 2, 2);
+            b.spot('tank', 98, 39, { act: 'egg', look: { t: 'O ovo que faz tic', d: 'Um torpedo inteiro, ainda armado, enrolado em algas como um bebê. O tic-tic-tic vem dele. Os sáurios cantam para ele dormir.' } });
+            for (const [x, y] of [[97, 44], [98, 42], [96, 43]]) b.put(x, y, '.');
+            return { up: { x: 70, y: 43 }, down: { x: 55, y: 43 }, clue: [{ x: 90, y: 44 }, { x: 82, y: 47 }, { x: 45, y: 43 }, { x: 63, y: 45 }] };
           },
         },
         {
-          name: 'Casa das Máquinas',
+          name: 'Porão do Reator',
           build(b) {
-            b.building({ env, name: '', x: 47, y: 39, w: 22, h: 9, wall: 'U', floor: 'x', layout: 'split', door: 'none', windows: false, props: ['generator', 'engine', 'pipe', 'valve', 'gauge', 'battery'] });
-            b.label(58, 38, 'Reator');
-            for (const [x, y] of [[62, 44], [63, 44], [62, 45]]) b.put(x, y, 'R');
-            return { up: { x: 52, y: 41 }, clue: [{ x: 64, y: 42 }] };
+            // the deck below: batteries to the west, the reactor in the middle,
+            // the propeller shaft and the bilge to the east
+            const open = (x, y) => x >= 49 && x <= 84 && subHalf(x, 4) >= Math.abs(y - cy);
+            for (let x = 49; x <= 84; x++) for (let y = cy - 4; y <= cy + 4; y++) {
+              if (!open(x, y)) continue;
+              b.put(x, y, open(x - 1, y) && open(x + 1, y) && open(x, y - 1) && open(x, y + 1) ? 'x' : 'U');
+            }
+            for (const x of [61, 74]) for (let y = cy - 4; y <= cy + 4; y++) if (open(x, y)) b.put(x, y, y === cy ? 'x' : 'U');
+            for (const [x, y] of [[66, 42], [67, 42], [66, 43], [67, 43], [66, 44]]) b.put(x, y, 'R');
+            for (let x = 76; x <= 83; x++) for (let y = cy - 3; y <= cy + 3; y++) if (b.get(x, y) === 'x' && (x + y * 2) % 4) b.put(x, y, '~');
+            b.label(55, cy - 5, 'Baterias');
+            b.label(67, cy - 5, 'Reator');
+            b.label(79, cy - 5, 'Porão e Eixo');
+            for (const [x, y] of [[51, 40], [53, 40], [57, 40], [51, 46], [53, 46], [57, 46]]) b.prop('battery', x, y, 1, 1, (x + y) % 4);
+            b.spot('generator', 59, 46, { look: { t: 'Banco de baterias', d: 'Fileiras de baterias velhas, metade inchada. O ar arde no nariz. Uma ainda tem carga: dá um choque em quem encosta.' } });
+            b.prop('pipe', 63, 40, 1, 1, 0); b.prop('valve', 70, 40, 1, 1, 1); b.prop('gauge', 71, 46, 1, 1, 2); b.prop('pipe', 63, 46, 1, 1, 3);
+            b.prop('pump', 77, 40, 1, 1, 0); b.prop('pipe', 82, 43, 1, 1, 0);
+            b.spot('engine', 79, 46, { look: { t: 'Eixo da hélice', d: 'O eixo grosso da hélice atravessa o porão alagado. Alguém o enrolou de ovos de ferro pequenos, amarrados com corda: um presente, ou uma armadilha.' } });
+            return { up: { x: 55, y: 43 }, clue: [{ x: 64, y: 45 }, { x: 80, y: 41 }] };
           },
         },
       ],
-      belowAnim: [['reactor', 62, 44, 2, 2, 2], ['drip', 50, 40, 18, 6, 1]],
-      belowNpcs: [[88, 43, 'ovos', 1]],
+      belowAnim: [['drip', 43, 38, 8, 10, 1], ['steam', 54, 40, 1, 1, 1], ['lights', 67, 37, 11, 13, 1], ['lights', 79, 37, 7, 6, 1], ['reactor', 66, 42, 2, 2, 2], ['drip', 75, 40, 9, 6, 2], ['steam', 79, 44, 1, 1, 2]],
+      belowNpcs: [[98, 43, 'ovos', 1], [74, 44, 'sentinela', 1]],
     };
   },
 
@@ -199,15 +291,44 @@ export const LAYOUTS = {
       below: [{
         name: 'Ventre do Ovo',
         build(b) {
-          b.building({ env, name: '', x: ex - 12, y: ey - 12, w: 25, h: 22, wall: '#', floor: 'I', layout: 'wings', door: 'none', windows: false, props: ['console', 'terminal', 'glass', 'battery', 'lamp'] });
-          b.label(ex, ey - 13, 'Câmara do Oráculo');
+          // inside the egg: an antechamber, the oracle's hall, the memory
+          // tanks, the archive of everyone who paid, the egg's own heart, a
+          // sick bay, a store room and a forgotten sleeper's capsule
+          carve(b, '#', 'x', [
+            [ex - 4, ey + 1, 9, 7], [ex - 7, ey - 11, 15, 13], [ex - 16, ey - 11, 10, 13], [ex + 7, ey - 11, 10, 13],
+            [ex - 7, ey - 19, 15, 9], [ex - 16, ey - 19, 10, 9], [ex - 16, ey + 1, 13, 7], [ex + 4, ey + 1, 13, 7],
+          ], [[ex, ey + 1], [ex - 7, ey - 5], [ex + 7, ey - 5], [ex, ey - 11], [ex - 12, ey - 11], [ex - 4, ey + 4], [ex + 4, ey + 4]]);
+          b.label(ex, ey - 12, 'Câmara do Oráculo');
+          b.label(ex - 11, ey - 12, 'Tanques da Memória');
+          b.label(ex + 12, ey - 12, 'Arquivo dos Pagantes');
+          b.label(ex, ey - 20, 'Coração do Ovo');
+          b.label(ex - 11, ey - 20, 'Cápsula Esquecida');
+          b.label(ex - 10, ey + 8, 'Enfermaria');
+          b.label(ex + 10, ey + 8, 'Depósito');
+          // the oracle's hall: the chair, its consoles, light panels
           b.prop('chair', ex, ey - 9, 1, 1, 4); b.prop('console', ex - 2, ey - 10, 1, 1, 2); b.prop('console', ex + 2, ey - 10, 1, 1, 3);
-          b.spot('console', ex + 3, ey - 6, { look: { t: 'Painel de luzes', d: 'Uma parede de luzes que piscam em ondas lentas, como respiração. Quando o Oráculo fala, elas param.' } });
-          return { up: { x: ex, y: ey + 5 }, clue: [{ x: ex - 9, y: ey }, { x: ex + 9, y: ey }] };
+          b.spot('console', ex + 5, ey - 7, { look: { t: 'Painel de luzes', d: 'Uma parede de luzes que piscam em ondas lentas, como respiração. Quando o Oráculo fala, elas param.' } });
+          for (const x of [ex - 5, ex + 5]) for (const y of [ey - 3, ey]) b.prop('lamp', x, y, 1, 1, (x + y) % 4);
+          // memory tanks: glass tubes of amber liquid
+          for (let y = ey - 9; y <= ey - 1; y += 2) for (const x of [ex - 15, ex - 13, ex - 10]) b.prop('glass', x, y, 1, 1, (x + y) % 6);
+          b.spot('capsule', ex - 12, ey - 1, { act: 'egg', look: { t: 'Tubo com um nome', d: 'Um tubo pela metade, com a etiqueta escrita à mão: o nome de um de vocês. Vocês nunca fizeram uma pergunta aqui. Ainda.' } });
+          // archive: shelves and terminals, a record for every price paid
+          for (const y of [ey - 9, ey - 6, ey - 3]) { b.prop('archive', ex + 9, y, 1, 1, y % 3); b.prop('archive', ex + 14, y, 1, 1, (y + 1) % 3); }
+          b.spot('terminal', ex + 12, ey - 1, { look: { t: 'Registro dos pagantes', d: 'Uma tela lista nomes, perguntas e preços. "Onde está meu filho? — o paladar." "Quanto tempo me resta? — um ano." A lista rola sem fim.' } });
+          // the egg's heart: machines that hum
+          b.prop('generator', ex - 4, ey - 17, 1, 1, 0); b.prop('engine', ex + 4, ey - 17, 1, 1, 1); b.prop('battery', ex - 2, ey - 13, 1, 1, 0); b.prop('pipe', ex + 2, ey - 13, 1, 1, 1);
+          b.spot('generator', ex, ey - 17, { look: { t: 'O motor do Ovo', d: 'Uma máquina que zumbe numa nota só. Uma placa diz RESERVA 3%. Quando alguém paga ao Oráculo, o ponteiro sobe um pouquinho.' } });
+          // the forgotten capsule
+          b.prop('capsule', ex - 13, ey - 16, 1, 1, 2); b.prop('skeleton', ex - 10, ey - 15, 1, 1, 0);
+          // sick bay and store room
+          b.prop('bed', ex - 14, ey + 3, 1, 1, 0); b.prop('bed', ex - 14, ey + 5, 1, 1, 1); b.prop('cabinet', ex - 9, ey + 2, 1, 1, 0);
+          b.prop('crate', ex + 13, ey + 3, 1, 1, 0); b.prop('barrel', ex + 15, ey + 5, 1, 1, 1); b.prop('locker', ex + 9, ey + 2, 1, 1, 2);
+          b.spot('cabinet', ex + 11, ey + 6, { act: 'egg', look: { t: 'Caixa de rações', d: 'Rações de antes do Apocalipse, de um tipo que vocês nunca viram: tubos de pasta com o desenho de um ovo prateado sorridente. Ainda estão boas.' } });
+          return { up: { x: ex, y: ey + 5 }, clue: [{ x: ex - 12, y: ey - 5 }, { x: ex + 11, y: ey - 5 }, { x: ex - 11, y: ey - 14 }] };
         },
       }],
-      belowAnim: [['lights', ex - 11, ey - 11, 23, 20, 1]],
-      belowNpcs: [[ex, ey - 5, 'oraculo', 1], [ex - 7, ey + 2, 'zelador', 1]],
+      belowAnim: [['lights', ex - 7, ey - 11, 15, 13, 1], ['lights', ex - 16, ey - 11, 10, 13, 1], ['lights', ex - 7, ey - 19, 15, 9, 1]],
+      belowNpcs: [[ex, ey - 5, 'oraculo', 1], [ex - 12, ey - 3, 'zelador', 1]],
     };
   },
 
@@ -263,17 +384,36 @@ export const LAYOUTS = {
       below: [{
         name: 'Debaixo das Raízes',
         build(b) {
+          // under the dry cistern: an old storm cellar of the Ark, then the
+          // roots' tunnels to the cocoons, a pool the roots drink from, a
+          // gallery of offerings and, at the end, the seed's heart
           b.blob(42, 50, 22, 16, (x, y, d) => b.put(x, y, d > 0.12 ? (b.noise(x, y, 2) > 0.78 ? 'o' : '.') : 'X'), 0.45, 3);
           b.blob(52, 32, 10, 8, (x, y, d) => b.put(x, y, d > 0.12 ? '.' : 'X'), 0.35, 3);
+          b.blob(68, 48, 9, 7, (x, y, d) => b.put(x, y, d > 0.15 ? '.' : 'X'), 0.35, 3);
+          b.blob(26, 40, 8, 6, (x, y, d) => b.put(x, y, d > 0.2 ? '~' : d > 0.08 ? '.' : 'X'), 0.3, 3);
           b.stroke([[30, 60], [42, 50], [52, 34]], 3, (x, y) => b.put(x, y, '.'));
-          for (const [x, y] of [[36, 46], [40, 58], [48, 54], [56, 44], [46, 40], [34, 54]]) b.prop('roots', x, y, 1, 1, (x + y) % 10);
-          for (const [x, y] of [[44, 46], [38, 50], [52, 56]]) b.prop('sack', x, y, 1, 1, 7);
+          b.stroke([[52, 50], [62, 48], [68, 48]], 2, (x, y) => b.put(x, y, '.'));
+          b.stroke([[36, 48], [30, 44]], 2, (x, y) => b.put(x, y, '.'));
+          // the Ark's old storm cellar, where the stairs come down
+          carve(b, 'B', '=', [[24, 55, 12, 10]], [[35, 59], [35, 60]]);
+          b.label(29, 54, 'Porão Velho da Arca');
+          b.prop('cabinet', 25, 56, 1, 1, 0); b.prop('crate', 33, 56, 1, 1, 1); b.prop('barrel', 25, 63, 1, 1, 2); b.prop('lamp', 33, 63, 1, 1, 0);
+          b.spot('books', 27, 56, { look: { t: 'Prateleira da Assembleia', d: 'Atas antigas da Arca, mofadas. Numa delas: "votado: fechar o porão da horta. Motivo: barulhos." A assinatura é de um Chefão que morreu há muito tempo.' } });
+          for (const [x, y] of [[36, 46], [40, 58], [48, 54], [56, 44], [46, 40], [34, 54], [60, 49], [64, 46], [50, 38]]) b.prop('roots', x, y, 1, 1, (x + y) % 10);
+          for (const [x, y] of [[44, 46], [38, 50], [52, 56], [42, 54], [48, 46]]) b.prop('sack', x, y, 1, 1, 7);
+          b.spot('vine', 40, 46, { look: { t: 'Casulo aberto', d: 'Um casulo rasgado por dentro. As marcas de unha são de alguém que acordou e não quis ficar. Uma trilha de terra leva para o túnel leste.' } });
+          // the pool the roots drink from
+          b.spot('reeds', 27, 43, { act: 'egg', look: { t: 'Água que lembra', d: 'Quem molha o rosto nessa água ouve por um instante a voz de alguém querido chamando seu nome, de muito longe, de dentro da terra.' } });
+          // the gallery of offerings, east
+          for (const [x, y] of [[66, 46], [70, 50], [72, 46], [64, 50]]) b.prop(['teddy', 'radio', 'flower', 'candle'][(x + y) % 4], x, y, 1, 1, (x + y) % 6);
+          b.label(68, 41, 'Galeria das Oferendas');
+          b.label(26, 35, 'Poça das Raízes');
           b.label(52, 25, 'Coração da Semente');
           b.label(42, 42, 'Casulos');
-          return { up: { x: 30, y: 60 }, clue: [{ x: 45, y: 47 }, { x: 52, y: 33 }] };
+          return { up: { x: 30, y: 60 }, clue: [{ x: 45, y: 47 }, { x: 52, y: 33 }, { x: 69, y: 48 }] };
         },
       }],
-      belowAnim: [['heart', 52, 31, 1, 1, 1], ['pollen', 30, 30, 34, 32, 1]],
+      belowAnim: [['heart', 52, 31, 1, 1, 1], ['pollen', 30, 30, 34, 32, 1], ['drip', 22, 36, 10, 8, 1], ['lights', 63, 44, 10, 8, 1]],
       belowNpcs: [[44, 52, 'casulo', 1]],
     };
   },
@@ -337,13 +477,40 @@ export const LAYOUTS = {
       below: [{
         name: 'Despensa',
         build(b) {
-          b.building({ env, name: '', x: 40, y: 52, w: 20, h: 14, wall: '#', floor: 'x', layout: 'cells', door: 'none', windows: false, props: ['chain', 'barrel', 'crate', 'bone', 'skull'] });
-          b.label(50, 51, 'Despensa');
-          return { up: { x: 47, y: 58 }, clue: [{ x: 56, y: 55 }, { x: 43, y: 62 }] };
+          // under the smokehouse: the larder, the wine cellar, the cold room
+          // with its hooks, Granny's secret kitchen, the cells, and a tunnel
+          // somebody started digging to get out
+          carve(b, '#', 'x', [
+            [42, 54, 11, 9], [52, 54, 9, 9], [33, 54, 10, 9], [42, 62, 11, 8], [52, 62, 9, 8], [33, 62, 10, 8],
+          ], [[47, 62], [52, 58], [42, 58], [52, 65], [42, 66], [56, 62]]);
+          b.label(47, 53, 'Despensa');
+          b.label(56, 53, 'Adega');
+          b.label(37, 53, 'Câmara Fria');
+          b.label(47, 70, 'Cozinha da Vovó');
+          b.label(56, 70, 'Celas');
+          b.label(37, 70, 'Túnel');
+          // larder
+          b.prop('sack', 44, 55, 1, 1, 0); b.prop('crate', 50, 55, 1, 1, 1); b.prop('barrel', 44, 60, 1, 1, 2); b.prop('crate', 50, 60, 1, 1, 0);
+          // wine cellar
+          for (const [x, y] of [[54, 55], [56, 55], [58, 55], [54, 60], [58, 60]]) b.prop('barrel', x, y, 1, 1, (x + y) % 3);
+          b.spot('bottle', 59, 57, { act: 'egg', look: { t: 'Garrafa da Vovó', d: 'Um licor de frutas com rótulo caprichado: "Para dias especiais". No fundo da garrafa, um dente de leite.' } });
+          // cold room: hooks and chains, a fridge that still hums
+          for (const [x, y] of [[35, 55], [37, 55], [39, 55]]) b.prop('chain', x, y, 1, 1, x % 3);
+          b.prop('fridge', 34, 60, 1, 1, 0); b.prop('cabinet', 40, 60, 1, 1, 1);
+          // Granny's kitchen
+          b.prop('stove', 44, 63, 1, 1, 0); b.prop('table', 47, 66, 1, 1, 0); b.prop('chair', 46, 66, 1, 1, 1); b.prop('chair', 48, 66, 1, 1, 2); b.prop('pan', 45, 63, 1, 1, 0);
+          b.spot('counter', 50, 63, { look: { t: 'Parede de facas', d: 'Facas limpas, em ordem de tamanho, cada uma com riscos no cabo. Ao lado, um avental bordado: "A melhor vovó do mundo".' } });
+          // cells
+          for (const x of [54, 57]) b.prop('cage', x, 67, 1, 1, x % 2);
+          // the escape tunnel, half dug, ending in loose earth
+          for (let x = 34; x <= 41; x++) for (let y = 63; y <= 68; y++) if ((x + y) % 5 === 0) b.put(x, y, '.');
+          b.prop('toolbox', 36, 66, 1, 1, 0);
+          b.spot('debris', 35, 64, { look: { t: 'Túnel inacabado', d: 'Alguém cavou com uma colher por meses. O túnel para numa pedra grande. Riscado na parede: os dias, em grupos de cinco. São muitos.' } });
+          return { up: { x: 47, y: 58 }, clue: [{ x: 56, y: 58 }, { x: 46, y: 64 }, { x: 38, y: 58 }] };
         },
       }],
-      belowAnim: [['drip', 41, 53, 18, 12, 1]],
-      belowNpcs: [[54, 62, 'presos', 1]],
+      belowAnim: [['drip', 33, 54, 28, 16, 1], ['lights', 42, 62, 11, 8, 1]],
+      belowNpcs: [[56, 66, 'presos', 1]],
     };
   },
 };
@@ -401,20 +568,26 @@ export const STORIES = {
 // the written finds under the surface: [floor][clue]
 export const DEEP = {
   cz_saurios: [
-    ['O casco por dentro é quente e úmido. Nas paredes, os sáurios pintaram com lodo uma história: a Mãe-Casco chegando na tempestade, e eles saindo da água para recebê-la.',
-      'Um diário de bordo em plástico, legível: a tripulação abandonou o navio "por ordem de quarentena". A última anotação pede que quem achar "não abra os tubos de proa".'],
-    ['O reator ainda aquece a casa das máquinas. Uma poça verde borbulha no chão. Os sáurios trazem os ovos para cá nas noites frias, e os filhotes nascem com escamas que brilham.'],
+    ['O casco por dentro é quente e úmido. Nas paredes dos beliches, os sáurios pintaram com lodo uma história: a Mãe-Casco chegando na tempestade, e eles saindo da água para recebê-la.',
+      'Um diário de bordo em plástico, legível: a tripulação abandonou o navio "por ordem de quarentena". A última anotação pede que quem achar "não abra os tubos de proa".',
+      'Preso entre as algas da popa, um pirata afogado ainda segura um saco de ferramentas. No bolso, um bilhete: "entra pelo rombo, pega um ovo, sai antes da maré. Fácil." Não foi.',
+      'Na parede do rancho, riscos de garra fazem uma tabela: peixes pescados por dia, ovos chocados por lua. As últimas luas têm menos ovos. Ao lado, um desenho de jangada riscado com raiva.'],
+    ['O reator ainda aquece o porão. Uma poça verde borbulha no chão. Os sáurios trazem os ovos para cá nas noites frias, e os filhotes nascem com escamas que brilham.',
+      'Na água do porão boia uma caixa de munição selada, com o símbolo de uma caveira e um peixe. Dentro, cartuchos secos: alguém guardou isso aqui para o dia em que a Mãe-Casco precisasse lutar.'],
   ],
   cz_oraculo: [
     ['Tubos de vidro com líquido âmbar correm do chão até a cadeira. Etiquetas: "memória", "anos", "tecido". Alguns estão quase cheios.',
-      'Um crachá de plástico, de antes: um rosto jovem e sorridente, o mesmo rosto do Oráculo, sem os fios. Função: "técnico de sustentação". Turno: "indefinido".'],
+      'Um crachá de plástico, de antes: um rosto jovem e sorridente, o mesmo rosto do Oráculo, sem os fios. Função: "técnico de sustentação". Turno: "indefinido".',
+      'Na cápsula esquecida, um esqueleto de jaleco segura um bilhete: "Se o Ovo acordar sozinho, não o deixem perguntar. Deixem que vocês perguntem. Ele precisa de quem pague para continuar vivo".'],
   ],
   cz_semente: [
     ['Os casulos respiram em ritmo. Dentro deles, pessoas da Arca dormem sorrindo. Uma delas está ali faz tanto tempo que as raízes cresceram pelos dedos.',
-      'O coração da Semente é uma bola de madeira viva, do tamanho de um homem, que bate. Ao redor, ofertas: frutas, brinquedos, um rádio da Arca ligado baixinho.'],
+      'O coração da Semente é uma bola de madeira viva, do tamanho de um homem, que bate. Ao redor, ofertas: frutas, brinquedos, um rádio da Arca ligado baixinho.',
+      'Na galeria das oferendas, entre bonecos e flores, um bilhete com a letra da Celina: "Ela pediu só um de cada vez. Eu escolhi os que ninguém ia sentir falta. Errei: todo mundo sente falta de alguém".'],
   ],
   cz_fazenda: [
     ['Uma parede de facas, limpas, em ordem de tamanho. Em cada cabo, uma marca de traço: uma por "jantar". Contando, são mais de cem.',
-      'Um caderno de receitas da Vovó. Ao lado de cada receita, o nome de quem "veio jantar" e de onde veio. Três nomes são da Arca do Povo.'],
+      'Um caderno de receitas da Vovó. Ao lado de cada receita, o nome de quem "veio jantar" e de onde veio. Três nomes são da Arca do Povo.',
+      'Na câmara fria, um mapa desenhado a giz na porta: a estrada, a cerca branca e uma seta para a Arca, com a frase "próxima visita: muitas bocas".'],
   ],
 };
