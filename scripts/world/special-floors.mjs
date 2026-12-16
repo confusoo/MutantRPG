@@ -340,7 +340,7 @@ export const SPECIAL_FLOORS = {
         k.room(98, 66, 22, 13, 'x');
         for (const [t, x, y] of [['locker', 100, 68], ['locker', 101, 68], ['crate', 110, 68], ['archive', 114, 68], ['lamp', 106, 76]]) k.P(t, x, y);
         k.look('crate', 104, 72, 'Espólio da Ilona', 'Armas, peças de motor, artefatos embrulhados em pano. Ninguém entra aqui sem a chave que a Ilona leva no pescoço.');
-        k.clue(116, 73, 'Embrulhado num pano encerado, um toca-fitas com uma fita escrita "Alpha–Echo". Quando liga, uma voz lê números que parecem coordenadas.');
+        k.clue(116, 73, 'Embrulhado num pano encerado, um mapa rodoviário da Velha Era. Uma rota a lápis vai até a água e termina num desenho: um navio de ferro afundado, com a palavra "RÁDIO" sublinhada.');
         m.put(84, 70, 'P'); m.put(85, 70, 'P'); m.put(84, 71, 'P');
       },
     },

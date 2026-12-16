@@ -142,7 +142,7 @@ export const STORIES = {
   ],
   ruinas_intactas: [
     ['books', 'Livro de hóspedes', 'No hotel Alvorada, o livro de hóspedes repete a mesma assinatura em todas as linhas.'],
-    ['archive', 'Prontuário', 'No hospital, o prontuário 047 foi transferido para a Estação. O campo "motivo" está em branco.'],
+    ['archive', 'Prontuário', 'No hospital, o prontuário 047 foi transferido para o "Projeto Éden". No carimbo, uma árvore estilizada e o nome Mimir.'],
     ['clock', 'Calendário', 'O calendário do banco tem um único dia riscado.'],
     ['bed', 'Apartamento 047', 'No apartamento 047, tudo está arrumado. Na porta da geladeira, um bilhete: "volto depois do turno".'],
     ['plate', 'Reserva', 'O restaurante Mirante mantém mesas reservadas há décadas. Os guardanapos foram dobrados de novo.'],
@@ -217,5 +217,5 @@ export const DEEP = {
   ruinas_desabando: [['No subsolo do estacionamento, um carro tem a buzina presa sob um tijolo, com a bateria há muito morta.', '']],
   ruinas_deterioradas: [['Na plataforma do metrô, o último trem ainda tem a porta aberta. Os assentos estão cheios de casacos.', 'No depósito do supermercado, as caixas estão abertas pelo fundo, para parecerem cheias.']],
   ruinas_encobertas: [['No banco de sementes, uma gaveta etiquetada "para depois" está trancada. A chave está colada embaixo.', '']],
-  ruinas_intactas: [['Na ala subterrânea, o registro de transferências mostra o paciente 047 levado de madrugada para "a Estação".', ''], ['No morgue, uma gaveta tem a etiqueta "047" e está vazia, com a porta por dentro arranhada.', '']],
+  ruinas_intactas: [['Na ala subterrânea, o registro de transferências mostra o paciente 047 levado de madrugada por homens de jaleco com o logotipo de Mimir: uma árvore estilizada.', ''], ['No morgue, uma gaveta tem a etiqueta "047" e está vazia, com a porta por dentro arranhada.', '']],
 };

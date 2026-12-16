@@ -4,9 +4,9 @@
 // the situation, the people, the events to play and the Éden trail.
 //
 // The five special sectors follow the rulebook's chapter "Setores Especiais
-// da Zona" and the metaplot of "O Caminho para o Éden" (four artifacts lead
-// to the Centro de Comando Delta: Diário, Toca-fitas, Câmera de Vídeo and
-// Cartão de Identificação). Wording is ours; names follow the book.
+// da Zona" and the metaplot of "O Caminho para o Éden": three artifacts lead
+// to the Centro de Comando Delta (Toca-fitas, Câmera de Vídeo and Cartão de
+// Identificação); the Diário tells the story. Wording is ours; names follow the book.
 //
 // Shape of an entry:
 //   name, landmark: { name, seen }, arrival (read aloud on arrival), goal,
@@ -27,6 +27,9 @@ export const LORE = {
       { text: 'Os Batedores falam de uma ruína com água limpa sem fim, numa ilha no meio de um lago com névoa. Chamam de Estação Pura.', points: 'esp_estacao' },
       { text: 'Um viajante jura que existe um navio encalhado onde qualquer um pode trocar, desde que deixe as armas na porta.', points: 'esp_castelo' },
       { text: 'Motores roncando à noite, para os lados do sul. Dizem que é um bando que vive dentro de um prédio de carros.', points: 'esp_helldrivers' },
+      { text: 'Pálidos de robe passam pela estrada sem olhar para ninguém. Dizem que rezam para uma chapa de metal no meio do matagal.', points: 'esp_culto_nova' },
+      { text: 'À noite, do alto da torre de vigia, dá para ver uma luz parada no horizonte: um prédio aceso, andar por andar.', points: 'esp_outra_arca' },
+      { text: 'O Ancião muda de assunto quando alguém fala das ruínas intactas, a cidade que não caiu.', points: 'ruinas_intactas' },
     ],
     gm: {
       situation: 'O Ancião (na verdade o Doutor Sebedius, um cientista do Projeto Éden) está fraco e confuso: não conta nada que você não queira que os PJs saibam. A fome divide os Chefões.',
@@ -46,6 +49,7 @@ export const LORE = {
     rumors: [
       { text: 'A mulher morta lá no ninho da chaminé não era do Povo. Tinha um caderno com um desenho estranho na capa.', points: 'arca' },
       { text: 'Os pálidos da ilha trocam água por armas de fogo. Dizem que no navio encalhado se troca qualquer coisa.', points: 'esp_castelo' },
+      { text: 'A água do lago escorre para um pântano ao sul. Lá vivem barqueiros que já viram o Profundo.', points: 'pantano' },
     ],
     gm: {
       situation: 'Os trabalhadores que ficaram mantendo a estação viraram Carniçais da Zona: cerca de 50, os "Puros", liderados por Lutrell. Mantêm as tradições (medir a água, limpar os filtros, banho no Tanque 3A toda noite). A primeira expedição foi dizimada: o Gavião do Lixo levou Vorhan para o ninho na chaminé; os sobreviventes Gargantua, Grit e Lambda estão entrincheirados na Sala de Controle. Os Puros preparam um ataque final. O lago é raso (um metro): dá para atravessar a pé.',
@@ -80,6 +84,8 @@ export const LORE = {
     rumors: [
       { text: 'A Engenhoqueira deles, Naphta, fala de uma casamata misteriosa a alguns setores daqui. Seria o Éden?', points: 'arca' },
       { text: 'Os ônibus blindados da torre às vezes atacam Carniçais. Os Helldrivers odeiam concorrência nas estradas.', points: 'esp_helldrivers' },
+      { text: 'As vigias trocam carne seca num povoado vazio, a meio dia de caminhada. Ninguém pergunta de que é a carne.', points: 'povoado' },
+      { text: 'Os homens da torre que tentaram fugir foram para o leste, na direção da cratera. Nenhum voltou.', points: 'cratera' },
     ],
     gm: {
       situation: 'O Presidente governa como ditador: só ele pode ter filhos com as mulheres da Arca, porque não é mutante (é um Carniçal da Zona criado pelos cientistas do Éden). As mulheres mandam, os homens são escravos. A fome chegou cedo: caçam e comem Carniçais, e agora os homens "Doadores" são sacrificados. O Presidente vê na Arca dos PJs uma nova fonte de comida. Conteúdo pesado: suavize se precisar.',
@@ -109,6 +115,7 @@ export const LORE = {
     rumors: [
       { text: 'Os de robe compram artefatos estranhos no navio encalhado. Pagam bem, em silêncio.', points: 'esp_castelo' },
       { text: 'Bebês deixados sozinhos na Zona, enrolados em pano, longe de tudo. Ninguém sabe de quem.', points: 'mata_morta' },
+      { text: 'O Ohm trouxe os primeiros porcos de uma fazenda abandonada no campo. Diz que lá ainda há sementes.', points: 'campo' },
     ],
     gm: {
       situation: 'Plutônia, mutante psiônica de outra Arca, fundou o culto Nova e o levou a um silo de mísseis funcional. Prega que uma criança luminescente anunciará o Fim dos Tempos, quando a luz sagrada limpará o mundo. Só conseguem filhos com humanos: compraram o procriador Verter. Os bebês que não brilham são abandonados na Zona. Abbetina está grávida e não vai entregar o filho. Plutônia ativou o lançamento e escolhe um alvo; distribui "pílulas sagradas" (sedativos) para calar as dúvidas. 20 cultistas psiônicos.',
@@ -137,7 +144,8 @@ export const LORE = {
     goal: 'Saber o que os Helldrivers querem da Zona, antes que venham buscar na Arca.',
     objectives: ['Observar a base sem ser visto', 'Descobrir onde ficam os prisioneiros', 'Achar uma brecha: bebedeira, briga interna ou aliança com Ilona'],
     rumors: [
-      { text: 'Ilona coleciona artefatos e lê livros da Velha Era no trailer. Dizem que tem uma caixa que fala com o céu.', points: 'esp_helldrivers' },
+      { text: 'Os Helldrivers vieram do deserto de cinzas. Lá ainda há postos com combustível enterrado, e eles voltam para buscar.', points: 'deserto' },
+      { text: 'Os batedores da Ilona saqueiam as ruínas que desabam ao norte. Quem chega antes fica com o que cai.', points: 'ruinas_desabando' },
       { text: 'Os Helldrivers rondam o navio dos Mecânicos. Alguém quer aquele mercado.', points: 'esp_castelo' },
     ],
     gm: {
@@ -152,7 +160,7 @@ export const LORE = {
         'Bebedeira tremenda: metade do bando dormindo. Dá para entrar, roubar e soltar escravos, até alguém acordar.',
         'Duas facções rivais se enfrentam com veículos dentro da base. Um tanque explode, o fogo se espalha e a fumaça atrai outra facção para o ataque.',
       ],
-      eden: 'O TOCA-FITAS pode estar no trailer de Ilona (sugestão): ligado, repete uma transmissão de emergência com as coordenadas de cinco centros de comando, Alpha a Echo.',
+      eden: 'O cofre da Ilona (subsolo) guarda um mapa rodoviário com uma rota marcada até um navio de ferro afundado: é a pista para o TOCA-FITAS, que fica no rádio do submarino dos sáurios. Sem o arco dos sáurios na campanha, ponha o Toca-fitas aqui, no cofre.',
     },
   },
 
@@ -163,7 +171,8 @@ export const LORE = {
     goal: 'Negociar, trocar informação e descobrir quem quer derrubar o Castelo.',
     objectives: ['Entregar as armas aos Grandões e pagar a taxa', 'Negociar no Mercado com as facções da Zona', 'Descobrir por que o navio está afundando', 'Ajudar Nikkil, ou lucrar com a queda'],
     rumors: [
-      { text: 'Ylora mapeia a Zona com a irmã. Se alguém sabe ler coordenadas antigas, é ela.', points: 'esp_castelo' },
+      { text: 'Ylora mapeia a Zona com a irmã. A irmã ficou desenhando nas ruínas tomadas pelo mato e ainda não voltou.', points: 'ruinas_encobertas' },
+      { text: 'Os Mecânicos buscam engrenagens nas fábricas abandonadas. Dizem que lá ainda há máquinas que giram sozinhas.', points: 'fabricas' },
       { text: 'Um rumor diz que há um tesouro escondido no navio: um artefato de vida longa. Uma facção acreditou.', points: 'esp_helldrivers' },
       { text: 'Os pálidos da ilha da névoa vendem água limpa aqui, às vezes. Nunca dizem de onde vem.', points: 'esp_estacao' },
     ],
@@ -238,7 +247,7 @@ export const LORE = {
     arrival: 'Cinzas antigas, árvores mortas de pé, uma vila queimada. Nada canta aqui.',
     goal: 'Atravessar a mata morta e descobrir o que a queimou.',
     objectives: ['Revistar a vila queimada', 'Descer ao ossário'],
-    rumors: [{ text: 'Achamos um embrulho de pano numa pedra, longe de tudo. Os de robe passam por aqui.', points: 'esp_culto_nova' }],
+    rumors: [{ text: 'Achamos um embrulho de pano numa pedra, longe de tudo. Os de robe passam por aqui.', points: 'esp_culto_nova' }, { text: 'Depois das árvores mortas, a mata fica verde de novo, verde demais. Quem entra fala de uma cascata.', points: 'mata_densa' }, { text: 'Ao sul, um matagal de casas engolidas pelas plantas. Os de robe colhem ervas lá.', points: 'matagal' }],
     gm: { situation: 'Setor triste e perigoso. Bom para encontrar os bebês abandonados pelo Culto Nova.', npcs: [], events: ['Choro de bebê ao longe.'], eden: '' },
   },
   matagal: {
@@ -274,7 +283,7 @@ export const LORE = {
     arrival: 'Prédios sem fachada, varandas penduradas, poeira caindo o tempo todo.',
     goal: 'Achar artefatos antes que o resto caia.',
     objectives: ['Atravessar a passagem do viaduto', 'Descer ao subsolo do estacionamento'],
-    rumors: [{ text: 'Os Helldrivers saqueiam ruínas assim. O estacionamento deles é o único prédio que não cai.', points: 'esp_helldrivers' }],
+    rumors: [{ text: 'Os Helldrivers saqueiam ruínas assim. O estacionamento deles é o único prédio que não cai.', points: 'esp_helldrivers' }, { text: 'Mais adiante as ruínas não caem, apodrecem: cinema, supermercado, uma estação de metrô.', points: 'ruinas_deterioradas' }],
     gm: { situation: 'Desabamentos: role Mover para não ser soterrado.', npcs: [], events: ['Desabamento.'], eden: '' },
   },
   ruinas_deterioradas: {
