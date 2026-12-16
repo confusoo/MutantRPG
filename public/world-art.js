@@ -8,6 +8,7 @@
 // The build (scripts/world/kit.mjs) puts a blocking ground mark under the whole
 // footprint of a solid prop ('Q' for 1, 'J' for 2), so the art and the rules
 // cover the same squares. `only` names the places a prop is made for.
+import { arkRoof } from './ark-art.js';
 const R = (cat, solid = 0, w = 1, h = 1, only) => ({ cat, solid, w, h, ...(only ? { only } : {}) });
 export const PROP_INFO = {
   // furnishings
@@ -15,6 +16,12 @@ export const PROP_INFO = {
   cabinet: R('furnishing', 2), locker: R('furnishing', 2), archive: R('furnishing', 2), books: R('furnishing', 2),
   rug: R('furnishing'), clock: R('furnishing'), stove: R('furnishing', 1), fridge: R('furnishing', 2),
   sink: R('furnishing'), toilet: R('furnishing'), bath: R('furnishing', 1),
+  counter: R('furnishing',1,2,1), bellpost: R('sign',1),
+  crossing: R('building',0,2,3,['fabricas']), intake: R('machine',0,1,3,['fabricas']),
+  feed: R('machine',0,1,2,['ruinas_intactas']),
+  manifold: R('machine',1,3,1,['fabricas']),
+  bowl: R('small'), bucket: R('water'), arch: R('building',0,1,1,['fabricas']),
+  relay: R('machine',2,2,3,['ruinas_intactas']),
   // tableware and small things
   bottle: R('small'), cup: R('small'), plate: R('small'), pan: R('small'), kettle: R('small'),
   // written and story objects
@@ -45,6 +52,15 @@ export const PROP_INFO = {
   watertower: R('large', 1, 3, 3), press: R('machine', 2, 2, 2, ['fabricas']), tank: R('large', 2, 2, 2),
   cart: R('vehicle', 1, 2, 1), altar: R('large', 1, 2, 1, ['esp_culto_nova']), bike: R('vehicle', 1, 2, 1, ['esp_helldrivers']),
   throne: R('large', 1, 2, 2, ['esp_castelo']), pod: R('machine', 2, 2, 2, ['esp_estacao']),
+  // ---- atlas dressing (Worker C): ground storytelling and easter eggs ----
+  vending: R('machine', 1), jukebox: R('furnishing', 1), phonebooth: R('building', 2), mannequin: R('story', 1),
+  trolley: R('vehicle'), capsule: R('story'), barrier: R('building', 1, 2, 1), debris: R('mark'), ashpit: R('mark'),
+  skeleton: R('remains'), teddy: R('story'), billboard: R('sign', 2, 3, 1), hydrant: R('water', 1), signal: R('sign', 1),
+  bedroll: R('furnishing'), swing: R('large', 1, 2, 1), piano: R('furnishing', 1, 2, 1), gnome: R('story'),
+  scope: R('machine', 1), rotpool: R('mark', 0, 3, 2), planewreck: R('vehicle', 1, 4, 3, ['campo']), fuelpump: R('machine', 1),
+  // the Arca's hand-drawn scenery (public/ark-art.js paints it with the ground):
+  // these only carry its footprint and its look / shop / act fields
+  arkbig: R('building', 2, 1, 1, ['arca']), arklow: R('building', 1, 1, 1, ['arca']), arkspot: R('mark', 0, 1, 1, ['arca']),
 };
 export const WORLD_PROPS = Object.keys(PROP_INFO);
 export const PROP_CATEGORIES = [...new Set(WORLD_PROPS.map((k) => PROP_INFO[k].cat))];
@@ -88,6 +104,7 @@ const wear = (k, v, x, y, w, h) => {
 };
 
 const ART = {
+  arkbig() {}, arklow() {}, arkspot() {},
   // ---------------------------------------------------------- furnishings
   bed(k, v) {
     const cl = CLOTH[v % 5];
@@ -149,6 +166,14 @@ const ART = {
     wear(k, v, 2, 4, 12, 8);
   },
   clock(k, v) {
+    if (v === 20) {
+      // a factory time clock on its own post: steel box, round face, card rack
+      k.r(7, 9, 2, 6, O); k.r(7, 9, 1, 6, MET[2]); k.r(5, 14, 6, 2, O);
+      k.box(3, 0, 10, 10, MET); k.disc(8, 4, 3, O); k.disc(8, 4, 2.2, PAPER[2]);
+      k.line(8, 4, 8, 2, O); k.px(9, 4, O);
+      k.r(4, 8, 8, 1, O); for (const x of [5, 7, 9, 11]) k.px(x, 7, PAPER[1]);
+      return;
+    }
     k.ball(8, 8, 6.5, WOOD); k.disc(8, 8, 4.5, PAPER[2]);
     for (const [x, y] of [[8, 4], [12, 8], [8, 12], [4, 8]]) k.px(x, y, O);
     k.line(8, 8, 8, 5, O); k.line(8, 8, 10 + (v % 2), 9, O); k.px(8, 8, '#8a4a2a');
@@ -185,6 +210,99 @@ const ART = {
   },
   cup(k, v) {
     k.ball(7, 9, 5, v % 2 ? PORC : PAINT[v % 5]); k.disc(7, 9, 3, '#4a3424'); k.r(12, 7, 3, 1, O); k.r(14, 7, 1, 4, O); k.r(12, 10, 3, 1, O);
+  },
+  counter(k,v) {
+    const p = v ? MET : WOOD;
+    k.sh(1,5,30,10);
+    for(const x of [2,27]) k.box(x,9,3,7,p,false);
+    k.box(0,2,32,11,p,false);
+    k.r(1,10,30,2,p[1]);
+    for(const x of [2,29]) k.px(x,10,p[2]);
+    if(v) for(const x of [5,17]) k.r(x,11,8,1,O);
+    else for(const y of [5,8]) k.r(1,y,30,1,WOOD[1]);
+  },
+  bellpost(k) {
+    k.sh(1,12,14,3);
+    for(const x of [0,14]) k.r(x,1,2,15,WOOD[1]);
+    ART.bell(k,1);
+    k.r(12,2,1,12,'#dcac6a'); k.r(11,12,3,2,WOOD[2]);
+  },
+  crossing(k) {
+    // The full width of a two-cell stone bridge fits the navigable deck.
+    for(let i=0;i<8;i++){
+      k.r(0,i*5,32,5,STONE[1]);
+      for(let x=i%2?-8:0;x<32;x+=16) {
+        const a=Math.max(0,x), w=Math.min(x+15,32)-a;
+        k.r(a,i*5,w,4,i%3?STONE[0]:'#817b70');
+        k.r(a,i*5,w,1,'#a49e90');
+      }
+    }
+    for(const x of [0,29]) k.box(x,0,3,42,STONE,false);
+    k.r(0,39,32,9,STONE[1]);
+    for(let x=4;x<28;x++){
+      const y=Math.round(46-7*Math.sqrt(1-((x-16)/12)**2));
+      k.r(x,y,1,48-y,'#162a31'); k.r(x,y-2,1,2,STONE[2]);
+    }
+    k.r(9,46,12,1,'#47747a'); k.r(16,44,8,1,'#35505a');
+  },
+  intake(k) {
+    k.sh(5,0,6,47);
+    k.r(4,0,8,48,O); k.r(5,0,6,48,MET[1]); k.r(6,0,3,48,MET[0]);
+    k.r(6,0,1,48,MET[2]);
+    for(const y of [0,21,43]) k.box(2,y,12,5,RUST,false);
+  },
+  manifold(k) {
+    k.box(0,3,47,12,MET);
+    k.r(4,8,8,8,O); k.r(5,8,6,8,MET[0]);
+    k.r(6,8,1,8,MET[2]); k.box(2,2,12,9,PAINT[0],false);
+    k.r(12,6,27,4,O); k.r(12,7,27,2,RUST[2]);
+    for(let i=4;i<12;i+=2) k.r(i,4,1,5,SCREEN);
+    k.ball(24,8,7,PAINT[1],false); k.disc(24,8,5,O);
+    for(const a of [0,1,2]) {
+      const dx=Math.round(6*Math.cos(a*Math.PI/3)),dy=Math.round(6*Math.sin(a*Math.PI/3));
+      k.line(24-dx,8-dy,24+dx,8+dy,'#d66843');
+    }
+    k.ball(40,6,5,PORC,false); k.line(40,6,42,4,O);
+  },
+  bowl(k) {
+    k.disc(8,10,5,O); k.disc(8,9,5,PORC[1]);
+    k.box(2,5,12,6,PORC,false); k.r(4,7,8,2,PORC[2]);
+    k.r(5,11,6,1,'#476d88');
+  },
+  bucket(k) {
+    k.box(3,5,10,10,MET); k.r(4,6,8,2,SCREEN);
+    k.r(2,3,1,6,O); k.r(13,3,1,6,O); k.r(3,2,10,1,MET[2]);
+    k.r(5,3,6,1,WOOD[1]); k.r(5,10,1,3,MET[2]);
+  },
+  arch(k) {
+    k.r(0,7,16,9,STONE[1]);
+    for (let x=2;x<14;x++) {
+      const y = Math.round(14-Math.sqrt(36-(x-8)**2));
+      k.r(x,y,1,16-y,'#162a31'); k.r(x,y-2,1,2,STONE[2]);
+    }
+    k.r(0,3,16,2,STONE[0]); k.r(0,3,16,1,STONE[2]);
+    k.r(5,14,7,1,'#47747a');
+  },
+  feed(k) {
+    for(const x of [3,6]) {
+      k.line(x,0,x,23,O); k.line(x,23,x-3,26,O); k.line(x-3,26,x-3,31,O);
+      k.line(x+1,0,x+1,23,RUST[0]);
+    }
+    for(const y of [2,17])k.box(1,y,9,4,MET,false);
+  },
+  relay(k) {
+    k.line(16,0,16,6,O);
+    k.line(0,39,11,39,O);
+    k.line(0,41,11,41,RUST[0]);
+    k.box(1,42,30,5,STONE);
+    for (const side of [-1,1]) {
+      const leg = y => 16+side*(2+Math.floor(y/5));
+      for(let y=9;y<=42;y++) k.r(leg(y)-1,y,3,1, y%12<6?RUST[2]:PORC[1]);
+      for(let y=11;y<40;y+=10) k.line(leg(y),y,32-leg(y+10),y+10,MET[2]);
+    }
+    k.r(15,1,2,11,MET[2]); k.r(4,10,24,2,MET[0]);
+    k.r(8,6,16,1,PORC[0]); k.disc(16,2,2,'#ee6036'); k.px(16,1,LIGHT);
+    k.box(12,37,8,9,MET); k.r(14,39,4,2,SCREEN); k.px(15,39,GLOW);
   },
   plate(k, v) {
     k.ball(8, 8, 6.5, PORC); k.disc(8, 8, 4, PORC[2]);
@@ -726,6 +844,206 @@ const ART = {
     if (v < 7) { k.disc(17, 18, 3, '#3a6a5a'); k.px(17, 17, '#2a4a40'); } else { k.line(9, 10, 22, 21, '#6f9a9a'); k.line(20, 8, 14, 24, '#6f9a9a'); }
     for (const a of [0.4, 2, 3.6, 5.2]) { const x = Math.round(16 + Math.cos(a) * 12.5), y = Math.round(16 + Math.sin(a) * 12.5); k.r(x - 1, y - 1, 3, 3, O); k.px(x, y, (v + a) % 2 > 1 ? GLOW : '#5a9ab0'); }
   },
+  // ---- atlas dressing (Worker C): ground storytelling and easter eggs ----
+  vending(k, v) {
+    // a drinks machine: glass front with rows of cans, a lit coin panel
+    const p = PAINT[(v + 1) % 5];
+    k.box(2, 0, 12, 16, p); k.r(3, 1, 10, 1, p[2]);
+    k.r(3, 2, 7, 11, O); k.r(4, 3, 5, 9, SCREEN);
+    for (const y of [4, 7, 10]) for (const x of [4, 6, 8]) k.px(x, y, ['#c4552e', '#e0c060', '#6ea0c0'][(x + y + v) % 3]);
+    k.r(11, 3, 2, 3, O); k.px(11, 4, v >= 8 ? '#5a2a22' : '#8fe0ff'); k.px(12, 4, v >= 8 ? '#3a2a22' : '#f3d98c');
+    k.r(11, 8, 2, 1, MET[2]); k.r(4, 13, 6, 2, O);
+    if (v >= 8) k.line(4, 3, 8, 11, '#a8cccc');
+    wear(k, v, 2, 0, 12, 16);
+  },
+  jukebox(k, v) {
+    // an arched music box: chrome top, coloured tubes, a speaker grille
+    k.sh(2, 1, 12, 15); k.r(3, 3, 10, 13, O); k.disc(8, 5, 5, O); k.disc(8, 5, 4, '#8a3a2e');
+    k.r(4, 5, 8, 10, '#6a2a22'); k.disc(8, 5, 3, '#d8a040'); k.disc(8, 5, 2, '#f3d98c');
+    k.r(4, 8, 1, 6, '#e08a2c'); k.r(11, 8, 1, 6, '#6ea0c0');
+    for (let y = 9; y < 14; y += 2) k.r(6, y, 4, 1, O);
+    k.r(5, 15, 6, 1, MET[1]);
+  },
+  phonebooth(k, v) {
+    // a public telephone cabin seen from above: roof, glass sides, the receiver hanging
+    const p = [['#a8443a', '#6a2a22', '#d06a5a'], ['#4f6478', '#344453', '#6e86a0']][v % 2];
+    k.sh(1, 0, 14, 16); k.box(1, 0, 14, 16, p, false);
+    k.r(3, 3, 10, 11, '#6f9a9a'); k.r(4, 4, 8, 9, '#3d5656'); k.r(4, 4, 2, 9, '#8ab8b8');
+    k.r(9, 6, 3, 4, O); k.r(10, 7, 1, 2, MET[2]); k.line(10, 10, 8, 12, O);
+    k.r(3, 1, 10, 1, PAPER[2]);
+    if (v >= 8) { k.line(5, 5, 9, 11, '#a8cccc'); k.px(12, 13, '#3b2a1f'); }
+  },
+  mannequin(k, v) {
+    // a shop dummy on its stand, from above with a slight front: pale, blank, dressed by variant
+    const cl = CLOTH[v % 5];
+    k.disc(9, 14, 3, SH); k.r(7, 13, 2, 3, O); k.r(5, 15, 6, 1, MET[1]);
+    k.box(4, 6, 8, 8, cl); k.r(5, 7, 6, 1, cl[2]);
+    k.r(2, 7, 2, 5, O); k.r(12, 7, 2, 5, O); k.px(2, 8, PORC[2]); k.px(13, 8, PORC[2]); k.px(2, 11, PORC[0]); k.px(13, 11, PORC[0]);
+    k.ball(8, 3.5, 3, PORC, false);
+    if (v >= 8) { k.r(10, 2, 2, 1, O); k.px(12, 9, PORC[0]); }
+  },
+  trolley(k, v) {
+    // a supermarket cart: a wire basket on four small wheels, the handle bar
+    k.sh(2, 3, 12, 10);
+    k.r(2, 3, 12, 9, O); k.r(3, 4, 10, 7, '#3a3f3c');
+    for (let x = 4; x < 13; x += 2) k.r(x, 4, 1, 7, MET[2]);
+    for (let y = 5; y < 11; y += 2) k.r(3, y, 10, 1, MET[0]);
+    k.r(1, 2, 14, 1, MET[2]); k.px(1, 2, '#c4552e'); k.px(14, 2, '#c4552e');
+    for (const [x, y] of [[3, 12], [11, 12]]) { k.r(x, y, 2, 2, O); }
+    if (v % 3 === 0) { k.r(5, 6, 3, 3, '#8a7a48'); k.r(9, 7, 2, 3, '#a8443a'); }
+    if (v >= 8) k.line(3, 4, 12, 10, '#87563a');
+  },
+  capsule(k, v) {
+    // a time capsule: a capped steel cylinder half out of the earth, a little plaque
+    k.disc(8, 9, 6.5, '#3b2a1f'); k.disc(8, 9, 5.5, '#5d4d39');
+    k.ball(8, 8, 4.5, MET, false); k.disc(8, 8, 2.5, MET[1]); k.disc(7, 7, 1, MET[2]);
+    k.r(4, 13, 8, 3, O); k.r(5, 14, 6, 1, '#c8a030');
+    if (v % 2) { k.px(11, 5, O); k.px(12, 6, O); }
+  },
+  barrier(k, v) {
+    // a striped road barrier on two trestles, two cells wide
+    k.sh(1, 6, 30, 6);
+    for (const x of [3, 26]) { k.r(x, 4, 3, 10, O); k.r(x + 1, 5, 1, 8, MET[2]); }
+    k.r(0, 6, 32, 5, O);
+    for (let x = 1; x < 31; x += 4) { k.r(x, 7, 2, 3, v >= 8 ? '#9c766c' : '#c4452e'); k.r(x + 2, 7, 2, 3, v >= 8 ? '#a19676' : '#e8e0cc'); }
+    if (v % 2) { k.ball(28, 3, 1.5, ['#c08030', '#7a4a20', '#f3c060'], false); }
+    if (v >= 8) { k.r(14, 6, 3, 5, '#583726'); }
+  },
+  debris(k, v) {
+    // fallen bricks, plaster and a splintered board
+    const pts = [[2, 3], [9, 2], [5, 9], [12, 8], [3, 13], [10, 13]];
+    pts.forEach(([x, y], i) => { if ((i + v) % 5 === 4) return; const c = i % 3 === 0 ? ['#925e46', '#5e3a2a', '#b07a5e'] : STONE; k.box(x, y, 3 + (i % 2), 2 + ((i + v) % 2), c); });
+    k.line(1, 7 + (v % 3), 9, 5 + (v % 3), WOOD[1]); k.px(7, 11, PAPER[0]);
+  },
+  ashpit(k, v) {
+    // a cold campfire: a ring of stones round charcoal and grey ash
+    k.disc(8, 8, 6, '#3d3833'); k.disc(8, 8, 4, '#8a857a'); k.disc(8, 8, 2.5, '#2a2622');
+    k.line(5, 7, 11, 9, '#1b1d1a'); k.line(6, 10, 10, 6, '#4a3020');
+    for (let a = 0; a < 8; a++) { const x = Math.round(8 + Math.cos(a * 0.785) * 6), y = Math.round(8 + Math.sin(a * 0.785) * 6); k.r(x - 1, y - 1, 2, 2, STONE[(a + v) % 3]); k.px(x, y, O); }
+    if (v % 3 === 1) k.px(8, 8, '#c4572a');
+  },
+  skeleton(k, v) {
+    // human remains lying on the ground, an arm thrown out
+    const b = BONE;
+    k.disc(4, 4, 2.5, O); k.disc(4, 4, 2, b[0]); k.px(3, 4, O); k.px(5, 4, O);
+    k.r(5, 6, 1, 1, b[1]);
+    for (let i = 0; i < 4; i++) k.r(5 + i, 7 + i, 4, 1, i % 2 ? b[1] : b[0]);
+    k.line(6, 6, 11, 11, b[0]); k.line(11, 11, 14, 14, b[1]); k.line(10, 12, 9, 15, b[1]);
+    k.line(6, 7, 1, 10, b[1]); k.line(7, 6, 12, 4, b[1]);
+    if (v % 2) { k.r(7, 8, 4, 3, CLOTH[v % 5][1]); }
+  },
+  teddy(k, v) {
+    // a small worn plush bear sitting up
+    const c = [['#9c7650', '#6a5038', '#c09a70'], ['#8a7a5f', '#5e5540', '#ab9c7a']][v % 2];
+    k.ball(8, 11, 3.5, c); k.ball(8, 6, 3, c, false);
+    k.disc(5.5, 3.5, 1.3, c[1]); k.disc(10.5, 3.5, 1.3, c[1]);
+    k.px(7, 6, O); k.px(9, 6, O); k.px(8, 7, c[1]);
+    k.ball(4.5, 10, 1.5, c, false); k.ball(11.5, 10, 1.5, c, false);
+    if (v >= 8) { k.px(9, 6, PAPER[2]); k.r(7, 12, 2, 1, '#e8dcc0'); }
+  },
+  billboard(k, v) {
+    // a roadside hoarding three cells wide: two legs, a faded old-world picture
+    k.sh(1, 2, 46, 11);
+    for (const x of [8, 37]) { k.r(x, 10, 3, 6, O); k.r(x + 1, 10, 1, 5, MET[2]); }
+    k.r(0, 1, 48, 11, O); k.r(1, 2, 46, 9, ['#cbb98c', '#9ab0a8', '#c8a08a'][v % 3]);
+    k.r(1, 2, 46, 1, PAPER[2]);
+    // a sun and a road: the promise of a holiday, letters bleached away
+    k.disc(9, 6, 3, '#e0a040'); k.r(1, 9, 46, 2, '#7a6a50'); k.r(16, 4, 22, 2, '#6a2a22'); k.r(16, 7, 14, 1, '#4f6478');
+    if (v >= 7) { k.r(30, 2, 10, 9, '#8a7a5f'); k.line(30, 2, 39, 10, O); k.r(40, 6, 7, 5, O); }
+  },
+  hydrant(k, v) {
+    const p = v % 2 ? ['#c4452e', '#8a2a1e', '#e06a50'] : ['#c8a030', '#8a6a20', '#e8c060'];
+    k.ball(8, 10, 4.5, p); k.r(3, 9, 10, 2, O); k.r(4, 9, 8, 1, p[0]); k.ball(8, 9, 2, MET, false);
+    if (v >= 8) k.r(5, 11, 3, 2, '#583726');
+  },
+  signal(k, v) {
+    // a traffic light, dark, on its pole
+    k.disc(8, 14, 2.5, SH); k.r(7, 9, 2, 6, O); k.r(7, 9, 1, 5, MET[2]);
+    k.box(4, 0, 8, 11, ['#3a3f3c', '#202322', '#5a605d']);
+    [['#5a2a22', 2], ['#5a4a22', 5], ['#24402c', 8]].forEach(([c, y], i) => { k.r(6, y, 4, 2, c); if (v % 3 === i && v < 8) k.r(6, y, 4, 2, ['#d04030', '#e0a030', '#50c070'][i]); });
+  },
+  bedroll(k, v) {
+    const cl = CLOTH[(v + 3) % 5];
+    k.sh(2, 3, 12, 11); k.box(2, 3, 12, 11, cl); k.r(3, 4, 10, 2, cl[2]);
+    k.ball(4, 8, 2, cl, false); k.r(6, 6, 1, 7, cl[1]);
+    if (v % 2) k.box(9, 1, 5, 4, ['#a08a5a', '#6b5a38', '#c4ad78'], false);
+  },
+  swing(k, v) {
+    // a playground swing set, two cells wide: an A-frame each side, two seats on chains
+    for (const x of [1, 28]) { k.r(x + 1, 15, 3, 1, SH); }
+    for (const x of [1, 28]) { k.line(x, 0, x, 15, O); k.line(x + 2, 0, x + 2, 15, O); k.r(x + 1, 1, 1, 14, MET[0]); }
+    k.r(2, 1, 28, 3, O); k.r(3, 2, 26, 1, ['#c4452e', '#4f6478', '#c8a030'][v % 3]);
+    for (const x of [9, 20]) { k.line(x, 4, x, 10, MET[2]); k.line(x + 4, 4, x + 4, 10, MET[2]); k.r(x - 1, 10, 7, 2, O); k.r(x, 10, 5, 1, WOOD[2]); }
+    if (v >= 8) { k.line(20, 4, 22, 12, MET[1]); k.r(19, 12, 7, 2, O); }
+  },
+  piano(k, v) {
+    // an upright piano, two cells wide, keys facing down; worn ones have lost their lid
+    k.sh(1, 1, 30, 14); k.box(1, 1, 30, 10, WOOD);
+    k.r(2, 2, 28, 2, WOOD[2]); k.r(2, 10, 28, 4, O); k.r(3, 10, 26, 3, PORC[2]);
+    for (let x = 4; x < 29; x += 3) k.r(x, 10, 1, 3, O);
+    for (let x = 5; x < 29; x += 3) if (x % 7) k.r(x, 10, 1, 2, '#1b1d1a');
+    if (v >= 8) { k.r(8, 3, 12, 6, '#2a2622'); for (let x = 9; x < 19; x += 2) k.line(x, 3, x, 8, MET[2]); k.px(22, 11, O); }
+  },
+  gnome(k, v) {
+    // a garden gnome: red hat, white beard, chipped paint
+    const hat = v % 2 ? '#c4452e' : '#4f6478';
+    k.disc(9, 14, 3, SH); k.box(5, 8, 6, 7, CLOTH[v % 5]);
+    k.disc(8, 8, 2.5, '#d6c0a0'); k.r(6, 9, 4, 3, '#e8e2d6');
+    for (let y = 0; y < 6; y++) { const w = 1 + Math.floor(y * 0.9); k.r(8 - w, y, w * 2, 1, O); if (y) k.r(9 - w, y, w * 2 - 2, 1, hat); }
+    k.px(8, 0, hat);
+    if (v >= 8) { k.px(9, 12, '#3b2a1f'); k.r(5, 3, 2, 2, '#c8c0a0'); }
+  },
+  rotpool(k, v) {
+    // a puddle of the Rot: flat oily sludge, a sick yellow film, slow ripples and bubbles
+    const blobs = [[12, 16, 10], [24, 14, 11], [36, 17, 9], [20, 22, 7], [30, 9, 6]];
+    const sh = v % 3;
+    for (const [x, y, r] of blobs) k.disc(x + sh, y, r + 1, '#24261a');
+    for (const [x, y, r] of blobs) k.disc(x + sh, y, r - 0.5, '#34421a');
+    for (const [x, y, r] of blobs) k.disc(x + sh + 0.5, y + 1, r - 3, '#3c4c1c');
+    // ripples: thin pale arcs, a film of yellow-green, glints
+    k.line(9 + sh, 12, 15 + sh, 10, '#5a7224'); k.line(29 + sh, 20, 36 + sh, 22, '#5a7224'); k.line(18 + sh, 24, 24 + sh, 25, '#5a7224');
+    k.r(20 + sh, 13, 9, 2, '#6e8c26'); k.r(22 + sh, 12, 5, 1, '#9cb83a'); k.r(32 + sh, 15, 4, 1, '#6e8c26');
+    for (const [x, y] of [[14, 15], [31, 18], [27, 9], [18, 21], [37, 14]]) { k.px(x + sh, y, '#d2e070'); k.px(x + sh, y + 1, '#1b1d1a'); }
+    k.r(8 + sh, 9, 2, 1, 'rgba(230,240,180,0.5)'); k.r(34 + sh, 11, 2, 1, 'rgba(230,240,180,0.5)');
+  },
+  planewreck(k, v) {
+    // a crop-duster nosed into the field: fuselage, one wing torn off, the tail snapped up
+    const p = ['#c8a030', '#8a6a20', '#e8c060'];
+    // the furrow it ploughed and the burn under the engine
+    k.r(0, 22, 18, 6, '#4a3a28'); k.disc(14, 24, 7, '#2c2622'); k.disc(12, 24, 4, '#1b1a18');
+    // wing still attached, across the fuselage, ribs showing through torn fabric
+    k.r(22, 2, 12, 42, O); k.r(23, 3, 10, 40, p[0]); k.r(23, 3, 10, 1, p[2]); k.r(23, 42, 10, 1, p[1]);
+    for (let y = 6; y < 42; y += 5) k.r(23, y, 10, 1, p[1]);
+    k.r(25, 30, 7, 9, '#5a4a30'); for (let y = 31; y < 39; y += 2) k.r(25, y, 7, 1, WOOD[1]);
+    // fuselage from nose (left, buried) to tail (right)
+    k.r(10, 19, 44, 10, O); k.r(11, 20, 42, 8, p[0]); k.r(11, 20, 42, 2, p[2]); k.r(11, 26, 42, 2, p[1]);
+    k.r(36, 21, 5, 6, '#3d5656'); k.r(37, 22, 2, 2, '#a8cccc');
+    k.r(44, 21, 1, 6, p[1]); k.r(14, 22, 1, 4, p[1]);
+    // the engine and bent propeller at the nose
+    k.ball(11, 24, 5, MET); k.line(6, 15, 11, 24, O); k.line(7, 15, 11, 23, MET[2]); k.line(11, 24, 15, 33, O); k.line(12, 24, 16, 32, MET[0]);
+    // tail: snapped and lying askew
+    k.r(52, 16, 10, 16, O); k.r(53, 17, 8, 14, p[0]); k.r(53, 17, 8, 1, p[2]); k.r(56, 12, 3, 8, O); k.r(57, 13, 1, 6, '#a8443a');
+    // the torn-off lower wing lying apart
+    k.r(40, 34, 20, 7, O); k.r(41, 35, 18, 5, p[1]); k.r(41, 35, 18, 1, p[0]); k.line(46, 35, 52, 39, '#5a4a30');
+    // registration letters, almost gone
+    k.r(46, 22, 2, 3, O); k.r(49, 22, 2, 3, O); k.px(47, 23, p[2]);
+    wear(k, 9, 11, 20, 42, 8);
+  },
+  fuelpump(k, v) {
+    // a petrol pump: tall cabinet, a dial window, the hose hanging in a loop
+    const p = PAINT[(v + 4) % 5];
+    k.box(3, 1, 10, 14, p); k.r(4, 2, 8, 1, p[2]);
+    k.r(5, 3, 6, 4, O); k.r(6, 4, 4, 2, v >= 8 ? '#3a3f3c' : PAPER[2]); k.px(7, 5, O); k.px(9, 4, O);
+    k.r(5, 9, 6, 2, '#c4452e'); k.r(5, 13, 6, 1, O);
+    k.line(12, 5, 14, 9, O); k.line(14, 9, 13, 13, O); k.r(12, 12, 2, 2, MET[1]);
+    wear(k, v, 3, 1, 10, 14);
+  },
+  scope(k, v) {
+    // a brass telescope on a tripod pointing at the horizon
+    k.line(8, 9, 3, 15, O); k.line(8, 9, 13, 15, O); k.line(8, 9, 8, 15, O);
+    k.r(2, 4, 12, 4, O); k.r(3, 5, 10, 2, '#c8a030'); k.r(3, 5, 10, 1, '#e8c060'); k.r(12, 4, 3, 4, O); k.r(12, 5, 2, 2, '#6f9a9a');
+    k.r(1, 5, 2, 2, '#8a6a20'); k.ball(8, 9, 1.5, MET, false);
+  },
 };
 
 export function paintProp(c, p, scale = 16) {
@@ -736,14 +1054,58 @@ export function paintProp(c, p, scale = 16) {
   c.scale(scale / 16, scale / 16);
   // older saves may give a prop another size: fit the drawing to it
   if (w !== info.w || h !== info.h) c.scale(w / info.w, h / info.h);
+  // A freestanding terminal or receiver sits on a low equipment case.
+  // Counter contents below use the raw sprite and share one work surface.
+  if (p.type==='terminal' || p.type==='radio') {
+    const k=kit(c);
+    k.box(0,6,16,9,p.type==='radio'?WOOD:MET);
+    k.r(2,12,12,2,O); k.r(6,12,4,1,MET[2]);
+    c.translate(2,0);
+    c.scale(.75,.75);
+  }
+  // The token is one square wide. Loose cups and cutlery should be smaller.
+  if (info.cat==='small' || p.type==='tape' || p.type==='paper') {
+    c.translate(3,4);
+    c.scale(.625,.625);
+  }
   draw(kit(c), v);
+  if(p.type==='counter' && p.top?.length) {
+    const size = p.top.length===4?8:10;
+    p.top.forEach((type,i)=>{
+      const drawItem = ART[type];
+      if (!Object.hasOwn(ART,type)) return;
+      c.save();
+      c.translate(Math.round(32*(i+.5)/p.top.length-size/2),1);
+      c.scale(size/16,size/16);
+      drawItem(kit(c),1);
+      c.restore();
+    });
+  }
   c.restore();
 }
 export function drawDetails(ctx, details, scale = 16) { for (const p of details || []) paintProp(ctx, p, scale); }
-export function drawRoofs(ctx, buildings, g, tokens, isGM) {
+export function drawRoofs(ctx, buildings, g, tokens, isGM, unit = 0, view = null) {
+  // The GM sees inside every house, but on the Arca the roofs stay while the
+  // map is seen from far (one cell under ~28 screen px), so the overview shows
+  // a town and not a floor plan; they fade out as the GM zooms in.
+  const gmAlpha = Math.max(0, Math.min(1, (40 - unit) / 12));
   for (const b of buildings || []) {
-    const inside = tokens.some((t) => t.x > b.x && t.x < b.x + b.w && t.y > b.y && t.y < b.y + b.h);
-    if (inside || isGM) continue;
+    // off screen (with a cell of margin for the shadow): nothing to draw
+    if (view && (b.x > view.right + 1 || b.y > view.bottom + 1 || b.x + b.w < view.left - 1 || b.y + b.h < view.top - 1)) continue;
+    const inside = tokens.some((t) => t.x >= b.x && t.x < b.x + b.w && t.y >= b.y && t.y < b.y + b.h);
+    const ark = b.id?.startsWith('arca-');
+    if (inside || (isGM && (!ark || !gmAlpha))) continue;
+    // the Arca's roofs are drawn sheet by sheet (ark-art.js), over a shadow
+    const art = ark && arkRoof(b);
+    if (art) {
+      const a0 = ctx.globalAlpha;
+      if (isGM) ctx.globalAlpha = a0 * gmAlpha;
+      ctx.fillStyle = 'rgba(16,10,12,0.32)'; ctx.fillRect((b.x + 0.35) * g, (b.y + b.h) * g, b.w * g, 0.45 * g); ctx.fillRect((b.x + b.w) * g, (b.y + 0.35) * g, 0.3 * g, (b.h + 0.1) * g);
+      ctx.drawImage(art, b.x * g, b.y * g, b.w * g, b.h * g);
+      ctx.globalAlpha = a0;
+      continue;
+    }
+    if (isGM) continue;
     ctx.fillStyle = ['#635848', '#576261', '#705348'][b.roof % 3]; ctx.fillRect(b.x * g, b.y * g, b.w * g, b.h * g);
     ctx.strokeStyle = '#282d2a88'; ctx.lineWidth = g * 0.06;
     for (let y = b.y + 1; y < b.y + b.h; y++) { ctx.beginPath(); ctx.moveTo(b.x * g, y * g); ctx.lineTo((b.x + b.w) * g, y * g); ctx.stroke(); }

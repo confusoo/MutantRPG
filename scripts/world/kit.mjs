@@ -258,7 +258,7 @@ export function makeMap(cols, rows, ground, seed) {
     const kit = o.props || ['table', 'chair', 'cabinet', 'lamp'];
     let k = 0;
     for (const [rx, ry, rw, rh] of rooms) {
-      if (rw < 2 || rh < 2) continue;
+      if (!kit.length || rw < 2 || rh < 2) continue;
       const spots = [];
       for (let xx = rx; xx < rx + rw; xx++) spots.push([xx, ry]);
       for (let yy = ry + 1; yy < ry + rh; yy++) spots.push([rx, yy], [rx + rw - 1, yy]);
@@ -300,5 +300,19 @@ export function makeMap(cols, rows, ground, seed) {
       }
   };
 
-  return { cols, rows, cells, details, buildings, labels, secrets, reserved, rng, chance, pick, noise, inb, get, put, soft, rect, frame, blob, fill, stroke, path, road, river, bridge, scatter, prop, big, label, building, wallRing };
+  // an interactive prop (see public/spots.js): look { t, d }, shop '<id>' from
+  // public/shops.js, act 'radio'|'board'|'well'|'jukebox'|'grave'|'scope'|'egg'.
+  // Returns the detail, or null when the prop did not fit on the map.
+  const spot = (type, x, y, { look, shop, act, w, h, v } = {}) => {
+    const n = details.length;
+    prop(type, x, y, w, h, v);
+    if (details.length === n) return null;
+    const d = details.at(-1);
+    if (look) d.look = { t: String(look.t || ''), d: String(look.d || '') };
+    if (shop) d.shop = shop;
+    if (act) d.act = act;
+    return d;
+  };
+
+  return { cols, rows, cells, details, buildings, labels, secrets, reserved, rng, chance, pick, noise, inb, get, put, soft, rect, frame, blob, fill, stroke, path, road, river, bridge, scatter, prop, spot, big, label, building, wallRing };
 }

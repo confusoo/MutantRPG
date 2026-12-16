@@ -270,7 +270,15 @@ test('Arca is playable with concealed lower level, discovery, visits, return and
  const {hatch}=await import('../ark-map.js');
  wait=nextState(pl,st=>st.sector.tiles[hatch.y*176+hatch.x]==='H');
  await emit(gm,'token:move',{id:player.id,...hatch});
- await wait;
+ const revealed=await wait;
+ const preview=await emit(gm,'sector:restore',{id:revealed.sector.id,preview:true});
+ assert.equal(preview.changes[0].cells,0,'discovered hatch is not an edit');
+ wait=nextState(pl);
+ assert.ok((await emit(gm,'sector:restore',{id:revealed.sector.id})).ok);
+ const restored=await wait;
+ assert.equal(restored.sector.tiles[hatch.y*176+hatch.x],'H');
+ assert.ok(restored.sector.labels.some(l=>l.text==='Feira'));
+ assert.ok(!restored.sector.labels.some(l=>l.secret));
  assert.ok((await emit(pl,'sector:floor',{op:'switch',index:1})).error);
  wait=nextState(pl,st=>st.sector.floors[0].level===-1);
  await emit(gm,'sector:floor',{op:'switch',index:1});
