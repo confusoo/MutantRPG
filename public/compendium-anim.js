@@ -21,9 +21,17 @@ const BARK = R.bark, LEAF = ['#142014', '#24361e', '#35502a', '#4d6c34', '#6a8a4
 function paintSub() {
   const W = 52 * PX, H = 16 * PX, p = new Painter(W, H);
   const cx = W / 2, cy = 10.5 * PX, rx = W / 2 - 4, ry = 5.2 * PX;
-  p.shadow(cx + 10, cy + ry - 2, rx, 10);
-  // the hull: a long lozenge, lit from the north-west
-  p.blob(cx, cy, rx, ry, RUSTHULL);
+  // the hull: the same rounded-box outline as its tiles (|x|⁴ + y² ≤ 1), lit from the north-west
+  const HX = 46, HY = 38, HW = 52, HH = 11; // its squares on the map
+  const hcx = (HX + HW / 2 - 46) * PX, hcy = (HY + HH / 2 - 33) * PX, hrx = HW / 2 * PX, hry = HH / 2 * PX;
+  p.next();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const nx = (x + 0.5 - hcx) / hrx, ny = (y + 0.5 - hcy) / hry, d = nx ** 4 + ny * ny;
+    if (d > 1) continue;
+    const edge = d > 0.93;
+    let v = -ny * 0.9 - nx * 0.15 + (1 - d) * 0.5 + ((x >> 1) + (y >> 1)) % 2 * 0.06;
+    p.dot(x, y, edge ? RUSTHULL[0] : RUSTHULL[v < -0.25 ? 1 : v < 0.25 ? 2 : v < 0.65 ? 3 : 4]);
+  }
   // a flat deck along the top, with plates and rivets
   p.next();
   for (let x = 60; x < W - 60; x++) {
@@ -34,7 +42,7 @@ function paintSub() {
   }
   // rust streaks, barnacles and weed at the waterline
   p.strokes(cx, cy, rx * 0.95, ry * 0.8, RUSTHULL[1], 140, 7, Math.PI / 2, 3);
-  p.speckle(cx, cy + ry * 0.6, rx * 0.95, ry * 0.4, ['#cfc8b0', '#9a9480', '#5b7a3a', '#8fae4a'], 0.18, 5);
+  p.speckle(cx, cy + ry * 0.75, rx * 0.95, ry * 0.25, ['#8a8470', '#5b7a3a', '#3e5a2a'], 0.07, 5);
   for (let x = 40; x < W - 40; x += 9) p.drip(x, cy + ry - 14 - (x % 5), 4 + (x % 7), '#2a3a1e', '#5b7a3a');
   // the bow's torpedo doors (east) and the propeller guard (west)
   for (const dy of [-14, 6]) { p.rect(W - 60, cy + dy, 14, 8, INK); p.rect(W - 58, cy + dy + 2, 10, 4, '#2a1810'); }

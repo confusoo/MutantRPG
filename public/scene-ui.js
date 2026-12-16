@@ -5,6 +5,8 @@ import { drawEvents, drawEffects, Weather, Voices, shake } from './scene-fx.js';
 import { iconSvg } from './tokens.js';
 import { iconImg } from './scene-icons.js';
 
+import { saurianEnter } from './saurian-fx.js';
+
 export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCell, setTool, socket }) {
   const wrap = $('#mapwrap');
   wrap.insertAdjacentHTML(
@@ -130,6 +132,8 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
         sel.clear();
         r.ids.forEach((id) => sel.add(id));
         render();
+        // Saurians come in with a puff of sand and a hiss (only seen by the GM who spawned them)
+        setTimeout(() => r.ids.forEach((id) => saurianEnter(mapView, id)), 250);
       }
     });
   }

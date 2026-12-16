@@ -151,7 +151,7 @@ export const LAYOUTS = {
   // a camp of pilgrims queueing to ask the man inside one question each.
   cz_oraculo(m) {
     const env = 'cz_oraculo';
-    m.fill(0, 0, 112, 84, (x, y) => { const n = m.noise(x, y, 8); m.put(x, y, n > 0.68 ? 'a' : n > 0.5 ? '.' : n < 0.18 ? '"' : ','); });
+    m.fill(0, 0, 112, 84, (x, y) => { const n = m.noise(x, y, 8); m.put(x, y, n > 0.78 ? 'a' : n > 0.52 ? '.' : n < 0.18 ? '"' : ','); });
     m.scatter(0, 0, 112, 84, 't', 0.012, (c) => c === ',');
     // the crater of fused glass
     m.blob(70, 40, 24, 20, (x, y, d) => m.put(x, y, d > 0.55 ? 'G' : d > 0.2 ? 's' : 'd'), 0.25, 5);
@@ -228,6 +228,10 @@ export const LAYOUTS = {
     const gh = m.building({ env, name: 'Estufa Velha', x: 40, y: 22, w: 26, h: 20, wall: 'B', floor: '.', layout: 'hall', door: 'w', windowGap: 3, props: ['planter', 'roots', 'vine', 'flower'] });
     m.big('bigtree', 52, 30, 3);
     for (const [x, y] of [[50, 28], [55, 28], [50, 33], [55, 33], [48, 31], [57, 30]]) m.prop('roots', x, y, 1, 1, 2);
+    // inside the glass: rows of planters reaching toward the tree, a hose, a stool
+    for (const y of [25, 38]) for (let x = 43; x < 63; x += 3) m.prop(x % 2 ? 'planter' : 'flower', x, y, 1, 1, (x + y) % 10);
+    for (const [x, y] of [[44, 29], [44, 34], [61, 29], [61, 34], [46, 36], [59, 26]]) m.prop('roots', x, y, 1, 1, (x * y) % 10);
+    m.prop('bucket', 62, 36, 1, 1, 0); m.prop('chair', 42, 31, 1, 1, 0); m.prop('mushroom', 58, 36, 1, 1, 3);
     const out = [];
     out.push({ name: 'Portão da Horta', clue: { x: 5, y: 42 } });
     out.push({ name: 'Canteiros', clue: { x: 24, y: 32 } });
@@ -311,6 +315,19 @@ export const LAYOUTS = {
     m.label(58, 49, 'Horta da Vovó');
     m.put(60, 36, 'F');
     m.spot('mailbox', 38, 37, { look: { t: 'Caixa de correio', d: 'Uma caixa de correio pintada de branco: "FAMÍLIA FELIZ — VISITANTES SÃO BEM-VINDOS". Dentro, recibos de "compras" de lojas que caíram há décadas.' } });
+    // a lawn kept like a postcard: trimmed trees along the fence, flower borders,
+    // a clothesline, doghouses, a picnic table and the barbecue
+    for (let x = 40; x < 98; x += 6) { if (x < 52 || x > 76) m.put(x, 14, 'T'); m.put(x + 3, 69, 'T'); }
+    for (let y = 18; y < 68; y += 7) { m.put(38, y, 'T'); m.put(97, y, 'T'); }
+    for (let x = 40; x < 60; x += 2) m.prop('flower', x, 42, 1, 1, x % 10);
+    for (let x = 38; x < 60; x += 4) m.prop('flower', x, 38, 1, 1, (x + 3) % 10);
+    for (let x = 76; x < 84; x++) m.prop('rope', x, 34, 1, 1, 0);
+    m.prop('sack', 78, 35, 1, 1, 2); m.prop('sack', 82, 35, 1, 1, 4);
+    for (const [x, y] of [[84, 28], [88, 28], [92, 28]]) m.prop('cage', x, y, 1, 1, 6);
+    m.prop('table', 66, 38, 1, 1, 0); m.prop('chair', 65, 38, 1, 1, 0); m.prop('chair', 67, 38, 1, 1, 0);
+    m.prop('stove', 62, 37, 1, 1, 3);
+    for (const [x, y] of [[44, 46], [48, 50], [70, 46], [86, 40]]) m.prop('gnome', x, y, 1, 1, (x + y) % 10);
+    for (const [x, y] of [[50, 40], [72, 40], [56, 32]]) m.prop('lamp', x, y, 1, 1, 0);
     m.spot('gnome', 46, 40, { look: { t: 'Anão de jardim', d: 'Sete anões de jardim, limpos e de rostos repintados. Um deles tem um dente humano colado como sorriso.' } });
     return {
       out,
