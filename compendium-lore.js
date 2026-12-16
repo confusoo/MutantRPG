@@ -12,6 +12,7 @@ export const ARC_LORE = {
     rumors: [
       { text: 'Um peregrino diz que o Oráculo do Ovo de Prata "sabe de um barco que veio sozinho".', points: 'cz_oraculo' },
       { text: 'Os piratas compram comida de uma família de fazendeiros que "nunca falta carne".', points: 'cz_fazenda' },
+      { text: 'Uma mulher do Castelo da Ferrugem manda recados de barco para uma capitã de batom vermelho.', points: 'esp_castelo' },
     ],
     gm: {
       situation: 'Um submarino abandonado por quarentena encalhou na ilha numa tempestade. Uma tribo de sáurios (lagartos que fugiram de um laboratório rio acima) vive nele e em volta dele, e chama o casco de Mãe-Casco. Os torpedos na proa são os "Ovos de Ferro", sagrados. Os Piratas da Sucata da Capitã Marola acamparam na praia norte: querem o cobre, os motores e, sobretudo, os torpedos, para cobrar pedágio de toda a costa. Prenderam Ssil, irmão de Kesh, e querem trocá-lo por um ovo. Na próxima lua cheia (três ou quatro dias) chegam mais jangadas e eles atacam com fogo.',
@@ -20,7 +21,7 @@ export const ARC_LORE = {
         { name: 'Olho-do-Periscópio', role: 'Xamã', where: 'Toca do xamã; de noite, no periscópio', wants: 'Que ninguém acorde os Ovos de Ferro. Sabe quando as jangadas chegam. Cura com lodo do reator.' },
         { name: 'Kesh', role: 'Jovem intérprete', where: 'Perto da fogueira do conselho', wants: 'Salvar o irmão Ssil da gaiola dos piratas. Fala um pouco a língua dos mutantes.' },
         { name: 'Velho Hssiv', role: 'Contador de marés', where: 'Fogueira do conselho', wants: 'Contar a história do povo. Sabe onde fica o laboratório de onde vieram.' },
-        { name: 'Capitã Marola', role: 'Líder dos Piratas da Sucata', where: 'Acampamento da praia norte', wants: 'Os torpedos e o cobre. Oferece metade do saque a quem ajudar. Foge de barco quando perde.' },
+        { name: 'Capitã Marola', role: 'Líder dos Piratas da Sucata', where: 'Acampamento da praia norte', wants: 'Os torpedos e o cobre. Oferece metade do saque a quem ajudar. Foge de barco quando perde. Opcional: é ela quem paga a espiã Roggi no Castelo da Ferrugem.' },
         { name: 'Bico-de-Lata', role: 'Vigia da gaiola', where: 'Acampamento dos piratas', wants: 'Balas. Por três punhados, "esquece" a gaiola aberta.' },
         { name: 'Ssil', role: 'Filhote sáurio prisioneiro', where: 'Na gaiola de rede do acampamento pirata', wants: 'Voltar para Kesh. Solto, vira a prova de que os mutantes são aliados.' },
         { name: 'Sentinela Rrask', role: 'Guarda sáurio', where: 'Dentro da Mãe-Casco, na Sala de Comando', wants: 'Que ninguém sem a palavra da Matriarca chegue aos ovos da proa.' },
@@ -34,7 +35,7 @@ export const ARC_LORE = {
         'Na Câmara dos Ovos de Ferro, um torpedo ainda faz tic. Mexer nele sem cuidado (ou lutar ali dentro) pode acordá-lo: o Mestre decide a contagem.',
         'Na lua cheia, as jangadas chegam: 8 piratas e a Capitã atacam a ilha com fogo.',
       ],
-      eden: 'O diário de bordo na Cabine do Capitão tem coordenadas de um "porto de evacuação" ao sul. O Mestre decide se é uma pista do Éden ou só mais uma ruína.',
+      eden: 'O diário de bordo na Cabine do Capitão só conta a história do navio. A pista está no rádio: os sáurios guardam ali um Toca-fitas que "canta" (o artefato do livro com as coordenadas Alfa a Echo, que leva ao Centro de Comando Delta). Para eles é sagrado; para os piratas, dinheiro. Opcional: os sáurios podem ser protótipos fugidos do mesmo laboratório que fez os Mutantes Ômega.',
       endings: [
         'Aliança: os piratas são expulsos, os sáurios pescam para a Arca e guardam a costa. +1 em projetos de comida da Arca enquanto a aliança durar.',
         'Comércio: troca regular de peixe seco por sucata; Kesh pode vir viver na Arca como intérprete.',
@@ -45,13 +46,14 @@ export const ARC_LORE = {
   },
   cz_oraculo: {
     name: 'O Ovo de Prata',
-    landmark: { name: 'O Ovo de Prata', seen: 'Um ovo liso e prateado, maior que uma casa, enterrado pela metade numa cratera de vidro.' },
-    arrival: 'A planície termina numa cratera que brilha como gelo. No centro, um ovo de prata, sem uma marca de ferrugem. Em volta, barracas, velas e uma fila longa e silenciosa de gente esperando para perguntar alguma coisa.',
+    landmark: { name: 'O Ovo de Prata', seen: 'Um ovo liso e prateado, maior que uma casa, enterrado pela metade numa língua de vidro na borda da Cratera Enorme.' },
+    arrival: 'Na borda da Cratera Enorme, o chão vira vidro que brilha como gelo. No meio do vidro, um ovo de prata, sem uma marca de ferrugem. Em volta, barracas, velas e uma fila longa e silenciosa de gente esperando para perguntar alguma coisa.',
     goal: 'Decidir se vale a pena perguntar ao Oráculo, e que preço pagar por isso.',
     objectives: ['Falar com a Irmã Penitência', 'Ler o Muro das Perguntas', 'Ouvir o Velho Tonho', 'Entrar no Ventre do Ovo', 'Fazer uma pergunta, ou libertar o Oráculo'],
     rumors: [
       { text: 'O Oráculo disse a um peregrino: "olhem a horta". Ninguém entendeu de que horta ele falava.', points: 'cz_semente' },
       { text: 'Um peregrino viu "lagartos de pé" pescando numa ilha ao norte.', points: 'cz_saurios' },
+      { text: 'Dizem que o Ovo caiu do céu no mesmo dia em que a Cratera Enorme se abriu. Quem desce na cratera volta falando dele.', points: 'cratera' },
     ],
     gm: {
       situation: 'O Ovo é uma cápsula de sustentação de antes do Apocalipse. Um técnico ficou preso nela, ligado às máquinas, e não envelhece. O computador do Ovo sabe muito (dados antigos, rádio, sensores) e responde pela boca dele. Cada resposta custa: o Ovo se alimenta de memórias, anos de vida ou pedaços do corpo de quem pergunta, e assim mantém o técnico vivo. Se ninguém pergunta por muito tempo, o Ovo esfria. Atrás da cadeira há um interruptor que desliga tudo.',
@@ -67,7 +69,7 @@ export const ARC_LORE = {
         'Quem foge sem pagar é caçado pelo Zelador dentro do Ovo.',
         'Às três da madrugada, o rádio da antena repete uma frase antiga: uma pista para quem souber ouvir.',
       ],
-      eden: 'Perguntado sobre o Éden, o Oráculo dá uma resposta verdadeira e vaga (o Mestre a encaixa na trilha do Éden da campanha).',
+      eden: 'Perguntado sobre o Éden, o Oráculo não dá o lugar: diz quem guarda a chave. Fala de "um cartão com um rosto" (o Cartão de Identificação do livro, que abre o Centro de Comando Delta) e de onde ele está na campanha do Mestre. O preço é cobrado normalmente.',
       endings: [
         'Perguntar e pagar: uma resposta verdadeira, um preço permanente.',
         'Desligar o Ovo: o Oráculo morre em paz, os peregrinos perdem a esperança (alguns culpam a Arca), o Ovo vira um tesouro de artefatos.',
@@ -99,7 +101,7 @@ export const ARC_LORE = {
         'Três Mansos se levantam dos bancos e bloqueiam o caminho, sem violência, até serem atacados.',
         'Na Assembleia, metade das vozes defende a horta: ela alimenta a Arca como nunca.',
       ],
-      eden: 'Entre as ofertas aos pés do Coração, um rádio da Arca sintoniza sozinho uma frequência que ninguém conhece.',
+      eden: 'Entre as ofertas aos pés do Coração, um rádio da Arca sintoniza sozinho um trecho da mesma transmissão que o Toca-fitas guarda: uma voz lendo letras em código. Sozinho não leva a lugar nenhum; junto com o Toca-fitas, confirma a rota.',
       endings: [
         'Queimar a árvore: os Mansos acordam (alguns com sequelas), a horta morre e a Arca passa fome por um tempo.',
         'Cortar só o Coração: a árvore seca, os frutos param, os casulos podem ser abertos a tempo.',
@@ -131,7 +133,7 @@ export const ARC_LORE = {
         'O portão faz clique: depois que o grupo entra, o portão está trancado.',
         'Na Despensa, os presos imploram; um deles sabe onde a família guarda as armas.',
       ],
-      eden: 'No trailer, entre as fotos de férias, uma foto de uma placa de estrada com um nome que aparece em outras pistas da campanha.',
+      eden: 'No trailer, entre as fotos de férias, uma foto tirada de uma Câmera de Vídeo velha: um portão de concreto num morro, com uma letra pintada. É o mesmo portão que a Câmera de Vídeo do livro mostra; quem já viu a fita reconhece o terreno.',
       endings: [
         'Fuga com os presos: dois mutantes da Arca voltam para casa; a família vai atrás deles.',
         'Luta: a família luta junta; se a Vovó cair, os outros fogem.',

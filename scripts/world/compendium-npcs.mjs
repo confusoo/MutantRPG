@@ -154,7 +154,7 @@ export const NPCS = {
     talk: [
       L('a', 'Bem-vindos ao ventre. Eu sou aquele que sabe. Façam a sua pergunta. Uma por alma. O preço vem depois da resposta, nunca antes.',
         O('Onde fica o Éden?', 'e'), O('Quem é você de verdade?', 'q'), O('Como os nossos amigos estão na Arca?', 'f'), O('Não vamos perguntar nada.', 'n')),
-      L('e', 'Siga a água que corre ao contrário. Passe a cidade onde os relógios param na mesma hora. Procure a porta que não tem fechadura. O preço: o Mestre dirá.',
+      L('e', 'O lugar que vocês procuram tem uma porta, e a porta só abre para um rosto num cartão. O cartão existe. Alguém o carrega sem saber o que é. O preço: o Mestre dirá.',
         O('(Aceitar o preço)', null), O('(Fugir sem pagar)', 'z')),
       L('q', 'Eu era um técnico de sustentação. Minha equipe saiu para buscar ajuda e não voltou. O Ovo me mantém vivo. Vocês me mantêm vivo. O preço: o Mestre dirá.',
         O('(Aceitar o preço)', null), O('Podemos tirar você daqui?', 'l')),

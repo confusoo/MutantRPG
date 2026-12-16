@@ -100,7 +100,7 @@ export const LAYOUTS = {
     m.spot('sign', 73, 53, { look: { t: 'Marcas na areia', d: 'Pegadas de três dedos e o rastro largo de uma cauda arrastada vão e voltam da escada de tábuas até o casco.' } });
     m.spot('vent', 90, 43, { look: { t: 'Escotilha de proa', d: 'A escotilha por onde se carregavam os torpedos. Os sáurios a soldaram com lodo e cascas de ovo. Por baixo, alguma coisa faz tic… tic… tic.' } });
     m.spot('valve', 55, 43, { look: { t: 'Escotilha de ré', d: 'Emperrada de ferrugem. Marcas de pé de cabra em volta: os piratas tentaram abrir e só conseguiram entortar a alavanca.' } });
-    m.spot('sack', 38, 43, { act: 'egg', look: { t: 'Hélice enterrada', d: 'Entre as pás da hélice, alguém escondeu uma bolsa de lona: dentro, um mapa da costa marcado com cruzes e a palavra ÉDEN riscada três vezes.' } });
+    m.spot('sack', 38, 43, { act: 'egg', look: { t: 'Hélice enterrada', d: 'Entre as pás da hélice, alguém escondeu uma bolsa de lona: dentro, um mapa da costa de um pirata, com cruzes nos naufrágios e uma anotação: "a fita que canta fica no rádio dos lagartos. Vale mais que os ovos".' } });
 
     // the Saurian village on the south beach
     const hut = (o) => m.building({ env, wall: 'W', floor: 'N', windows: false, ...o });
@@ -192,7 +192,7 @@ export const LAYOUTS = {
             b.spot('chair', 73, 47, { look: { t: 'Trono do Capitão', d: 'A cadeira do comandante, aparafusada no chão, coberta de conchas, dentes e penas. Ninguém senta: é o lugar da Mãe-Casco falar.' } });
             b.prop('skull', 72, 47, 1, 1, 0); b.prop('candle', 74, 47, 1, 1, 1); b.prop('candle', 72, 48, 1, 1, 2); b.prop('lamp', 67, 48, 1, 1, 0);
             // radio room
-            b.spot('radio', 80, 39, { act: 'radio', look: { t: 'Rádio de bordo', d: 'Um rádio militar ligado num banco de baterias. Os sáurios deixam ligado para "ouvir o mar falar".' } });
+            b.spot('radio', 80, 39, { act: 'radio', look: { t: 'Rádio de bordo', d: 'Um rádio militar ligado num banco de baterias, com um toca-fitas velho preso por algas. Os sáurios deixam ligado para "ouvir o mar falar": a fita repete uma voz que lê letras e números.' } });
             b.spot('terminal', 84, 38, { look: { t: 'Tela do sonar', d: 'Um círculo verde gira na tela e, a cada volta, faz pííng. Às vezes aparece um ponto grande ao sul, longe, que se move devagar.' } });
             b.prop('chair', 81, 40, 1, 1, 3);
             // captain's cabin
