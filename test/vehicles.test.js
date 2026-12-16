@@ -198,6 +198,14 @@ const PORT = 3987;
 const url = `http://localhost:${PORT}`;
 const emit = (s, ev, p) => new Promise((res) => s.emit(ev, p, res));
 const sync = (s) => new Promise((res) => { s.once('state', res); emit(s, 'chat', { text: '.' }); });
+// the next state that shows what we wait for (other updates may arrive first)
+async function until(s, ok) {
+  for (let i = 0; i < 20; i++) {
+    const st = await sync(s);
+    if (ok(st)) return st;
+  }
+  throw new Error('state never came');
+}
 
 test('the driver walks the vehicle with the keys; passengers cannot', async () => {
   const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, DATA_DIR: mkdtempSync(path.join(tmpdir(), 'zt-')), DB_HOST: '', APP_USER: '' } });
@@ -212,14 +220,14 @@ test('the driver walks the vehicle with the keys; passengers cannot', async () =
     let st = await sync(gm);
     const mesa = async (s, z) => { const now = await sync(s); return emit(s, 'mesa', { seq: now.table.seq, op: 'vehicle', ...z }); };
     assert.ok((await mesa(gm, { act: 'spawn', kind: 'bicycle', x: 3, y: 2 })).ok);
-    st = await sync(pl);
+    st = await until(pl, (x) => x.tokens.some((t) => t.veh));
     const bike = st.tokens.find((t) => t.veh);
     const me = st.tokens.find((t) => t.owner === st.me);
     assert.ok((await mesa(pl, { act: 'board', id: bike.id })).ok);
     // the rider's own token id steers the bike (no motor to start)
     const res = await emit(pl, 'token:move', { id: me.id, x: bike.x + 1, y: bike.y, dir: 'right', step: true });
     assert.ok(!res?.error, res?.error);
-    st = await sync(pl);
+    st = await until(pl, (x) => x.tokens.find((t) => t.id === bike.id)?.x === bike.x + 1);
     const b2 = st.tokens.find((t) => t.id === bike.id);
     assert.equal(b2.x, bike.x + 1);
     assert.equal(st.tokens.find((t) => t.id === me.id).x, b2.x);

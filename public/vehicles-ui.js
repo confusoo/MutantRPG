@@ -431,7 +431,7 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
       if (s.dead && s.owner) row.push('<span class="vd-hint">Engenhoqueiro: Bancada → Reparar para o motor pegar.</span>');
       html += `<div class="vd-row">${row.join('')}</div>`;
       // in a conflict, at the wheel, on your turn: who you can hit
-      if (driving && f && f.active === my.id && !f.pending) {
+      if (driving && f && f.active === my.id && !f.pending && f.turn?.[my.id]?.action) {
         const targets = toks.filter((o) => o.id !== v.id && !o.ride && !o.hidden && gap(v, o) <= 1 && (o.veh || f.turn?.[o.id]));
         html += `<div class="vd-row vd-targets"><span class="vd-hint">${targets.length ? (canGo(v) ? 'Atropelar (Agilidade + Mover + ' + s.bonus + ' do veículo):' : 'Ligue o motor para atropelar.') : 'Encoste em alguém para atropelar. Cada manobra anda o dobro.'}</span>${
           canGo(v) ? targets.map((o) => btn('ram', (o.veh ? '💥 Bater em ' : '🚗 ') + esc(o.label), `data-to="${o.id}" ${o.veh && o.veh.res > s.res ? 'disabled title="Resiliência maior que a sua"' : ''}`, 'hot')).join('') : ''
