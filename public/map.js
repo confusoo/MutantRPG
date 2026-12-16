@@ -10,6 +10,7 @@ import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS, VEH_STEP_MS } from './walk.js';
+import { beam } from './vehicles-data.js';
 import { CombatFx } from './combat-fx.js';
 import { step as stepSound } from './sfx.js';
 import { spotList, spotAt, cellBox, spotTitle } from './spots.js';
@@ -750,8 +751,14 @@ export class MapView {
         shade.addColorStop(.7,`rgba(${dark},.38)`);
         shade.addColorStop(.9,`rgba(${dark},.78)`);
         shade.addColorStop(1,`rgba(${dark},1)`);
-        ctx.fillStyle=shade;
-        ctx.fillRect(0,0,W,H);
+        // riding with the headlights on: the shade opens along the beam
+        const car = eye.ride && tokens.find(t => t.id === eye.ride);
+        const b = car && beam(car, map.lightRadius || 5);
+        if (b) this.beamShade(ctx, shade, b, car, dark, g, W, H);
+        else {
+          ctx.fillStyle=shade;
+          ctx.fillRect(0,0,W,H);
+        }
       }
       if (this.night) {
         ctx.save();
@@ -853,6 +860,54 @@ export class MapView {
   }
 
   // dynamic sight as a soft mask, rebuilt only when what the player sees changes
+  // The radial shade around the eye, with a cone cut out of it ahead of the
+  // car. Drawn at 8 px a square on a small canvas around the car, so the rest
+  // of the map only gets a flat dark fill.
+  beamShade(ctx, shade, b, car, dark, g, W, H) {
+    const at = this.glidePos(car.id) || car;
+    const hx = (at.x + car.size / 2) * g, hy = (at.y + car.size / 2) * g;
+    const half = (b.len + 2) * g, k = 8 / g;
+    const n = Math.ceil(half * 2 * k);
+    const c = this.beamCanvas ||= document.createElement('canvas');
+    if (c.width !== n) c.width = c.height = n;
+    const o = c.getContext('2d');
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.globalCompositeOperation = 'source-over';
+    o.globalAlpha = 1;
+    o.clearRect(0, 0, n, n);
+    // world coordinates on the small canvas; a gradient made on ctx paints here too
+    o.setTransform(k, 0, 0, k, -(hx - half) * k, -(hy - half) * k);
+    o.fillStyle = shade;
+    o.fillRect(hx - half, hy - half, half * 2, half * 2);
+    o.globalCompositeOperation = 'destination-out';
+    const L = b.len * g;
+    const cut = o.createRadialGradient(hx, hy, 0, hx, hy, L);
+    cut.addColorStop(0, 'rgba(0,0,0,1)');
+    cut.addColorStop(0.6, 'rgba(0,0,0,1)');
+    cut.addColorStop(0.85, 'rgba(0,0,0,.55)');
+    cut.addColorStop(1, 'rgba(0,0,0,0)');
+    o.fillStyle = cut;
+    // a full cone, then wider faint ones: a soft edge without canvas filters
+    for (const [w, a] of [[0, 1], [0.08, 0.4], [0.16, 0.4], [0.24, 0.35]]) {
+      o.globalAlpha = a;
+      o.beginPath();
+      o.moveTo(hx, hy);
+      o.arc(hx, hy, L, b.ang - b.half - w, b.ang + b.half + w);
+      o.closePath();
+      o.fill();
+    }
+    const bx = hx - half, by = hy - half, bw = half * 2;
+    ctx.save();
+    ctx.fillStyle = `rgb(${dark})`;
+    ctx.fillRect(0, 0, W, Math.max(0, by));
+    ctx.fillRect(0, by + bw, W, Math.max(0, H - by - bw));
+    ctx.fillRect(0, by, Math.max(0, bx), bw);
+    ctx.fillRect(bx + bw, by, Math.max(0, W - bx - bw), bw);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(c, bx, by, bw, bw);
+    ctx.restore();
+  }
+
   sightImage(map, dark = '13,11,8', blur = 2) {
     const { cols, rows, revealed } = map;
     // drawn every frame while walking: skip the signature when the sight is the same object

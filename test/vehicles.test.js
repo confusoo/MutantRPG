@@ -237,3 +237,28 @@ test('the driver walks the vehicle with the keys; passengers cannot', async () =
     srv.kill();
   }
 });
+
+test('headlights light a cone ahead in dynamic sight', async () => {
+  const { beam, beamCells } = await import('../public/vehicles-data.js');
+  const { currentLight } = await import('../sectors.js');
+  const car = { id: 'car', x: 2, y: 10, size: 2, dir: 'right', veh: { kind: 'car', engine: true, bonus: 3 } };
+  assert.equal(beam({ ...car, veh: { ...car.veh, engine: false } }), null, 'off: no light');
+  assert.equal(beam({ ...car, veh: { kind: 'bicycle', engine: false, bonus: 2 } }), null, 'no motor: no light');
+  const open = () => true;
+  const cells = new Set(beamCells(car, 5, 40, 40, open));
+  assert.ok(cells.has('12,10'), 'lights ten squares ahead');
+  assert.ok(!cells.has('0,10'), 'nothing behind');
+  assert.ok(!cells.has('3,2'), 'nothing to the side');
+  // a wall blocks the beam
+  const walled = beamCells(car, 5, 40, 40, (x0, y0, x, y) => x <= 6);
+  assert.ok(!walled.includes('9,10'));
+  // the server's dynamic light for the rider includes the cone
+  const room = {
+    map: { cols: 40, rows: 40, dynamicLight: true, lightRadius: 5, sectorId: null },
+    tokens: { car: { ...car, owner: null }, me: { id: 'me', owner: 'p', x: 2, y: 10, size: 1, ride: 'car' } },
+  };
+  const lit = currentLight(room, { id: 'p', isGM: false });
+  assert.equal(lit['12,10'], 1);
+  room.tokens.car.veh.engine = false;
+  assert.equal(currentLight(room, { id: 'p', isGM: false })['12,10'], undefined);
+});

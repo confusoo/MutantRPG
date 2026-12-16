@@ -70,3 +70,35 @@ export function wear(v) {
   if (s.bonus < (s.bonusMax || s.bonus)) return s.bonus <= Math.ceil((s.bonusMax || 1) / 2) ? 2 : 1;
   return s.hits ? 1 : 0;
 }
+
+// Headlights: a running motor (not the steam car, which has none) throws a
+// cone of light ahead. With dynamic sight on, riders see along that cone,
+// further than their own light radius. Our table rule, not the book's.
+const AHEAD = { right: 0, left: Math.PI, down: Math.PI / 2, up: -Math.PI / 2 };
+export const BEAM_HALF = 0.42; // half the cone's width, in radians (about 24°)
+export function beam(v, radius = 5) {
+  const s = v?.veh;
+  if (!s || !VEHICLES[s.kind]?.motor || !s.engine || !(s.bonus > 0) || s.kind === 'steamcar') return null;
+  return { ang: AHEAD[v.dir] ?? 0, half: BEAM_HALF, len: radius + 6 };
+}
+// the cells the beam lights; see(x0, y0, x1, y1) says whether nothing opaque is between
+export function beamCells(v, radius, cols, rows, see) {
+  const b = beam(v, radius);
+  if (!b) return [];
+  const size = v.size || 1;
+  const cx = v.x + (size - 1) / 2, cy = v.y + (size - 1) / 2;
+  const ox = Math.round(cx), oy = Math.round(cy);
+  const out = [];
+  for (let y = Math.floor(cy - b.len); y <= Math.ceil(cy + b.len); y++)
+    for (let x = Math.floor(cx - b.len); x <= Math.ceil(cx + b.len); x++) {
+      if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < 0.5 || d > b.len + 0.3) continue;
+      let off = Math.abs(Math.atan2(y - cy, x - cx) - b.ang);
+      if (off > Math.PI) off = 2 * Math.PI - off;
+      // half a cell of slack so the cone's edge isn't a thin stair
+      if (off > b.half + Math.atan2(0.5, d)) continue;
+      if (see(ox, oy, x, y)) out.push(x + ',' + y);
+    }
+  return out;
+}

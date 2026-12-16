@@ -4,7 +4,7 @@
 // the dock: get in, start the engine, refuel, run someone down, get out; the
 // GM's controls to bring a vehicle in, damage, repair and refuel it.
 // The rules are checked on the server (vehicles.js); this file only shows them.
-import { VEHICLES, rideOf, canGo, wear, isVehicleItem } from './vehicles-data.js';
+import { VEHICLES, rideOf, canGo, wear, isVehicleItem, beam } from './vehicles-data.js';
 import { vehicleCanvas, seatsFor, vehicleIcon, SIZE } from './vehicle-art.js';
 import { sfx, engineVoice, motionReduced } from './sfx.js';
 import { gap } from './tactics.js';
@@ -97,19 +97,21 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
     // headlights in the dark: a warm cone ahead
     const S0 = S();
     const dark = S0.map.dynamicLight || S0.map.arkNight;
-    if (dark && v.engine && v.bonus > 0 && kind !== 'steamcar') {
+    const b = dark && beam(t, S0.map.lightRadius || 5);
+    if (b) {
       const [hx, hy] = [x + s / 2, y + s / 2];
-      const ang = { right: 0, left: Math.PI, down: Math.PI / 2, up: -Math.PI / 2 }[dir];
+      const ang = b.ang;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const len = g * 4;
+      const len = g * b.len;
       const grad = ctx.createRadialGradient(hx, hy, s * 0.3, hx, hy, len);
       grad.addColorStop(0, 'rgba(255,226,150,0.32)');
+      grad.addColorStop(0.5, 'rgba(255,226,150,0.16)');
       grad.addColorStop(1, 'rgba(255,226,150,0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.moveTo(hx, hy);
-      ctx.arc(hx, hy, len, ang - 0.42, ang + 0.42);
+      ctx.arc(hx, hy, len, ang - b.half, ang + b.half);
       ctx.closePath();
       ctx.fill();
       ctx.restore();

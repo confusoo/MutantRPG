@@ -148,6 +148,20 @@ const VIDEO = !!process.env.VIDEO;
     await pl.click('#veh-dock [data-act="engine"]').catch(() => {});
     await pl.waitForTimeout(900);
     await pl.screenshot({ path: OUT + '/08-farois-noite.png' });
+    st = await state();
+    const on = st.tokens.find((t) => t.id === car.id)?.veh?.engine;
+    // the beam opens the dark ahead: compare with the engine off, then facing down
+    await pl.click('#veh-dock [data-act="engine"]').catch(() => {});
+    await pl.waitForTimeout(900);
+    await pl.screenshot({ path: OUT + '/08b-farois-desligados.png' });
+    await pl.click('#veh-dock [data-act="engine"]').catch(() => {});
+    await pl.waitForTimeout(900);
+    await pl.keyboard.down('ArrowDown');
+    await pl.waitForTimeout(300);
+    await pl.keyboard.up('ArrowDown');
+    await pl.waitForTimeout(900);
+    await pl.screenshot({ path: OUT + '/08c-farois-para-baixo.png' });
+    console.log('engine on at night shot:', on);
     await emit('map:settings', { dynamicLight: false });
 
     // a conflict: a monster in front of the car; the driver runs it down
