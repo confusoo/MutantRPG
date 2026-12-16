@@ -2,6 +2,8 @@ import { has, projects, completed, skillLabels, resources, specialist } from './
 import { RECIPES, sanitizeItem, load } from './items.js';
 import { SKILLS } from './sheet.js';
 import { activeSector } from './sectors.js';
+import { vehicleOf, riding, wearGear } from './vehicles.js';
+import { canGo } from './public/vehicles-data.js';
 import {
   id,
   fail,
@@ -47,7 +49,7 @@ function prepare(r, p, z) {
     const f = m.fight,
       b = f.turn[f.active];
     fail(
-      !f.pending && r.tokens[f.active]?.owner === who && b.action && ['test', 'heal', 'escape'].includes(kind),
+      !f.pending && r.tokens[f.active]?.owner === who && b.action && ['test', 'heal', 'escape', 'flee'].includes(kind),
       'Sem ação disponível.',
     );
     if (b.heldBy) fail(kind === 'escape', 'Tente escapar primeiro.');
@@ -86,9 +88,9 @@ function prepare(r, p, z) {
         if (recipe?.item.kind === 'weapon') options.push('damage');
         if (has(s, 'Inventor')) mod += 2;
       } else if (kind === 'fix') {
-        fail(it && !it.spent && (it.bonus < it.bonusMax || it.prot < it.protMax), 'Sem reparos disponíveis.');
+        fail(it && !it.spent && (it.bonus < it.bonusMax || it.prot < it.protMax || it.dead), 'Sem reparos disponíveis.');
         if (has(s, 'Remendador')) mod += 2;
-        label = 'Reparar • ' + it.pt;
+        label = (it.dead ? 'Fazer o motor pegar • ' : 'Reparar • ') + it.pt;
       } else {
         fail(it?.kind === 'vehicle' && it.understood && !it.spent);
         label = 'Remodelar • ' + it.pt;
@@ -158,6 +160,17 @@ function prepare(r, p, z) {
       label = 'Curar • ' + other.name;
       break;
     }
+    case 'flee': {
+      // Escape danger at the wheel: Move, with the vehicle's Gear Bonus
+      const me = Object.values(r.tokens).find((t) => t.owner === who && t.ride);
+      const v = vehicleOf(r, me);
+      fail(v && v.veh.driver === me.id && canGo(v), 'Assuma o volante com o motor ligado.');
+      skill = 'move';
+      label = 'Fugir com ' + v.veh.pt;
+      job.vehicle = v.id;
+      job.gear = { bonus: v.veh.bonus, understood: true };
+      break;
+    }
     case 'escape': {
       fail(m.fight?.turn[m.fight.active].heldBy);
       skill = 'fight';
@@ -201,7 +214,8 @@ function prepare(r, p, z) {
   fail(!tool || tool.skill === skill || (kind === 'work' && tool.key === 'hoe'), 'Ferramenta incompatível.');
   mod += m.buffs[who] || 0;
   delete m.buffs[who];
-  const dice = roll(s, attr, level, tool, mod);
+  const dice = roll(s, attr, level, tool || job.gear, mod);
+  delete job.gear;
   fail(dice.base.length + dice.skill.length + dice.gear.length > 0, 'Sem dados.');
   return Object.assign(job, { label: label || skillLabels[skill], skill, options, repeat, base, dice });
 }
@@ -226,6 +240,8 @@ function finish(r, who, j, z) {
       delete s.grabbed;
     }
     return n ? 'Livre' : 'Continua agarrado';
+  } else if (j.kind === 'flee') {
+    return n ? 'Escapou! O veículo some na poeira' : 'Não conseguiu se livrar do perigo';
   } else if (j.kind === 'build') {
     for (const k of j.scrap) take(s, k);
     if (!n) return 'Falhou • obtenha nova sucata ou combine outro requisito com o Mestre';
@@ -251,6 +267,12 @@ function finish(r, who, j, z) {
     if (list.includes('capacity')) obj.seats = 10;
     give(s, obj);
     out.push(obj.pt, obj.oneUse ? 'Uso único' : 'Durável');
+  } else if (j.kind === 'fix' && it.dead) {
+    // a vehicle found in the Zone: one good Jury-rig and the engine runs again
+    if (n) {
+      it.dead = false;
+      out.push('O motor pegou!');
+    } else out.push('O motor tossiu e morreu • tente de novo mais tarde');
   } else if (j.kind === 'fix') {
     if (n) {
       it.prot = it.protMax;
@@ -269,7 +291,7 @@ function finish(r, who, j, z) {
       it.original ??= { prot: it.protMax, bonus: it.bonusMax, dmg: it.dmg };
       it.bonus = it.bonusMax = it.original.bonus + list.filter((x) => x === 'engine').length;
       it.prot = it.protMax = it.original.prot + 3 * list.filter((x) => x === 'armor').length;
-      it.dmg = it.original.dmg + list.filter((x) => x === 'damage').length;
+      it.dmg = (it.original.dmg || 0) + list.filter((x) => x === 'damage').length;
     }
   } else if (j.kind === 'understand') {
     if (!n) {
@@ -324,7 +346,9 @@ function finish(r, who, j, z) {
       }
       path.minutes =
         (list.includes('cross') ? 30 : list.includes('quick') ? 60 : 120) * (m.hour >= 18 || m.hour < 6 ? 2 : 1);
-      out.push(path.minutes + ' min');
+      // driving through the Zone takes half the time of walking it
+      if (riding(r, who)) path.minutes = Math.ceil(path.minutes / 2);
+      out.push(path.minutes + ' min' + (riding(r, who) ? ' (de veículo)' : ''));
     }
     for (const k of list)
       if (Object.hasOwn(resources, k)) {
@@ -351,6 +375,7 @@ export function check(r, p, z) {
   fail(j && j.id === z.id, 'Teste encerrado.');
   if (z.op === 'push') {
     push(s, j.dice);
+    if (j.vehicle) wearGear(r, j.vehicle, j.dice.gearDamage);
     return j.label + ' • forçou • ' + j.dice.successes + ' sucesso(s)';
   }
   const result = finish(r, who, j, z);

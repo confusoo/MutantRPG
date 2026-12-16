@@ -248,6 +248,65 @@ const FX = {
     noise({ d: rnd(0.04, 0.07), v, type: 'lowpass', f: rnd(500, 800) + (foot ? 80 : 0), q: 0.7 });
     noise({ t: 0.01, d: 0.03, v: v * 0.5, f: rnd(1800, 2600), q: 2 });
   },
+  // vehicles
+  crank() {
+    // the starter grinding, a cough, then the engine catches
+    for (let i = 0; i < 5; i++) noise({ t: i * 0.11, d: 0.07, v: 0.16, type: 'lowpass', f: 380 + i * 30, q: 2 });
+    tone({ type: 'sawtooth', f: 48, f2: 75, t: 0.55, a: 0.04, d: 0.5, v: 0.2 });
+    noise({ t: 0.55, d: 0.18, v: 0.3, type: 'lowpass', f: 900, f2: 200 });
+  },
+  backfire(x) {
+    const o = panned(x);
+    noise({ d: 0.12, v: 0.5, type: 'lowpass', f: 1600, f2: 120, out: o });
+    tone({ type: 'sine', f: 70, f2: 35, d: 0.18, v: 0.35, out: o });
+  },
+  engineOff() {
+    tone({ type: 'sawtooth', f: 60, f2: 22, d: 0.6, v: 0.14 });
+    noise({ t: 0.4, d: 0.2, v: 0.06, f: 300, q: 1 });
+  },
+  horn(x, kind) {
+    const o = panned(x);
+    if (kind === 'bicycle' || kind === 'canoe' || kind === 'raft') {
+      // a bell
+      [2093, 2637].forEach((f, i) => tone({ type: 'sine', f, t: i * 0.12, d: 0.5, v: 0.08, out: o }));
+      return;
+    }
+    const low = kind === 'steamcar' || kind === 'motorboat';
+    for (const [t, d] of low ? [[0, 0.7]] : [[0, 0.18], [0.24, 0.32]])
+      for (const f of low ? [233, 294] : [392, 494]) tone({ type: low ? 'sawtooth' : 'square', f, t, a: 0.02, d, v: 0.06, out: o });
+  },
+  crash(x) {
+    const o = panned(x);
+    noise({ d: 0.35, v: 0.6, type: 'lowpass', f: 2400, f2: 200, out: o });
+    tone({ type: 'sine', f: 110, f2: 38, d: 0.4, v: 0.5, out: o });
+    [870, 1310, 1940, 2610].forEach((f, i) => tone({ type: 'square', f: f * rnd(0.95, 1.05), t: 0.03 + i * 0.02, d: 0.35, v: 0.03, out: o }));
+    for (let i = 0; i < 6; i++) noise({ t: 0.15 + i * 0.06, d: 0.04, v: 0.12, f: rnd(3000, 6000), q: 6, out: o });
+  },
+  clank(x) {
+    const o = panned(x);
+    [620, 990].forEach((f) => tone({ type: 'square', f, d: 0.16, v: 0.04, out: o }));
+    noise({ d: 0.06, v: 0.2, f: 2200, q: 3, out: o });
+  },
+  breakdown() {
+    for (let i = 0; i < 4; i++) noise({ t: i * 0.16, d: 0.1, v: 0.18 - i * 0.03, type: 'lowpass', f: 600 - i * 80 });
+    tone({ type: 'sawtooth', f: 90, f2: 30, t: 0.1, d: 0.9, v: 0.12 });
+    noise({ t: 0.6, a: 0.1, d: 1.2, v: 0.08, type: 'highpass', f: 2500 });
+  },
+  door() {
+    noise({ d: 0.05, v: 0.25, type: 'lowpass', f: 700 });
+    tone({ type: 'sine', f: 160, f2: 90, d: 0.12, v: 0.2 });
+  },
+  splash(x) {
+    const o = panned(x);
+    noise({ a: 0.01, d: 0.35, v: 0.22, f: 1400, f2: 500, q: 1, out: o });
+    for (let i = 0; i < 4; i++) tone({ type: 'sine', f: rnd(500, 900), f2: rnd(1200, 1600), t: 0.08 + i * 0.05, d: 0.05, v: 0.05, out: o });
+  },
+  glug() {
+    for (let i = 0; i < 6; i++) tone({ type: 'sine', f: rnd(180, 260), f2: rnd(380, 520), t: i * 0.12, d: 0.08, v: 0.1 });
+  },
+  pedal() {
+    noise({ d: 0.02, v: 0.05, f: 3800, q: 6 });
+  },
   // interface
   open() {
     tone({ type: 'triangle', f: 260, f2: 520, d: 0.12, v: 0.08 });
@@ -291,6 +350,56 @@ export function step(soft) {
   if (now - lastStep < 140) return;
   lastStep = now;
   sfx('step', (foot ^= 1), soft);
+}
+// A running engine: a low, rough hum that rises while the vehicle moves.
+// Returns { set(rev 0..1, near 0..1, x), stop() }; silent when sound is off.
+export function engineVoice(kind = 'car') {
+  if (!ready()) return null;
+  try {
+    const base = { car: 46, steamcar: 34, moped: 88, motorboat: 58 }[kind] || 50;
+    const at = ctx.currentTime;
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    const f = ctx.createBiquadFilter(), g = ctx.createGain(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    o.type = 'sawtooth';
+    o2.type = 'square';
+    o.frequency.value = base;
+    o2.frequency.value = base / 2;
+    // the chug of the pistons
+    lfo.frequency.value = kind === 'steamcar' ? 4 : base / 6;
+    lg.gain.value = base * 0.18;
+    lfo.connect(lg).connect(o.frequency);
+    f.type = 'lowpass';
+    f.frequency.value = kind === 'moped' ? 1400 : 520;
+    f.Q.value = 2;
+    g.gain.value = 0.0001;
+    o.connect(f);
+    o2.connect(f);
+    f.connect(g);
+    if (pan) g.connect(pan).connect(master);
+    else g.connect(master);
+    for (const x of [o, o2, lfo]) x.start(at);
+    let alive = true;
+    return {
+      set(rev = 0, near = 1, x = 0) {
+        if (!alive) return;
+        const t = ctx.currentTime;
+        o.frequency.setTargetAtTime(base * (1 + rev * 0.9), t, 0.12);
+        o2.frequency.setTargetAtTime((base / 2) * (1 + rev * 0.9), t, 0.12);
+        lfo.frequency.setTargetAtTime((kind === 'steamcar' ? 4 : base / 6) * (1 + rev), t, 0.2);
+        g.gain.setTargetAtTime(muted ? 0.0001 : Math.max(0.0001, (0.035 + rev * 0.035) * near), t, 0.1);
+        if (pan) pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, x)), t, 0.1);
+      },
+      stop() {
+        if (!alive) return;
+        alive = false;
+        const t = ctx.currentTime;
+        g.gain.setTargetAtTime(0.0001, t, 0.15);
+        for (const x of [o, o2, lfo]) x.stop(t + 0.8);
+      },
+    };
+  } catch {
+    return null;
+  }
 }
 export const sfxMuted = () => muted;
 export function setSfxMuted(v) {

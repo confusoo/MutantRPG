@@ -1,3 +1,4 @@
+import { vehicleOp } from './vehicles.js';
 import { arkCommand } from './ark-rules.js';
 import { ROLE_ICON } from './public/tokens.js';
 import {
@@ -158,6 +159,7 @@ function command(r, p, z) {
   const gm = () => fail(p.isGM, 'Só o Mestre.');
   const dest = Object.hasOwn(r.sheets, z.who) ? r.sheets[z.who] : null,
     home = ['ark', 'home'].includes(c.phase);
+  if (z.op === 'vehicle') return vehicleOp(r, p, z);
   const used = (m.used[who] ??= {});
   if (z.who !== undefined) fail(dest, 'Personagem não encontrado.');
   if (z.op === 'settings') {

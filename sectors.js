@@ -1140,6 +1140,8 @@ export const activeSector = (room) => (room.map.sectorId && room.sectors?.[room.
 
 // a token belongs to the map on the table: player tokens follow the group,
 // GM tokens (NPCs, threats) stay in the sector where they were placed
+// other features follow the group from sector to sector (vehicles.js)
+export const sectorHooks = { afterSwitch: [] };
 export const tokenOnMap = (room, tok) => {
   if (tok.owner || tok.handler) return true;
   if ((tok.sector ?? null) !== (room.map.sectorId ?? null)) return false;
@@ -1291,6 +1293,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       room.map.revealed = cl.revealed || {};
     }
     clampTokens(room);
+    if (cur?.id !== next?.id) for (const h of sectorHooks.afterSwitch) h(room, cur, next);
   }
 
   // reveal around a token and pick up anything hidden next to it
