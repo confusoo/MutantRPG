@@ -322,6 +322,11 @@ export class MapView {
   }
   // desktop: the object under the mouse glows and the cursor becomes a hand
   hoverAt(e) {
+    if (this.tool === 'scene') {
+      const w = this.toWorld(e), x = Math.floor(w.x / this.g), y = Math.floor(w.y / this.g);
+      if (this.sceneHover?.x !== x || this.sceneHover?.y !== y) { this.sceneHover = { x, y }; this.dirty = true; }
+      return;
+    }
     if (!this.state || this.tool !== 'move' || this.state.table?.fight) {
       if (this.hover) { this.hover = null; this.dirty = true; }
       return;
@@ -414,6 +419,12 @@ export class MapView {
     const w = this.toWorld(e);
     if (this.tool === 'ping') {
       this.api.ping(w.x / this.g, w.y / this.g);
+      return;
+    }
+    // the GM picks where an enemy, an event or an effect goes
+    if (this.tool === 'scene' && this.state.isGM) {
+      const x = Math.floor(w.x / this.g), y = Math.floor(w.y / this.g);
+      if (x >= 0 && y >= 0 && x < this.state.map.cols && y < this.state.map.rows) this.api.scenePick?.(x, y, this.tokenAt(w));
       return;
     }
     if (this.tool === 'item' && this.state.isGM && this.state.sector) {
@@ -562,6 +573,11 @@ export class MapView {
     this.dirty = true;
   }
 
+  // where a cell's centre is on the page (for browser checks)
+  cellToScreen(x, y) {
+    const r = this.c.getBoundingClientRect(), u = this.g * this.cam.z;
+    return { x: r.left + this.cam.x + (x + 0.5) * u, y: r.top + this.cam.y + (y + 0.5) * u };
+  }
   focusCell(x,y) {
     this.cam.z = Math.max(this.cam.z,0.65);
     this.cam.x = this.c.clientWidth/2-(x+.5)*this.g*this.cam.z;
@@ -736,6 +752,8 @@ export class MapView {
     }
 
     this.tactics?.draw(ctx, g);
+    // the GM's scene: roots, fire, rubble… under the tokens
+    this.scene?.under?.(ctx, g, view);
 
     // where a dragged token can go this move
     if (this.drag?.type === 'token' && this.drag.reach) {
@@ -797,6 +815,7 @@ export class MapView {
     }
     this.tactics?.drawOver?.(ctx, g, this.cam.z);
     this.fx.drawOver(ctx, g, this.cam.z, clock);
+    this.scene?.over?.(ctx, g, this.cam.z, order);
     this.drawSpotMark(ctx, g);
 
     const now = performance.now();
@@ -964,6 +983,12 @@ export class MapView {
   }
   drawToken(t, x, y, s, foot = 0, o = null) {
     const { ctx } = this;
+    // small creatures (a pack of rats) stand inside their square, feet on its floor
+    if (t.scale) {
+      x += (s * (1 - t.scale)) / 2;
+      y += s * (1 - t.scale) * 0.8;
+      s *= t.scale;
+    }
     const r = s / 2 - 4, cx = x + s / 2, cy = y + s / 2;
     const redraw = () => (this.dirty = true);
     ctx.save();
@@ -1056,12 +1081,16 @@ export class MapView {
     if (!t.label) { ctx.restore(); return; }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 ${Math.max(12, Math.round(s * 0.18))}px "Barlow Condensed", sans-serif`;
-    const tw = ctx.measureText(t.label).width + 8;
+    // one of a pack shows just its number
+    const label = t.scale && /\d+$/.test(t.label) ? t.label.match(/\d+$/)[0] : t.label;
+    // big monsters keep a name tag the size of a person's
+    ctx.font = `600 ${Math.max(12, Math.round(Math.min(s, this.g * 1.2) * 0.18))}px "Barlow Condensed", sans-serif`;
+    const tw = ctx.measureText(label).width + 8;
+    const th = Math.max(Math.min(s, this.g * 1.2) * 0.22, 15);
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
-    ctx.fillRect(cx - tw / 2, y + s - 6, tw, s * 0.22);
+    ctx.fillRect(cx - tw / 2, y + s - 6, tw, th);
     ctx.fillStyle = '#e8dcc4';
-    ctx.fillText(t.label, cx, y + s - 6 + s * 0.11);
+    ctx.fillText(label, cx, y + s - 6 + th / 2);
     ctx.restore();
   }
 }

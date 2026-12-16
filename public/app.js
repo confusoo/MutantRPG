@@ -116,6 +116,7 @@ const mapView = new MapView($('#map'), {
   paintFog: (cells, reveal) => send('fog:set', { cells, reveal }),
   notice: (msg, vars) => toast(msg, vars),
 });
+window.__mv = mapView; // for browser checks (scripts/*-review.cjs)
 socket.on('map:bg', ({ dataUrl }) => mapView.setBg(dataUrl));
 // screenshot scripts (scripts/menu-review.cjs) steer the camera through this
 if (params.has('review')) window.__zt = { mapView };
@@ -163,6 +164,7 @@ socket.on('state', (state) => {
   watchRolls(S);
   shop?.render();
   interact?.update();
+  scene?.render();
   translateDom();
 });
 
@@ -463,7 +465,7 @@ function viewCenterCell() {
   return { x: Math.floor(w.x / S.map.grid), y: Math.floor(w.y / S.map.grid) };
 }
 function iconGrid(sel) {
-  const groups = { role: 'Roles', threat: 'Zone threats', people: 'People', phenomenon: 'Phenomena', marker: 'Markers' };
+  const groups = { role: 'Roles', threat: 'Zone threats', monster: 'Monstros', boss: 'Chefes', people: 'People', phenomenon: 'Phenomena', marker: 'Markers' };
   return Object.entries(groups).map(([g, label]) => `<div class="ig-group"><span class="muted">${t(label)}</span><div class="ig-row">${ICONS.filter((i) => i.group === g && (S.isGM || i.id !== 'companion'))
     .map((i) => `<button type="button" class="ig ${i.id === sel ? 'on' : ''}" data-icon="${i.id}" title="${esc(t(i.name))}" style="--c:${i.color}">${iconSvg(i.id, 34)}</button>`).join('')}</div></div>`).join('');
 }
@@ -669,7 +671,10 @@ $('#rules-open').onclick = () => rules.open();
 import { initMesa } from './mesa-ui.js';
 import { initShop } from './shop-ui.js';
 import { initInteract } from './interact-ui.js';
+import { initScene } from './scene-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
+// the GM's scene: enemies from presets, effects, events on the map, weather
+const scene = initScene({ $, esc, send, toast, getState: () => S, mapView, viewCenterCell, setTool, socket });
 // the GM taps El Tigre on the map: set his prize and how many hands he deals.
 // Any other NPC: the GM opens its dialogue; a player standing next to it talks to it.
 {

@@ -1,3 +1,4 @@
+import { isMonster, monsterCanvas, monsterGrid } from './monster-art.js';
 // Hand-pixelled 32x32 miniatures. The same indexed pixels drive the board and picker.
 const inks = {
   k: '16151c',
@@ -446,10 +447,13 @@ export function ink(grid) {
   );
 }
 export function pixels(id) {
+  if (isMonster(id)) return monsterGrid(id);
   return (masks[id] ||= ink(letters(id)));
 }
 const urls = new Map();
 export function spriteUrl(id) {
+  // the Zone's monsters are painted on their own, bigger grids
+  if (!urls.has(id) && isMonster(id)) urls.set(id, monsterCanvas(id).toDataURL());
   if (!urls.has(id)) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 32;

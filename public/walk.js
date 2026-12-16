@@ -92,6 +92,12 @@ export class Walker {
     const turned = tok.dir !== d;
     tok.dir = d;
     this.view.dirty = true;
+    // held by roots (or anything that blocks): the server would refuse every step
+    if (!this.view.state.isGM && tok.effects?.some((e) => e.blocks)) {
+      this.view.api.notice?.('Você está preso! Use "Soltar-se" (gasta uma ação).');
+      this.stuck = true;
+      return;
+    }
     const [dx, dy] = MOVE[d];
     const nx = tok.x + dx, ny = tok.y + dy;
     if (!this.free(tok, nx, ny)) {
