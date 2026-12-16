@@ -468,7 +468,7 @@ function viewCenterCell() {
   return { x: Math.floor(w.x / S.map.grid), y: Math.floor(w.y / S.map.grid) };
 }
 function iconGrid(sel) {
-  const groups = { role: 'Roles', threat: 'Zone threats', monster: 'Monstros', boss: 'Chefes', people: 'People', phenomenon: 'Phenomena', marker: 'Markers' };
+  const groups = { role: 'Roles', threat: 'Zone threats', monster: 'Monstros', boss: 'Chefes', saurian: 'Sáurios', people: 'People', phenomenon: 'Phenomena', marker: 'Markers' };
   return Object.entries(groups).map(([g, label]) => `<div class="ig-group"><span class="muted">${t(label)}</span><div class="ig-row">${ICONS.filter((i) => i.group === g && (S.isGM || i.id !== 'companion'))
     .map((i) => `<button type="button" class="ig ${i.id === sel ? 'on' : ''}" data-icon="${i.id}" title="${esc(t(i.name))}" style="--c:${i.color}">${iconSvg(i.id, 34)}</button>`).join('')}</div></div>`).join('');
 }

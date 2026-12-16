@@ -6,6 +6,7 @@
 // a square) so effects match the pixel-art tokens.
 import { sfx } from './sfx.js';
 import { mutationColor } from './mutation-art.js';
+import { saurianAttack } from './saurian-fx.js';
 
 const PX = 1 / 16; // one sprite pixel, in squares
 const ease = {
@@ -142,6 +143,8 @@ export class CombatFx {
       dmg = last.damage || 0;
     const panA = this.pan(A.x),
       panD = this.pan(D.x);
+    // Saurians hiss, thrust, whip their tails, roar (saurian-fx.js)
+    saurianAttack(this, last, A, D, ux, uy);
     if (!ranged) {
       // wind up, lunge, slash, come back
       this.move(last.from, 620, (k) => {

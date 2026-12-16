@@ -11,6 +11,7 @@ import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS } from './walk.js';
 import { CombatFx } from './combat-fx.js';
+import { isSaurian, saurianFrame, saurianSeed, saurianSig } from './saurian-art.js';
 import { step as stepSound } from './sfx.js';
 import { spotList, spotAt, cellBox, spotTitle } from './spots.js';
 import { SHOPS } from './shops.js';
@@ -72,6 +73,15 @@ export class MapView {
       this.walker.tick(now);
       this.chaseCam(now);
       if (this.glides.size || this.fx.busy) this.dirty = true;
+      // the Saurians' idle loop: breathing, tail, blink, tongue
+      if (this.state && !this.reducedMotion.matches && now - (this.saurAt || 0) > 100) {
+        this.saurAt = now;
+        const sig = saurianSig(this.state.tokens, now);
+        if (sig !== this.saurSig) {
+          this.saurSig = sig;
+          if (sig) this.dirty = true;
+        }
+      }
       if (this.dirty || this.pings.length || flicker) {
         frameStart = now;
         const idle = this.night && !this.dirty && !this.pings.length;
@@ -1022,7 +1032,9 @@ export class MapView {
         ctx.translate(-cx, -(y + s * 0.85));
       }
       if (o?.flash) ctx.filter = 'brightness(1.6) sepia(1) saturate(6) hue-rotate(-40deg)';
+      const saur = isSaurian(t.icon) && !this.reducedMotion.matches ? saurianFrame(t.icon, saurianSeed(t.id), performance.now()) : null;
       if (walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', lift ? 1 + (Math.floor(performance.now() / 120) % 2) : foot), x, y - s * 0.05 - lift, s, s);
+      else if (saur) ctx.drawImage(saur, x, y - s * 0.05 - lift, s, s);
       else if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05 - lift, s, s);
       ctx.filter = 'none';
     } else {
