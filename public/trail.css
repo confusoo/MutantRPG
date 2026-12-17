@@ -50,3 +50,7 @@
 .trail-bad { color: #ff8a6b; font-size: 12px; margin: 4px 0; }
 #road-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 30; background: rgba(20, 16, 10, 0.88); color: #f2dfb0; border: 1px solid #8a6a2f; border-radius: 8px; padding: 6px 12px; font-size: 13px; white-space: nowrap; }
 #road-bar button { margin-left: 6px; background: #3a2d14; color: #ffb347; border: 1px solid #8a6a2f; border-radius: 4px; padding: 2px 8px; }
+#trip-card { position: absolute; top: 48px; left: 50%; transform: translateX(-50%); z-index: 31; width: min(92vw, 380px); display: grid; gap: 6px; }
+#trip-card .trip-row { background: rgba(20, 16, 10, 0.92); color: #f2dfb0; border: 1px solid #8a6a2f; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+#trip-card ul { margin: 4px 0; padding-left: 18px; }
+#trip-card .trail-bad { color: #ff9b7a; margin: 2px 0; }

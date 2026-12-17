@@ -29,7 +29,7 @@ import { SHOPS, sells } from './public/shops.js';
 import { registerVoice } from './voice.js';
 import { registerLore } from './lore.js';
 import { registerTrail } from './trail.js';
-import { registerJourney } from './journey.js';
+import { registerJourney, pending as journeyPending, roadGuard } from './journey.js';
 import { registerRecap } from './recap.js';
 import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
 import { placePeople, registerArc } from './compendium.js';
@@ -183,6 +183,7 @@ function view(room, p, socket) {
   }
   const sectorData = sectorView(room, p, light);
   if (!p.isGM && sectorData.sector) sectorData.sector.details = publicDetails(sectorData.sector.details);
+  journeyPending(room);
   const camp = campaignView(ensureCampaign(room).campaign, p);
   if (!p.isGM && table.book) {
     camp.sector = { ...camp.sector, notes: '', rot: sectorData.sector ? (table.path?.rot ?? '?') : camp.sector.rot };
@@ -260,9 +261,7 @@ function campaignView(c, p) {
     init: c.init,
     hasBook: !!c.hasBook,
     sounds: c.sounds || [],
-    journeyProposal: c.journeyProposal
-      ? { toName: c.journeyProposal.toName, byName: c.journeyProposal.byName, createdAt: c.journeyProposal.createdAt }
-      : null,
+    journeyProposals: (c.journeyProposals || []).map((x) => ({ id: x.id, toName: x.toName, byName: x.byName, createdAt: x.createdAt, mine: x.by === p.id })),
   };
 }
 
@@ -464,18 +463,20 @@ io.on('connection', (socket) => {
               return cb?.({ error: 'Resolva a ação assistida primeiro.' });
             if (event === 'roll' && payload?.job && !(m.legacyUpgrade && payload.job.type === 'upgrade'))
               return cb?.({ error: 'Use Ações → Bancada.' });
-            if (Object.keys(m.jobs).length && /^(sector:|journey:|player:remove|camp:ark)/.test(event))
+            if (Object.keys(m.jobs).length && /^(sector:|journey:(go|arrive|cancel)|player:remove|camp:ark)/.test(event))
               return cb?.({ error: 'Conclua os testes em andamento.' });
             if (
               m.fight &&
-              (/^(init:|sector:|journey:|token:remove|token:update|camp:phase|player:remove)/.test(event) ||
+              (/^(init:|sector:|journey:(go|arrive|cancel)|token:remove|token:update|camp:phase|player:remove)/.test(event) ||
                 (!admin && ['item:use', 'item:give', 'item:drop', 'item:donate', 'item:equip', 'armor:roll'].includes(event)))
             )
               return cb?.({ error: 'Resolva pela janela do conflito.' });
             if (m.jobs[payload?.playerId] && /^(item:|sheet:update)/.test(event))
               return cb?.({ error: 'Resolva a rolagem em andamento.' });
           }
-          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close', 'spot:use', 'spot:leave', 'journey:quote'].includes(event)) cancelUndo(c.room);
+          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close', 'spot:use', 'spot:leave', 'journey:quote', 'journey:pending'].includes(event)) cancelUndo(c.room);
+          const guard = roadGuard(c.room, event, payload);
+          if (guard) return cb?.({ error: guard });
         }
         const res = fn(c.room, c.p, payload || {});
         if (typeof cb === 'function') cb(res || { ok: true });
@@ -870,7 +871,7 @@ io.on('connection', (socket) => {
   };
   const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind, placePeople: (room, s) => placePeople(room, s, uid) });
 
-  const journey = registerJourney(on, { broadcast, addLog, uid, sectors });
+  const journey = registerJourney(on, { broadcast, addLog, uid, sectors, online: (room, pid) => [...(live.get(room.code) || [])].some((s) => s.data.pid === pid) });
 
   // ----- map -----
   on('map:bg', { gm: true }, (room, _p, { dataUrl, width, height }) => {

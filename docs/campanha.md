@@ -32,3 +32,10 @@ No mapa da Zona (🧭) toque num lugar conhecido e em **🛣 Viajar**. O painel 
 - **A pé**: 10 vezes mais, 5 comida + 5 água por pessoa por trecho (`FOOT_X`).
 - Lugares: mobilete leva 2, automóvel 4. Um trecho = um setor do mapa da Zona.
 O grupo cai numa estrada curta (cresce com os trechos). Quem dirige leva o veículo até o fim; ao chegar nas últimas casas todos aparecem no destino. O mestre tem os botões Chegar e Voltar (a faixa no topo do mapa) e pode partir sem custo.
+
+### Nota do Mestre: aprovar e recuperar viagens
+- **Pedidos**: quando um jogador toca em *Solicitar viagem*, aparece um cartão no topo do mapa para o Mestre com destino, quem vai, quem está offline e o custo. *Aprovar* ou *Recusar*. O jogador vê só o próprio custo e pode *Retirar pedido*. Pedir de novo o mesmo destino não duplica. O pedido some se o grupo mudar de mapa ou começar um combate.
+- **Aprovação segura**: o Mestre aprova o que viu. Se mudaram assentos, combustível, comida ou o motorista, a aprovação é recusada, o cartão mostra a diferença (+/−) e é só aprovar de novo. Dois Mestres clicando juntos cobram uma vez só.
+- **Partir sem custo** dispensa apenas o pagamento. Veículo quebrado, sem motorista ou personagem duplicado continuam impedindo a viagem.
+- **Ao chegar ou voltar**, o que ficou na estrada (veículo que não seguiu, objetos soltos) é guardado no ponto de partida, com combustível e estado intactos, e o registro avisa. Se o destino não abrir, o grupo continua na estrada: tente *Chegar* de novo ou *Voltar*.
+- Enquanto o grupo está na estrada, trocar de mapa ou apagar a estrada/origem fica bloqueado.

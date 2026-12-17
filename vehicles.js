@@ -251,6 +251,30 @@ export function strikeVehicle(r, v, a, who) {
   return { lines, damage, hit: a.successes > 0 };
 }
 
+// Put a token that was left behind (vehicle, dropped thing) in a sector that
+// is not on the table: first free open spot around its start. Riders are
+// seated out, the engine is off; fuel, condition and item stay on the token.
+export function stash(room, tok, sec) {
+  if (tok.veh) {
+    for (const rid of tok.veh.riders || []) if (room.tokens[rid]) delete room.tokens[rid].ride;
+    Object.assign(tok.veh, { riders: [], driver: null, engine: false });
+  }
+  const size = tok.size || 1;
+  const floor = effective(sec.tiles, sec.cols, sec.walls, campGround(sec));
+  const water = tok.veh && VEHICLES[tok.veh.kind].water;
+  const taken = (x, y) => Object.values(room.tokens).some((o) => o.id !== tok.id && (o.sector ?? null) === sec.id && !o.ride && x < o.x + (o.size || 1) && o.x < x + size && y < o.y + (o.size || 1) && o.y < y + size);
+  const ok = (x, y) => x >= 0 && y >= 0 && x <= sec.cols - size && y <= sec.rows - size && (water ? floats(sec.tiles, sec.cols, sec.rows, x, y, size) : fits(floor, sec.cols, sec.rows, x, y, size)) && !taken(x, y);
+  const at = sec.start || { x: 0, y: 0 };
+  let spot = null;
+  for (let r = 0; r <= Math.max(sec.cols, sec.rows) && !spot; r++)
+    for (let dy = -r; dy <= r && !spot; dy++)
+      for (let dx = -r; dx <= r && !spot; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && ok(at.x + dx, at.y + dy)) spot = [at.x + dx, at.y + dy];
+  tok.sector = sec.id;
+  delete tok.level;
+  [tok.x, tok.y] = spot || [Math.min(at.x, sec.cols - size), Math.min(at.y, sec.rows - size)];
+  return !!spot;
+}
+
 // ---------- travel between sectors ----------
 // The group's vehicles come along when the GM moves to another sector: one
 // dose of fuel per sector (the moped half). Without fuel, or broken, it stays.
