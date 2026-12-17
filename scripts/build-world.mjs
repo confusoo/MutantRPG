@@ -11,7 +11,7 @@ import {LARGE} from './world/large.mjs';
 import {SPECIAL_NAMES} from './world/special.mjs';
 import {buildSpecialFloors} from './world/special-floors.mjs';
 import {generateSector} from '../sectors.js';
-import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,existsSync} from 'node:fs';
 const specs = [
 ['arca',176,144,',','Arca do Povo','Reserva de água|Hortas comunitárias|Oficina de motores|Enfermaria da Margem Leste|Curral|Memorial dos ausentes|Arquivo do Ancião|Observatório'],
 ['campo',144,112,',','Campo','Casa da família Vale|Silo Horizonte|Moinho parado|Estufa de sementes|Galpão de tratores|Canal de irrigação|Celeiro das andorinhas|Adega enterrada'],
@@ -31,7 +31,8 @@ const specs = [
 ['esp_outra_arca',192,144,',','A Outra Arca',SPECIAL_NAMES.esp_outra_arca.join('|')],
 ['esp_culto_nova',192,144,',','O Culto Nova',SPECIAL_NAMES.esp_culto_nova.join('|')],
 ['esp_helldrivers',192,144,'.','Os Helldrivers',SPECIAL_NAMES.esp_helldrivers.join('|')],
-['esp_castelo',192,144,'w','Castelo da Ferrugem',SPECIAL_NAMES.esp_castelo.join('|')]
+['esp_castelo',192,144,'w','Castelo da Ferrugem',SPECIAL_NAMES.esp_castelo.join('|')],
+['esp_delta',192,144,',','Centro de Comando Delta',SPECIAL_NAMES.esp_delta.join('|')]
 ];
 mkdirSync('public/world',{recursive:true});
 const catalog=[];
@@ -40,7 +41,9 @@ const ALIAS={map:'paper',cake:'plate',book:'books',grate:'vent',hose:'rope',bask
 const PROPS=new Set(WORLD_PROPS);
 for(let si=0;si<specs.length;si++){
  const [env,cols,rows,ground,name,names]=specs[si];
- const old=JSON.parse(readFileSync(env==='arca'?'scripts/arca-source.json':`maps/${env}.json`));
+ const src=env==='arca'?'scripts/arca-source.json':`maps/${env}.json`;
+ // a place new to the atlas starts from the defaults every map carries
+ const old=existsSync(src)?JSON.parse(readFileSync(src)):{id:'',env,rot:2,autoReveal:true,sight:5,glimpse:10,moveLimit:4};
  const m=makeMap(cols,rows,ground,si+1);
  const {out,start,stairs}=LAYOUTS[env](m,names.split('|'),{old});
  voices(m,env);

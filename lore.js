@@ -18,6 +18,9 @@ export const MOMENTS = {
   explosion: { env: 'esp_helldrivers', label: 'Tanque explode', shake: 'boom', log: 'Um tanque de combustível explode. O fogo corre pelo estacionamento; a fumaça se vê a quilômetros.' },
   lurch: { env: 'esp_castelo', label: 'O navio aderna', shake: 'quake', log: 'Um trovão sacode o Castelo, e o navio inteiro se inclina. No Mercado, todos correm para os barcos.' },
   horn: { env: 'esp_castelo', label: 'Apito do Brasão de Aço', log: 'O apito rouco do Brasão de Aço ecoa na baía.' },
+  gate: { env: 'esp_delta', label: 'O portão se abre', shake: 'quake', log: 'O leitor apita, a luz fica verde, e o portão de aço sobe para dentro da rocha. Uma voz gravada dá boas-vindas "aos convocados do Projeto Éden".' },
+  sonar: { env: 'esp_delta', label: 'Luzes apagam, cliques no escuro', log: 'As luzes do corredor morrem de uma vez. No escuro, cliques curtos e ritmados vêm de várias direções.' },
+  countdown: { env: 'esp_delta', label: 'Contagem do foguete', shake: 'quake', log: 'Uma sirene grave enche o poço do silo. Uma voz calma começa a contar: dez minutos para o lançamento.' },
 };
 
 export function registerLore(on, { addLog, broadcast, emitRoom }) {

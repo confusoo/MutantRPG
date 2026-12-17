@@ -77,7 +77,7 @@ export const ENVS = [
 // the Special Zone Sectors of the book (chapter 15), laid out by hand
 export const SPECIALS = [
   ['esp_estacao', 'A Estação Pura'], ['esp_outra_arca', 'A Outra Arca'], ['esp_culto_nova', 'O Culto Nova'],
-  ['esp_helldrivers', 'Os Helldrivers'], ['esp_castelo', 'Castelo da Ferrugem'],
+  ['esp_helldrivers', 'Os Helldrivers'], ['esp_castelo', 'Castelo da Ferrugem'], ['esp_delta', 'Centro de Comando Delta'],
 ];
 const ENV_NAME = Object.fromEntries([...ENVS, ...SPECIALS, ['arca','Arca do Povo']]);
 // fixed seeds for the ready-made pack, so every table gets the same Zone

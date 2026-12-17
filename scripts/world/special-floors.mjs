@@ -692,3 +692,128 @@ export function buildSpecialFloors(env, cols, rows, si) {
   floors.sort((a, b) => (a.level > 0) === (b.level > 0) ? Math.abs(a.level) - Math.abs(b.level) : b.level - a.level);
   return { floors, surface: plan.filter((f) => Math.abs(f.level) === 1).map((f) => ({ ...f.start, name: f.name, up: f.level > 0 })) };
 }
+
+// ------------------------------------------- Centro de Comando Delta (Éden)
+// Behind the gate: a long tunnel of wrecks to a garage and blast doors; the
+// Upper Circle (a ring corridor with dormitories, mess hall, infirmary, store,
+// incinerator and the command bridge); the Lower Circle, Mimir's own floor,
+// round the rocket silo in the middle.
+const silo = (k) => { k.disc(96, 72, 18, '#'); k.disc(96, 72, 16.8, 'x'); k.disc(96, 72, 12.5, '#'); k.disc(96, 72, 11.5, 'O'); };
+SPECIAL_FLOORS.esp_delta = [
+  {
+    level: -1, name: 'Túnel e garagem', start: { x: 96, y: 33 },
+    build(k, m) {
+      k.room(88, 28, 17, 11, 'x');
+      k.label(89, 29, 'Atrás do portão');
+      k.look('terminal', 90, 30, 'Leitor de dentro', 'O mesmo leitor de cartão do lado de fora. Uma tela minúscula pisca: PORTÃO ABERTO — 00:59. E conta para trás.');
+      k.hall([[96, 29], [96, 16], [140, 16]], 5, '_');
+      k.label(104, 13, 'Túnel (200 m)');
+      for (const [t, x, v] of [['car', 100, 8], ['truck', 112, 9], ['car', 121, 7], ['car', 131, 8]]) k.P(t, x, 15 + (x % 3), v);
+      k.look('skeleton', 110, 17, 'Gente nos carros', 'Dentro dos carros, esqueletos de cinto afivelado, malas no colo. Chegaram tarde: a porta lá do fundo já estava fechada.');
+      k.clue(122, 17, 'No porta-luvas de um carro, um papel dobrado: "Convocação — Projeto Éden. Apresente-se com a família ao Centro Delta. Leve só o essencial." Alguém escreveu na margem: "Por que não nos deixam entrar?"');
+      k.room(140, 6, 40, 30, '_');
+      k.label(142, 7, 'Garagem');
+      for (const [t, x, y, v] of [['truck', 146, 10, 2], ['car', 154, 10, 1], ['car', 162, 10, 3], ['forklift', 172, 12], ['tire', 146, 22], ['fuelpump', 150, 30], ['toolbox', 176, 20]]) k.P(t, x, y, v);
+      k.look('poster', 168, 26, 'Planta na parede', 'Uma planta do complexo atrás de vidro: dois anéis, um por cima do outro, e um poço no meio. Legendas em letra de máquina: CÍRCULO SUPERIOR, CÍRCULO INFERIOR, SILO.', 'board');
+      k.look('barrier', 158, 34, 'Portas blindadas', 'Duas folhas de aço da espessura de um braço, abertas só um palmo. Do outro lado, uma luz branca acende sozinha, corredor adentro.');
+      k.label(155, 33, '▼ Círculo Superior');
+    },
+  },
+  {
+    level: -2, name: 'Círculo Superior', start: { x: 160, y: 30 },
+    build(k, m) {
+      k.room(150, 24, 20, 12, 'x');
+      k.label(151, 25, 'Patamar');
+      k.hall([[160, 30], [127, 51]], 3);
+      // the ring corridor
+      k.disc(96, 72, 41, '#'); k.disc(96, 72, 39.6, 'x'); k.disc(96, 72, 36, '#'); k.disc(96, 72, 35, 'X');
+      k.label(120, 38, 'Corredor do anel');
+      silo(k);
+      k.hall([[96, 34], [96, 56]], 3);
+      k.label(86, 54, 'Galeria do silo');
+      k.look('statue', 96, 66, 'O foguete', 'No fundo do poço, de pé, um foguete branco, liso, mais alto que qualquer prédio da Zona. Na fuselagem, a árvore de novo. Andaimes por toda a volta.');
+      k.label(90, 89, '▼ Círculo Inferior');
+      // dormitories for five thousand: rows and rows of empty bunks
+      k.room(58, 6, 76, 24, 'N'); k.hall([[96, 29], [96, 34]], 3);
+      k.label(60, 7, 'Dormitórios');
+      for (let y = 9; y < 27; y += 4) for (let x = 61; x < 131; x += 5) k.P('bed', x, y);
+      k.look('bed', 70, 13, 'Cinco mil camas', 'Beliches arrumados, lençóis dobrados, travesseiros com poeira de anos. Ninguém nunca dormiu aqui. Num deles, só num, o lençol está amassado e morno.');
+      k.room(12, 56, 38, 24, 'I'); k.hall([[49, 68], [58, 68]], 3);
+      k.label(14, 57, 'Refeitório');
+      for (let y = 60; y < 78; y += 4) { k.P('table', 18, y); k.P('table', 28, y); k.P('table', 38, y); }
+      k.look('counter', 44, 58, 'Balcão de servir', 'Bandejas empilhadas, talheres em caixas lacradas. Na despensa ao lado, latas que ainda estão boas: comida para meses, para muita gente.');
+      k.room(28, 102, 32, 18, 'I'); k.hall([[69, 99], [56, 108]], 3);
+      k.label(30, 103, 'Enfermaria');
+      for (const [t, x, y] of [['bed', 32, 106], ['bed', 36, 106], ['bed', 40, 106], ['cabinet', 54, 104], ['sink', 50, 104]]) k.P(t, x, y);
+      k.clue(46, 114, 'Num armário de remédios trancado: ampolas, ataduras, comprimidos nos frascos de fábrica. Dá para tratar uma Arca inteira por uma estação.');
+      k.room(74, 118, 44, 20, 'x'); k.hall([[96, 110], [96, 119]], 3);
+      k.label(76, 119, 'Armazém');
+      for (let x = 78; x < 114; x += 5) { k.P('crate', x, 122); k.P('barrel', x, 128); k.P('sack', x + 2, 133); }
+      k.room(134, 102, 26, 16, 'x'); k.hall([[123, 99], [138, 110]], 3);
+      k.label(136, 103, 'Incinerador');
+      k.P('generator', 150, 106); k.P('ashpit', 144, 112);
+      k.clue(152, 113, 'Na cinza do incinerador, fivelas, óculos e dentes. Muitos. Pequenos.');
+      k.room(146, 60, 36, 24, 'I'); k.hall([[134, 72], [147, 72]], 3);
+      k.label(148, 61, 'Ponte de Comando');
+      for (const [t, x, y] of [['terminal', 152, 64], ['terminal', 158, 64], ['console', 164, 64], ['console', 170, 64], ['chair', 156, 70], ['chair', 166, 70], ['satellite', 178, 62]]) k.P(t, x, y);
+      k.look('skeleton', 164, 76, 'O homem de smoking', 'Um esqueleto vestido de smoking, gravata-borboleta ainda no lugar, caído sobre a mesa de comando. Um revólver no chão, perto da mão.');
+      k.clue(162, 78, 'O diário de bordo, aberto na última página: o Éden fechou as portas antes de a cidade chegar. Lá embaixo, "o projeto" continuaria sozinho. Depois, só uma linha: "Que eles nos perdoem."');
+    },
+  },
+  {
+    level: -3, name: 'Círculo Inferior', start: { x: 96, y: 87 },
+    build(k, m) {
+      silo(k);
+      k.label(86, 54, 'Galeria (luz azul)');
+      k.look('statue', 96, 70, 'A base do foguete', 'Daqui se vê o pé do foguete, preso em braços de aço, e cabos grossos que descem até a Sala de Controle. Um zumbido baixo enche o poço.');
+      // N: control room with the launch countdown
+      k.hall([[96, 55], [96, 40]], 3); k.room(76, 22, 40, 19, 'I');
+      k.label(78, 23, 'Sala de Controle');
+      for (const [t, x, y] of [['terminal', 80, 26], ['terminal', 86, 26], ['console', 92, 26], ['console', 100, 26], ['terminal', 106, 26], ['chair', 90, 30], ['chair', 102, 30]]) k.P(t, x, y);
+      k.look('console', 96, 32, 'Contagem do lançamento', 'Um painel com um botão sob tampa de vidro. Apertar começa uma contagem de dez minutos: o foguete sobe, e quem estiver dentro dele vai junto, para onde Mimir quis.');
+      // NE: genetics lab
+      k.hall([[108, 60], [126, 44]], 3); k.room(120, 24, 36, 22, 'I');
+      k.label(122, 25, 'Laboratório de Genética');
+      for (const [t, x, y] of [['tank', 126, 30], ['tank', 132, 30], ['tank', 138, 30], ['terminal', 148, 28], ['table', 130, 38], ['table', 142, 38]]) k.P(t, x, y);
+      k.clue(144, 40, 'Fichas de experimento, uma por criança, com fotos e números. Ômega, Alfa, Ômega, Ômega. Algumas fichas têm o nome de gente da sua Arca.');
+      // E: cryonics, three assistants asleep in the ice
+      k.hall([[113, 72], [140, 72]], 3); k.room(138, 60, 32, 24, 'I');
+      k.label(140, 61, 'Criônica');
+      for (const [x, y] of [[146, 66], [154, 66], [162, 66]]) k.P('capsule', x, y);
+      k.look('capsule', 154, 76, 'Cápsulas de gelo', 'Três cápsulas geladas, com gente de verdade dentro, de olhos fechados. As plaquetas dizem REODOR, SOLAN e REDIC. A quarta está aberta e vazia: MELVIND.');
+      // SE: the nursery
+      k.hall([[108, 84], [128, 102]], 3); k.room(122, 96, 36, 22, 'N');
+      k.label(124, 97, 'Berçário');
+      for (let x = 126; x < 154; x += 5) { k.P('cage', x, 100); k.P('cage', x, 110); }
+      k.clue(140, 114, 'Relatórios presos nas grades: "Grupo Ômega — resposta a estímulo: agressiva. Sonar: funcional. Recomendação: manter separados do Grupo Alfa." O último foi escrito ontem.');
+      // S: cells
+      k.hall([[96, 89], [96, 106]], 3); k.room(76, 104, 40, 16, 'x');
+      k.label(78, 105, 'Ala de Celas');
+      for (let x = 80; x < 112; x += 6) k.P('cage', x, 110);
+      k.look('chain', 98, 116, 'Celas abertas', 'Grades arrancadas de dentro para fora. No chão, marcas de garras e um rastro que vai para o escuro do poço.');
+      // SW: crematorium
+      k.hall([[84, 84], [62, 104]], 3); k.room(38, 98, 28, 16, 'x');
+      k.label(40, 99, 'Crematório');
+      k.P('ashpit', 46, 106); k.P('generator', 56, 104);
+      // W: the scientists' quarters
+      k.hall([[79, 72], [52, 72]], 3); k.room(22, 60, 32, 24, 'N');
+      k.label(24, 61, 'Aposentos dos cientistas');
+      for (const [t, x, y] of [['bed', 26, 64], ['bed', 26, 70], ['bed', 26, 76], ['books', 44, 63], ['rug', 36, 72], ['table', 40, 76]]) k.P(t, x, y);
+      k.look('photo', 48, 66, 'A foto na mesa', 'Uma fotografia: um velho de jaleco, rindo, com um grupo de jovens. Atrás, à caneta: "Equipe Mimir — Delta". O velho tem o rosto do Ancião da sua Arca.', 'photo');
+      // NW: the reactor, and the emergency way out past it
+      k.hall([[84, 60], [64, 42]], 3); k.room(34, 22, 32, 24, 'x');
+      k.label(36, 23, 'Reator');
+      k.look('generator', 48, 32, 'O reator', 'Uma cúpula de metal quente que zumbe. O ar aqui arde na pele: Podridão 3 para quem ficar.');
+      k.P('gauge', 40, 26); k.P('valve', 58, 26); k.P('pipe', 60, 40);
+      k.hall([[36, 30], [12, 30], [12, 12]], 3); k.room(4, 4, 16, 10, 'x');
+      k.label(5, 5, 'Saída de emergência');
+      k.P('ladder', 11, 6);
+      // the traps of the floor
+      k.clue(96, 47, 'Placas de metal no chão do corredor, com fios por baixo: um choque para quem pisa sem o cartão.');
+      k.clue(120, 72, 'Bicos de gás nas paredes da passagem e um aviso de máscara obrigatória.');
+    },
+  },
+];
+CLUTTER['esp_delta:-1'] = [['debris', 'paper', 'bone', 'tire'], 0.01];
+CLUTTER['esp_delta:-2'] = [['paper', 'cup', 'plate', 'helmet'], 0.008];
+CLUTTER['esp_delta:-3'] = [['paper', 'wire', 'bottle', 'debris'], 0.01];

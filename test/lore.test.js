@@ -78,3 +78,25 @@ test('special zone: cast placed hidden, players get the story without secrets', 
   await emit(gm, 'lore:moment', { id: 'hawk' });
   assert.equal((await heard).id, 'hawk');
 });
+
+test('Centro de Comando Delta: four floors, the cast hidden below, the story for players', async () => {
+  const gm = connect(), pl = connect();
+  const room = await emit(gm, 'room:create', { name: 'GM' });
+  await emit(gm, 'room:join', room);
+  await emit(pl, 'room:join', { code: room.code, name: 'Vanja' });
+  const opened = await emit(gm, 'sector:generate', { env: 'esp_delta', open: true });
+  assert.ok(opened.ok, JSON.stringify(opened));
+  const gst = await new Promise((r) => { gm.once('state', r); emit(gm, 'chat', { text: '.' }); });
+  assert.deepEqual(gst.sector.floors.map((f) => f.level).sort(), [-1, -2, -3, 0]);
+  assert.ok(!gst.tokens.some((t) => t.loreNpc), 'nobody waits at the gate');
+  const waitDeep = nextState(gm, (st) => st.tokens.some((t) => t.loreNpc));
+  assert.ok((await emit(gm, 'sector:floor', { op: 'switch', index: 3 })).ok !== false);
+  const deep = await waitDeep;
+  const cast = deep.tokens.filter((t) => t.loreNpc);
+  assert.equal(cast.length, 4, 'Retzius, Ômegas, Titã and Melvind on the Lower Circle');
+  assert.ok(cast.every((t) => t.hidden && t.level === -3));
+  const p = await emit(pl, 'lore:get', {});
+  assert.equal(p.lore?.name, 'Centro de Comando Delta', JSON.stringify(p));
+  assert.ok(!p.lore.gm);
+  gm.close(); pl.close();
+});

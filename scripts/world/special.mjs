@@ -429,3 +429,57 @@ export const SPECIAL_DRESSING = {
     for (const [x, y] of [[90, 30], [150, 30], [120, 116], [170, 110], [60, 120]]) D.put('reeds', x, y, { r: 4, water: true });
   },
 };
+
+// ------------------------------------------- Centro de Comando Delta (Éden)
+// The end of the Éden trail (book ch. "Projeto Éden"): a steel gate in a
+// cliff face, with a card reader and a camera, a sentry booth, an old road of
+// wrecks. Everything else is underground (special-floors.mjs).
+SPECIAL_NAMES.esp_delta = ['Portão do Éden', 'Guarita', 'Garagem de fora', 'Torre de rádio', 'Casa de bombas', 'Acampamento de catadores', 'Posto de controle', 'Respiros do abrigo'];
+SPECIAL_LAYOUTS.esp_delta = function (m, names) {
+  const env = 'esp_delta';
+  // the cliff: bedrock across the north, ragged, with scree at its foot
+  const cliff = (x) => 26 + Math.round(m.noise(x, 0, 9) * 10);
+  m.fill(0, 0, 192, 144, (x, y) => {
+    const c = cliff(x);
+    if (y < c) return m.put(x, y, 'X');
+    if (y < c + 3) return m.put(x, y, m.chance(0.5) ? 'r' : 's');
+    const n = m.noise(x, y, 5);
+    m.put(x, y, n > 0.72 ? 'T' : n > 0.6 ? '"' : n > 0.45 ? ';' : n < 0.2 ? 'd' : ',');
+  });
+  // the apron in front of the gate, cut square into the rock
+  m.fill(82, 22, 29, 22, (x, y) => m.put(x, y, y < 30 ? (x < 84 || x > 108 ? 'X' : '#') : 'x'));
+  for (let x = 90; x <= 102; x++) m.put(x, 30, 'm');
+  for (let x = 84; x <= 108; x++) if (m.get(x, 29) !== '#') m.put(x, 29, '#');
+  m.road([[96, 143], [96, 110], [92, 80], [96, 44]], 6, { mark: false });
+  m.path([[96, 96], [140, 108]], 2, '.');
+  m.path([[92, 70], [66, 62]], 2, '.');
+  m.path([[100, 52], [134, 56]], 2, '.');
+  for (const [x, y] of [[150, 44], [160, 40], [168, 48]]) m.fill(x - 3, y - 3, 7, 7, (xx, yy) => m.put(xx, yy, Math.hypot(xx - x, yy - y) < 3 ? 'x' : m.get(xx, yy)));
+  const out = [
+    landmark(m, names[0], 84, 22, 25, 14, { x: 96, y: 34 }, { x: 92, y: 32 }),
+    m.building({ env, name: names[1], x: 104, y: 38, w: 9, h: 7, wall: '#', floor: 'x', door: 'w', props: ['console', 'chair', 'lamp'] }),
+    m.building({ env, name: names[2], x: 54, y: 54, w: 16, h: 11, wall: '#', floor: '_', door: 'e', windows: false, props: ['tire', 'engine', 'toolbox', 'barrel'] }),
+    m.building({ env, name: names[3], x: 134, y: 50, w: 10, h: 10, wall: '#', floor: 'x', door: 'w', props: ['antenna', 'console', 'battery'] }),
+    m.building({ env, name: names[4], x: 40, y: 92, w: 12, h: 9, wall: 'B', floor: 'x', door: 'e', props: ['pump', 'pipe', 'valve'] }),
+    m.building({ env, name: names[5], x: 136, y: 102, w: 14, h: 10, wall: 'W', floor: 'N', door: 'w', props: ['bedroll', 'firebarrel', 'sack', 'pan'] }),
+    m.building({ env, name: names[6], x: 104, y: 112, w: 12, h: 8, wall: '#', floor: 'x', door: 'w', props: ['sign', 'barrel', 'crate'] }),
+    landmark(m, names[7], 146, 36, 26, 16, { x: 158, y: 44 }, { x: 152, y: 37 }),
+  ];
+  secretLabel(m, 88, 34, 'O cartão abre o portão; a câmera vigia');
+  secretLabel(m, 150, 50, 'Os respiros sopram ar quente de muito fundo');
+  return { out, start: { x: 96, y: 142 }, stairs: { x: 96, y: 33 } };
+};
+
+SPECIAL_DRESSING.esp_delta = function (D, m) {
+  D.spot('terminal', 88, 31, 'Leitor de cartão', 'Uma caixa de aço fosco na rocha, ao lado do portão, com uma fenda estreita e uma luzinha vermelha que ainda acende. Sobre ela, gravado no metal: uma árvore estilizada.', null, { v: 1 });
+  D.spot('scope', 104, 31, 'A câmera', 'Uma lente presa na rocha, acima do portão. Quando alguém se aproxima, ela gira devagar, com um zumbido, e acompanha.', null, { v: 1 });
+  D.spot('plaque', 96, 33, 'Placa do portão', 'Letras em relevo, meio cobertas de musgo: CENTRO DE COMANDO DELTA. Embaixo, menor: ACESSO SOMENTE COM CREDENCIAL.', 'board', { v: 1 });
+  D.spot('skeleton', 110, 47, 'O último vigia', 'Um esqueleto de farda dentro da guarita, cabeça sobre o painel. No crachá, o mesmo desenho de árvore. Não morreu de ferimento.', null, { v: 1, inside: true });
+  D.spot('vent', 158, 42, 'Respiro na encosta', 'Uma grade no chão sopra um ar quente e seco que cheira a máquina limpa. Encostando o ouvido, um ronco grave, constante, lá do fundo.', null, { v: 1 });
+  D.spot('sign', 96, 108, 'Placa da estrada', 'Uma placa de aço caída: ÁREA DE SEGURANÇA. VEÍCULOS AUTORIZADOS. Alguém riscou por cima, com faca: "NINGUÉM VOLTA".', null, { v: 2 });
+  D.spot('firebarrel', 131, 106, 'Fogueira dos catadores', 'Cinzas de semanas. Os catadores acampavam aqui esperando o portão abrir. Em volta, latas abertas e um mapa rasgado da encosta.', null, { v: 1 });
+  for (const [x, y] of [[150, 44], [160, 40], [168, 48]]) D.put('vent', x, y, { r: 1, v: 1 });
+  D.wrecks([['car', 94, 60, 8], ['truck', 99, 74, 9], ['car', 90, 88, 7], ['bus', 100, 98, 9], ['car', 93, 126, 8]]);
+  for (const [x, y] of [[80, 40], [114, 52], [70, 80], [120, 90], [60, 120], [150, 130], [30, 60], [176, 80]]) D.put(m.pick(['skeleton', 'bone', 'skull', 'stone', 'stump']), x, y, { r: 3 });
+  D.trail([[96, 40], [96, 50]], ['debris', 'bone'], 4);
+};

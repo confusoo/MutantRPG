@@ -98,6 +98,7 @@ const PLACES = {
   esp_culto_nova: { beds: [{ f: 700, v: 0.07, lfo: 0.1, lfoDepth: 0.04 }], hums: [[38, 0.05], [41, 0.03]], every: [['pig', 6, 16], ['chant', 20, 45], ['steam', 18, 40], ['crow', 20, 50]] },
   esp_helldrivers: { beds: [{ f: 600, v: 0.08, lfo: 0.06, lfoDepth: 0.03 }, { type: 'bandpass', f: 220, q: 0.8, v: 0.04 }], hums: [], every: [['motor', 5, 14], ['shout', 6, 15], ['clank', 8, 18]] },
   esp_castelo: { beds: [{ f: 300, v: 0.14, lfo: 0.12, lfoDepth: 0.07 }], hums: [], every: [['creak', 6, 15], ['gull', 12, 30], ['drip', 5, 12], ['clank', 15, 35]] },
+  esp_delta: { beds: [{ f: 260, v: 0.1, lfo: 0.04, lfoDepth: 0.04 }], hums: [[50, 0.035], [100, 0.012, 'triangle']], every: [['drip', 6, 15], ['clank', 18, 40], ['steam', 25, 60]] },
   arca: { beds: [{ f: 450, v: 0.05 }], hums: [], every: [['child', 15, 40], ['clank', 12, 30], ['crow', 25, 60]] },
   pantano: { beds: [{ f: 380, v: 0.08, lfo: 0.07, lfoDepth: 0.03 }], hums: [], every: [['drip', 4, 10], ['splash', 15, 35], ['pump', 30, 60]] },
   mata_morta: { beds: [{ f: 600, v: 0.07, lfo: 0.05, lfoDepth: 0.04 }], hums: [], every: [['bell', 30, 70], ['crow', 15, 40]] },
@@ -155,6 +156,9 @@ const MOMENT = {
   explosion() { burst({ a: 0.005, d: 2.2, v: 0.3, type: 'lowpass', f: 900, f2: 60 }); tone({ type: 'sine', f: 55, f2: 30, d: 1.5, v: 0.25 }); },
   lurch() { tone({ type: 'sawtooth', f: 55, f2: 35, a: 0.4, d: 3, v: 0.14 }); SOUND.creak(); setTimeout(() => SOUND.splash(), 1500); },
   horn() { tone({ type: 'sawtooth', f: 196, a: 0.15, d: 1.4, v: 0.08 }); tone({ type: 'sawtooth', f: 247, a: 0.15, d: 1.4, v: 0.05 }); },
+  gate() { tone({ type: 'square', f: 880, d: 0.15, v: 0.05 }); setTimeout(() => tone({ type: 'sawtooth', f: 50, f2: 70, a: 0.4, d: 3.5, v: 0.12 }), 400); },
+  sonar() { for (let i = 0; i < 8; i++) setTimeout(() => tone({ type: 'sine', f: 2400 + (i % 3) * 300, d: 0.05, v: 0.05 }), 300 + i * 260); },
+  countdown() { for (let i = 0; i < 4; i++) setTimeout(() => tone({ type: 'sawtooth', f: 220, f2: 330, a: 0.3, d: 1.2, v: 0.07 }), i * 1400); },
 };
 export function playMoment(id) {
   init();

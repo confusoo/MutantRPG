@@ -315,6 +315,39 @@ export const LORE = {
     rumors: [{ text: 'A torre de retransmissão capta uma transmissão de emergência que repete números. Falta um aparelho para ouvir inteira.', points: 'esp_helldrivers' }],
     gm: { situation: 'Setor de mistério; parte do fio do 047 (campanha do mestre).', npcs: [], events: ['Uma máquina liga sozinha.'], eden: 'A torre pode receber a transmissão do Toca-fitas em pedaços, sem as coordenadas.' },
   },
+
+  // the end of the Éden trail (book: Projeto Éden). Only reached with the three
+  // artifacts: the Toca-fitas gives the coordinates, the Câmera shows that
+  // Delta is the Éden, the Cartão opens the gate. Maps: scripts/world/special*.mjs
+  esp_delta: {
+    name: 'Centro de Comando Delta',
+    landmark: { name: 'O portão na rocha', seen: 'Uma encosta de pedra cinza e, cortado nela, um retângulo de aço liso demais para a Zona. Uma estrada de carros mortos leva até ele.' },
+    arrival: 'O ar fica limpo de repente. A estrada termina num pátio de concreto diante de um portão de aço na rocha. Uma luzinha vermelha pisca num leitor, e lá em cima uma câmera gira, devagar, e olha para vocês.',
+    goal: 'Entrar no Éden, descobrir o que o Projeto fez com o mundo e com vocês, e decidir o que fazer com isso.',
+    objectives: ['Abrir o portão com o cartão', 'Atravessar o túnel e a garagem', 'Explorar o Círculo Superior e achar o diário de bordo', 'Descer ao Círculo Inferior e encontrar a Dra. Retzius', 'Escolher: subir no foguete ou voltar para a Arca com o que aprenderam'],
+    rumors: [
+      { text: 'Os catadores que esperavam no portão falavam de uma usina de água limpa num lago, que bebe da mesma fonte que a montanha.', points: 'esp_estacao' },
+      { text: 'Um rádio na torre ainda chama, de vez em quando, a Arca que os Helldrivers saquearam primeiro.', points: 'esp_helldrivers' },
+    ],
+    gm: {
+      situation: 'O Éden: o abrigo do Projeto Mimir. O portão abre com o cartão (a câmera reconhece quem o porta). Túnel de 200 m com carros de quem chegou tarde, garagem, portas blindadas. Círculo Superior: corredor em anel, dormitórios para 5000 nunca usados, refeitório, enfermaria, armazém, incinerador e a Ponte de Comando com o homem de smoking e o diário de bordo. Escada (cartão) desce 30 m ao Círculo Inferior, de luz azul e logotipos de Mimir: Sala de Controle (contagem de 10 min do foguete), Laboratório de Genética, Criônica (três assistentes congelados), Berçário, Ala de Celas, Crematório, aposentos dos cientistas com a foto do Ancião, Reator (Podridão 3) e saída de emergência. Armadilhas: choque, gás e micro-ondas nos corredores. O foguete fica no poço central. Final: subir no foguete com a Dra. Retzius, ou voltar para casa com o saber do Éden (+2D6 em Tecnologia e em Cultura).',
+      npcs: [
+        { name: 'Dra. Retzius', role: 'última cientista do Projeto', where: 'Sala de Controle, Círculo Inferior', wants: 'Terminar o projeto: lançar o foguete com os melhores espécimes. Fala com calma e acha que os PJs são dela.', token: { x: 96, y: 34, level: -3, icon: 'oracle', attrs: [3, 4, 5, 3], skills: { shoot: 3, comprehend: 5, heal: 4, move: 2 }, gear: 'Traje de proteção (proteção 3), pistola maser (artefato)' } },
+        { name: 'Ômegas', role: 'dez mutantes de escamas cinza, com sonar', where: 'Soltos no Círculo Inferior; ninho no Berçário', wants: 'Caçar no escuro. Obedecem a Retzius enquanto ela estiver viva.', token: { x: 140, y: 106, level: -3, icon: 'beast', attrs: [5, 4, 2, 1], skills: { fight: 3, scout: 3, move: 3 }, gear: 'Garras (dano 2), armadura 6', mutations: 'Parasita, Sonar' } },
+        { name: 'Titã', role: 'lesma de três metros', where: 'Reator', wants: 'Comer o que chegar perto. Ninguém sabe por que ela não morre da Podridão.', token: { x: 46, y: 38, level: -3, icon: 'beast', attrs: [10, 2, 1, 1], skills: { fight: 5 } } },
+        { name: 'Endel', role: 'mutante Alfa escondido', where: 'Dormitórios, Círculo Superior', wants: 'Fugir do Éden. Conhece os corredores e as armadilhas; troca isso por uma saída.', token: { x: 72, y: 12, level: -2, icon: 'arkmutant', attrs: [3, 4, 4, 4], skills: { sneak: 3, scout: 3, move: 3 } } },
+        { name: 'Melvind', role: 'assistente acordado', where: 'Criônica', wants: 'Acordar os colegas congelados. Tem medo da Retzius e dos Ômegas.', token: { x: 150, y: 76, level: -3, icon: 'chronicler', attrs: [2, 3, 4, 3], skills: { comprehend: 3, heal: 2 } } },
+      ],
+      events: [
+        'O portão abre e uma voz gravada dá boas-vindas "aos convocados do Projeto Éden". Um minuto depois, ele fecha sozinho.',
+        'As luzes do corredor apagam. No escuro, cliques ritmados: os Ômegas usam sonar. Quem estiver com lanterna é visto primeiro.',
+        'Endel aparece entre os beliches e pede para ir junto. Ele sabe onde estão as armadilhas.',
+        'A Dra. Retzius fala pelos alto-falantes, chamando os PJs pelo número das fichas.',
+        'Alguém aperta o botão: a contagem de dez minutos começa e o poço se enche de vapor.',
+      ],
+      eden: 'Fim da trilha: aqui chegam o Toca-fitas (coordenadas), a Câmera (o portão) e o Cartão (as portas). A foto nos aposentos dos cientistas revela que o Ancião foi da Equipe Mimir. Voltar para a Arca dá +2D6 em Tecnologia e em Cultura (painel 🧭 Campanha, aba Éden).',
+    },
+  },
 };
 
 // the Compêndio da Zona I places (compendium-lore.js) share the same shape

@@ -219,3 +219,14 @@ export const DEEP = {
   ruinas_encobertas: [['No banco de sementes, uma gaveta etiquetada "para depois" está trancada. A chave está colada embaixo.', '']],
   ruinas_intactas: [['Na ala subterrânea, o registro de transferências mostra o paciente 047 levado de madrugada por homens de jaleco com o logotipo de Mimir: uma árvore estilizada.', ''], ['No morgue, uma gaveta tem a etiqueta "047" e está vazia, com a porta por dentro arranhada.', '']],
 };
+
+STORIES.esp_delta = [
+  ['plaque', 'Riscos na rocha', 'Ao pé do portão, centenas de riscos na pedra, contando dias. Quem esperou aqui desistiu depois de dois anos.'],
+  ['journal', 'Livro da guarita', 'Na guarita, o livro de entradas. As últimas linhas são nomes e mais nomes, com "NEGADO" escrito ao lado de cada um.'],
+  ['toolbox', 'Ordem de serviço', 'Na garagem de fora, uma ordem de serviço: "Blindar os caminhões. Ninguém sai depois do fechamento."'],
+  ['radio', 'Frequência anotada', 'Na torre de rádio, uma frequência escrita a lápis na parede, e embaixo: "Alfa, Bravo, Charlie, Delta, Echo. Só Delta respondeu."'],
+  ['pipe', 'Água filtrada', 'Na casa de bombas, canos que descem para dentro da montanha. A água que sai deles é limpa, sem Podridão nenhuma.'],
+  ['bedroll', 'Bilhete de catador', 'No acampamento, um bilhete preso numa lata: "A câmera olha para a gente. Se alguém tem o cartão, entra. Se não tem, apodrece aqui."'],
+  ['sign', 'Ordem de tiro', 'No posto de controle, uma ordem pregada na parede: "Após o fechamento, ninguém se aproxima do portão. Atirar sem aviso."'],
+  ['vent', 'Ar de máquina', 'Nos respiros, o ar quente traz um cheiro de hospital. Lá embaixo, ainda tem alguém mantendo as máquinas ligadas.'],
+];
