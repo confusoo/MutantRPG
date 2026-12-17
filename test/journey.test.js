@@ -107,11 +107,11 @@ test('the road is long enough to drive and open from end to end', () => {
 });
 
 
-import { registerJourney } from './journey.js';
+import { registerJourney, playerView, sweepRoad, roadGuard, pending } from '../journey.js';
 function setup(){
  const r=room(true), h={};
  r.sectors.a.journey={manifest:[{id:'p1'},{id:'p2'}],to:'campo'};
- r.tokens.car.x=18;
+ r.tokens.car.x=18; r.sectors.b={id:'b',name:'B',cols:10,rows:10,tiles:'.'.repeat(100),start:{x:1,y:1}};
  const j=registerJourney((k,opt,f)=>h[k]=f,{broadcast(){},addLog(){},sectors:{openEnv:()=> 'b',switchTo:(r,id)=>r.map.sectorId=id}});
  return {r,h,j};
 }
@@ -173,4 +173,135 @@ test('live: the group drives the road and arrives at the destination', async () 
   } finally {
     gm.close(); pl.close(); srv.kill();
   }
+});
+
+// ---- PR A: approval, privacy, one debit, recovery ----
+function handlers(r, extra = {}) {
+  const h = {}, logs = [];
+  let n = 0;
+  registerJourney((k, _o, f) => (h[k] = f), {
+    broadcast() {}, addLog: (_r, l) => logs.push(l.args?.text || l.text), uid: () => 'id' + ++n,
+    sectors: { hasEnv: () => false, openEnv: () => 'b', switchTo: (rm, id) => { rm.map.sectorId = id; } }, ...extra,
+  });
+  return { h, logs };
+}
+const gmP = { id: 'gm', isGM: true }, pl = (id) => ({ id, name: id });
+function foot() {
+  const r = room(false);
+  r.map.sectorId = 'a';
+  r.players = { p1: {}, p2: {}, gm: {} };
+  return r;
+}
+const propose = (h, r, who = 'p1') => h['journey:propose'](r, pl(who), { env: 'campo' });
+
+test('a request is repeated safely and approved only with the revision the GM saw', () => {
+  const r = foot(), { h } = handlers(r);
+  const a = propose(h, r), b = propose(h, r);
+  assert.ok(a.id && b.existing && b.id === a.id);
+  const pend = h['journey:pending'](r, gmP).proposals[0];
+  assert.equal(pend.changed, false);
+  assert.match(h['journey:go'](r, gmP, { id: a.id }).error, /Revise/); // no revision, no approval
+  r.sheets.p2.res.grub = 11; // something changed after the GM looked
+  const stale = h['journey:go'](r, gmP, { id: a.id, rev: pend.quote.rev });
+  assert.ok(stale.changed && stale.error);
+  assert.equal(r.sheets.p1.res.grub, 12, 'nothing was charged');
+  const fresh = h['journey:pending'](r, gmP).proposals[0];
+  assert.ok(h['journey:go'](r, gmP, { id: a.id, rev: fresh.quote.rev }).ok);
+});
+
+test('two GM tabs approving the same request pay once and make one road', () => {
+  const r = foot(), { h } = handlers(r);
+  const { id } = propose(h, r);
+  const rev = h['journey:pending'](r, gmP).proposals[0].quote.rev;
+  const first = h['journey:go'](r, gmP, { id, rev });
+  r.map.sectorId = 'a'; // the second tab still sees the old map
+  const second = h['journey:go'](r, gmP, { id, rev });
+  assert.ok(first.ok && second.ok && second.already);
+  assert.equal(second.tripId, first.tripId);
+  assert.equal(Object.values(r.sectors).filter((s) => s.journey).length, 1);
+  const q = quote(foot(), 'campo');
+  assert.equal(r.sheets.p1.res.grub, 12 - q.walkers[0].grub, 'one debit');
+});
+
+test('requests expire when the map changes or a fight starts', () => {
+  const r = foot(), { h } = handlers(r);
+  propose(h, r);
+  r.table = { fight: {} };
+  assert.equal(pending(r).length, 0);
+  r.table = {};
+  propose(h, r);
+  r.map.sectorId = 'other';
+  assert.equal(pending(r).length, 0);
+});
+
+test('the free waiver covers payment only', () => {
+  const r = foot(), { h } = handlers(r);
+  r.sheets.p2.res.grub = 0; // payment shortage: waivable
+  assert.ok(h['journey:go'](r, gmP, { env: 'campo', free: true }).ok);
+  assert.equal(r.sheets.p1.res.grub, 12, 'waived trips are not charged');
+  const c = foot(), hc = handlers(c).h;
+  c.tokens.car = { id: 'car', x: 2, y: 3, size: 2, sector: 'a', veh: { kind: 'car', pt: 'Automóvel', bonus: 0, bonusMax: 3, prot: 3, protMax: 3, dmg: 0, res: 1, seats: 4, fuel: 3, engine: true, driver: 'p1', riders: ['p1'] } };
+  c.tokens.p1.ride = 'car';
+  const res = hc['journey:go'](c, gmP, { env: 'campo', free: true });
+  assert.match(res.error, /quebrado/); // a broken car cannot travel, free or not
+  c.tokens.car.veh.bonus = 3; c.tokens.car.veh.driver = null;
+  assert.match(hc['journey:go'](c, gmP, { env: 'campo', free: true }).error, /motorista/);
+});
+
+test('players only get their own itemized cost', () => {
+  const r = foot();
+  r.sheets.p2.res.water = 0;
+  const q = quote(r, 'campo');
+  const v1 = playerView(q, 'p1');
+  assert.deepEqual(v1.own, q.need.p1);
+  assert.equal(v1.walkers.find((w) => w.name === 'p2').grub, undefined);
+  assert.ok(v1.walkers.find((w) => w.name === 'p1').grub > 0);
+  assert.ok(!JSON.stringify(v1).includes('tem 0'), 'no detail of what p2 owns');
+  assert.ok(v1.problems.some((x) => /Alguém do grupo/.test(x)));
+  assert.equal(v1.need, undefined);
+  assert.equal(v1.from, undefined);
+});
+
+test('stranded vehicles and drops go to the origin, with fuel and condition', () => {
+  const r = foot();
+  r.sectors.a.start = { x: 3, y: 3 };
+  r.sectors.a.tiles = '.'.repeat(400);
+  const road = { id: 'rd', journey: { fromId: 'a' } };
+  r.sectors.rd = road;
+  r.tokens.bike = { id: 'bike', size: 1, sector: 'rd', x: 9, y: 9, veh: { kind: 'bicycle', pt: 'Bicicleta', bonus: 2, bonusMax: 2, fuel: 0, riders: ['p2'], driver: 'p2' } };
+  r.tokens.p2.ride = 'bike';
+  r.tokens.crate = { id: 'crate', size: 1, sector: 'rd', x: 5, y: 5, label: 'Caixa' };
+  r.tokens.car = { id: 'car', size: 2, sector: 'rd', x: 6, y: 6, veh: { kind: 'car', pt: 'Automóvel', bonus: 3, bonusMax: 3, fuel: 2.5, riders: [], driver: null } };
+  const { left } = sweepRoad(r, road, r.sectors.a);
+  assert.equal(left.length, 3);
+  for (const id of ['bike', 'crate', 'car']) assert.equal(r.tokens[id].sector, 'a');
+  assert.equal(r.tokens.car.veh.fuel, 2.5);
+  assert.equal(r.tokens.bike.veh.riders.length, 0);
+  assert.equal(r.tokens.p2.ride, undefined);
+});
+
+test('a failed arrival leaves the road playable; map switches and deletes are guarded', () => {
+  const r = foot(), { h } = handlers(r, { sectors: { hasEnv: () => false, openEnv: () => null, switchTo: (rm, id) => { rm.map.sectorId = id; } } });
+  r.sectors.rd = { id: 'rd', journey: { fromId: 'a', to: 'campo', toName: 'Campo' } };
+  r.map.sectorId = 'rd';
+  assert.match(h['journey:arrive'](r, gmP).error, /continua na estrada/);
+  assert.equal(r.map.sectorId, 'rd');
+  assert.ok(r.sectors.rd);
+  assert.ok(roadGuard(r, 'sector:switch', { id: 'a' }));
+  assert.ok(roadGuard(r, 'sector:delete', { id: 'a' }), 'origin is protected');
+  assert.ok(roadGuard(r, 'atlas:open', { open: true }));
+  assert.equal(roadGuard(r, 'atlas:open', {}), '');
+});
+
+test('arriving by road sweeps what is left and logs it once', () => {
+  const r = foot(), { h, logs } = handlers(r);
+  r.sectors.b = { id: 'b', name: 'Campo', cols: 10, rows: 10, tiles: '.'.repeat(100), start: { x: 1, y: 1 } };
+  r.sectors.a.tiles = '.'.repeat(400); r.sectors.a.start = { x: 3, y: 3 };
+  r.sectors.rd = { id: 'rd', journey: { fromId: 'a', to: 'campo', toName: 'Campo', tripId: 't1' } };
+  r.map.sectorId = 'rd';
+  r.tokens.car = { id: 'car', size: 2, sector: 'rd', x: 6, y: 6, veh: { kind: 'car', pt: 'Automóvel', bonus: 3, bonusMax: 3, fuel: 2, riders: [], driver: null } };
+  assert.ok(h['journey:arrive'](r, gmP).ok);
+  assert.equal(r.sectors.rd, undefined);
+  assert.equal(r.tokens.car.sector, 'a');
+  assert.equal(logs.filter((l) => /chega/.test(l)).length, 1);
 });
