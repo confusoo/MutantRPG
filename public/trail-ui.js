@@ -120,12 +120,52 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
       const q = r.quote, gm = getState().isGM;
       const rows = [
         ...q.vehicles.map((v) => `🚗 ${esc(v.pt)} (${v.riders.map(esc).join(', ')}): ${v.fuel ? `${v.fuel} combustível` : `${v.rations} comida por pessoa`}`),
-        ...q.walkers.map((w) => `🥾 ${esc(w.name)} a pé: ${w.grub} comida + ${w.water} água`),
+        ...q.walkers.map((w) => `🥾 ${esc(w.name)} a pé${w.grub != null ? `: ${w.grub} comida + ${w.water} água` : ''}`),
       ];
-      box.innerHTML = `<p><b>${q.legs} trecho${q.legs > 1 ? 's' : ''}</b> até ${esc(q.toName)}. A pé custa 10 vezes mais.</p><ul>${rows.map((x) => `<li>${x}</li>`).join('')}</ul>
+      const mine = !gm && q.own && (q.own.grub || q.own.water) ? `<p><b>Seu custo:</b> ${q.own.grub} comida + ${q.own.water} água</p>` : '';
+      box.innerHTML = `${mine}<p><b>${q.legs} trecho${q.legs > 1 ? 's' : ''}</b> até ${esc(q.toName)}. A pé custa 10 vezes mais.</p><ul>${rows.map((x) => `<li>${x}</li>`).join('')}</ul>
         ${q.problems.map((x) => `<p class="trail-bad">⚠ ${esc(x)}</p>`).join('')}
-        <div class="trail-row">${q.ok ? (gm ? `<button class="btn on" data-jgo="${env}">Partir</button>` : `<button class="btn on" data-jpropose="${env}">Solicitar viagem</button>`) : ''}${gm && !q.ok ? `<button class="btn" data-jgo="${env}" data-free="1">Partir assim mesmo</button>` : ''}</div>`;
+        <div class="trail-row">${q.ok ? (gm ? `<button class="btn on" data-jgo="${env}" data-rev="${esc(q.rev)}">Partir</button>` : `<button class="btn on" data-jpropose="${env}">Solicitar viagem</button>`) : ''}${gm && !q.ok && !q.invalid?.length ? `<button class="btn" data-jgo="${env}" data-free="1" data-rev="${esc(q.rev)}">Partir assim mesmo (sem cobrar)</button>` : ''}</div>`;
     });
+  }
+
+  // a key per departure click-through: a double click or a second GM tab cannot pay twice
+  const keys = {};
+  const tripKey = (env) => (keys[env] ||= `${env}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
+
+  // requests waiting for the GM (and the requester's own, with a withdraw button)
+  const card = document.createElement('div');
+  card.id = 'trip-card';
+  card.hidden = true;
+  $('#mapwrap').appendChild(card);
+  card.addEventListener('click', (e) => {
+    const d = e.target.closest('button')?.dataset;
+    if (d?.tapprove) act('journey:go', { id: d.tapprove, rev: d.rev }).then((r) => { if (r?.error) pollTrips(true); });
+    else if (d?.treject) act('journey:reject', { id: d.treject });
+    else if (d?.twithdraw) act('journey:withdraw', { id: d.twithdraw });
+  });
+  let tripSig = '', tripBusy = false;
+  function pollTrips(force) {
+    const st = getState(), list = st.campaign?.journeyProposals || [];
+    const sig = list.map((x) => x.id).join();
+    if (!list.length) { card.hidden = true; tripSig = ''; return; }
+    if (!force && sig === tripSig && Date.now() - (pollTrips.at || 0) < 4000) return;
+    if (tripBusy) return;
+    tripBusy = true; tripSig = sig; pollTrips.at = Date.now();
+    send('journey:pending', {}).then((r) => {
+      tripBusy = false;
+      const rows = (r?.proposals || []).filter((x) => st.isGM || x.mine);
+      card.hidden = !rows.length;
+      card.innerHTML = rows.map((x) => {
+        const q = x.quote, gm = getState().isGM;
+        const costs = q ? [...q.vehicles.map((v) => `🚗 ${esc(v.pt)}: ${v.fuel ? v.fuel + ' combustível' : v.rations + ' comida/pessoa'}`), ...q.walkers.map((w) => `🥾 ${esc(w.name)}${w.grub != null ? ` ${w.grub}🍖 ${w.water}💧` : ''}`)] : [];
+        const party = (x.party || []).map((m) => `${esc(m.name)}${m.online ? '' : ' (offline)'}`).join(', ');
+        return `<div class="trip-row"><b>🛣 ${esc(x.byName)}${x.byOnline === false ? ' (offline)' : ''} pede viagem para ${esc(x.toName)}</b>
+          ${q ? `<small>${q.legs} trecho(s)${party ? ' · ' + party : ''}</small><ul>${costs.map((c) => `<li>${c}</li>`).join('')}</ul>${q.problems.map((m) => `<p class="trail-bad">⚠ ${esc(m)}</p>`).join('')}` : `<p class="trail-bad">${esc(x.error || '')}</p>`}
+          ${x.changed && x.diff?.length ? `<p class="trail-bad">Mudou desde o pedido: ${x.diff.map(esc).join(' · ')}</p>` : ''}
+          <div class="trail-row">${gm ? `<button class="btn on" data-tapprove="${x.id}" data-rev="${esc(q?.rev || '')}"${q?.ok ? '' : ' disabled'}>Aprovar</button><button class="btn" data-treject="${x.id}">Recusar</button>` : `<button class="btn" data-twithdraw="${x.id}">Retirar pedido</button>`}</div></div>`;
+      }).join('');
+    }).catch(() => { tripBusy = false; });
   }
 
   // on the road: how far, and who can cut the trip short
@@ -154,7 +194,8 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
     else if (d.cell) { sel = sel === d.cell ? null : d.cell; render(); }
     else if (d.tx === 'go') act('atlas:open', { env: d.env, open: true }).then((r) => r?.ok && toast('O grupo chegou.'));
     else if (d.jq) quoteTrip(d.jq);
-    else if (d.jgo) act('journey:go', { env: d.jgo, free: d.free === '1' }).then((r) => { if (r?.error) toast(r.error); else panel.hidden = true; });
+    else if (d.jgo) act('journey:go', { env: d.jgo, free: d.free === '1', rev: d.rev, tripKey: tripKey(d.jgo) }).then((r) => { if (r?.error) { if (r.changed) quoteTrip(d.jgo); } else panel.hidden = true; });
+
     else if (d.jpropose) act('journey:propose', { env: d.jpropose }).then((r) => { if (r?.error) toast(r.error); else { toast('Viagem solicitada ao Mestre.'); panel.hidden = true; } });
     else if (d.status) act('trail:artifact', { id: d.a, status: d.status });
     else if (d.clk) {
@@ -174,5 +215,5 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
       act('trail:cell', { x, y, [d.f]: d.f === 'rot' || d.f === 'known' ? Number(el.value) : el.value });
     }
   });
-  return { update: () => { roadBar(); if (!panel.hidden && view && getState().isGM !== (view.trail !== undefined)) load(); } };
+  return { update: () => { roadBar(); pollTrips(); if (!panel.hidden && view && getState().isGM !== (view.trail !== undefined)) load(); } };
 }
