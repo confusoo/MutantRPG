@@ -22,7 +22,7 @@ function room(withCar) {
   ensureTrail(r);
   Object.values(r.campaign.zone.cells).find((c) => c.env === 'campo').known = 1; // heard of
   if (withCar) {
-    r.tokens.car = { id: 'car', x: 2, y: 3, size: 2, sector: 'a', veh: { kind: 'car', pt: 'Automóvel', bonus: 3, bonusMax: 3, prot: 3, protMax: 3, dmg: 0, res: 1, seats: 4, fuel: 3, engine: true, driver: 'p1', riders: ['p1', 'p2'] } };
+    r.tokens.car = { id: 'car', x: 2, y: 3, size: 2, sector: 'a', veh: { kind: 'car', pt: 'Autom�vel', bonus: 3, bonusMax: 3, prot: 3, protMax: 3, dmg: 0, res: 1, seats: 4, fuel: 3, engine: true, driver: 'p1', riders: ['p1', 'p2'] } };
     r.tokens.p1.ride = r.tokens.p2.ride = 'car';
   }
   return r;
@@ -49,7 +49,7 @@ test('on foot costs ten times what the car does, per leg', () => {
 test('quote blocks what cannot go, and pay takes fuel and rations', () => {
   const r = room(true);
   r.tokens.car.veh.fuel = 0;
-  assert.match(quote(r, 'campo').problems[0], /combustível/);
+  assert.match(quote(r, 'campo').problems[0], /combust�vel/);
   r.tokens.car.veh.fuel = 2;
   const q = quote(r, 'campo');
   pay(r, q);
@@ -60,6 +60,37 @@ test('quote blocks what cannot go, and pay takes fuel and rations', () => {
   assert.equal(f.sheets.p1.res.water, 12 - fq.walkers[0].water);
   assert.ok(quote(f, 'ruinas_intactas').error, 'nobody has heard of it');
   assert.ok(quote(f, 'ruinas_intactas', true).legs >= 1);
+});
+
+test('every player gathered by a sector switch is charged, even from another floor', () => {
+  const r = room(false);
+  r.sectors.a.floors = [{ level: 0 }, { level: 1 }];
+  r.tokens.p2.level = 1;
+  const q = quote(r, 'campo');
+  assert.equal(q.walkers.length, 2);
+  assert.deepEqual(new Set(q.walkers.map((w) => w.id)), new Set(['p1', 'p2']));
+  assert.ok(pay(r, q));
+  for (const id of ['p1', 'p2']) {
+    assert.equal(r.sheets[id].res.grub, 12 - q.walkers.find((w) => w.id === id).grub);
+    assert.equal(r.sheets[id].res.water, 12 - q.walkers.find((w) => w.id === id).water);
+  }
+});
+
+test('payment is atomic when a resource changes after the quote', () => {
+  const r = room(false);
+  const q = quote(r, 'campo');
+  r.sheets.p2.res.water = 0;
+  assert.equal(pay(r, q), false);
+  assert.equal(r.sheets.p1.res.grub, 12);
+  assert.equal(r.sheets.p1.res.water, 12);
+});
+
+test('stale ride flags do not make a traveler free', () => {
+  const r = room(false);
+  r.tokens.p2.ride = 'vehicle-that-does-not-exist';
+  const q = quote(r, 'campo');
+  assert.equal(q.walkers.length, 2);
+  assert.ok(q.ok);
 });
 
 test('the road is long enough to drive and open from end to end', () => {
@@ -126,3 +157,5 @@ test('live: the group drives the road and arrives at the destination', async () 
     gm.close(); pl.close(); srv.kill();
   }
 });
+
+
