@@ -163,8 +163,8 @@ export function ensureTrail(room) {
   return c;
 }
 
-const cellOf = (c, env) => Object.entries(c.zone.cells).find(([, v]) => v.env === env);
-const nameOf = (env) => LORE[env]?.name || ENVIRONMENTS[env]?.name || env;
+export const cellOf = (c, env) => Object.entries(c.zone.cells).find(([, v]) => v.env === env);
+export const nameOf = (env) => LORE[env]?.name || ENVIRONMENTS[env]?.name || env;
 
 // learn about a place: 1 = heard of it (a "?" on the players' map), 2 = been there
 function learn(c, env, level) {
@@ -200,7 +200,7 @@ export function tickClocks(room, log) {
 export function zoneView(room, isGM) {
   const c = ensureTrail(room);
   const s = room.map ? activeSector(room) : null;
-  const here = s?.templateId || s?.env;
+  const here = s?.journey ? null : s?.templateId || s?.env;
   const cells = {};
   for (const [k, v] of Object.entries(c.zone.cells)) {
     if (isGM) { cells[k] = { ...v, name: v.env ? nameOf(v.env) : '' }; continue; }
@@ -208,7 +208,7 @@ export function zoneView(room, isGM) {
     if (!v.known && !centre) continue;
     cells[k] = { known: v.known || 0, rot: v.known === 2 ? v.rot : undefined, name: v.known && v.env ? nameOf(v.env) : '', env: v.known && v.env ? v.env : undefined, centre, note: v.note };
   }
-  const out = { cols: COLS, rows: ROWS, cells, here };
+  const out = { cols: COLS, rows: ROWS, cells, here, onRoad: !!s?.journey };
   if (!isGM) return out;
   const clocks = Object.fromEntries(Object.entries(c.clocks).map(([env, k]) => [env, { ...k, label: CLOCKS[env]?.label, days: CLOCKS[env]?.days, name: nameOf(env) }]));
   return {
@@ -228,7 +228,7 @@ export function registerTrail(on, { broadcast, addLog, emitRoom }) {
     hooked = true;
     sectorHooks.afterSwitch.push((room, _from, to) => {
       const env = to?.templateId || to?.env;
-      if (env) { arrive(room, env, log(room)); emitRoom(room, 'trail:changed', {}); }
+      if (env && !to.journey) { arrive(room, env, log(room)); emitRoom(room, 'trail:changed', {}); }
     });
     dayHooks.push((room) => tickClocks(room, log(room)));
   }

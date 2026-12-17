@@ -9,8 +9,8 @@
 // step: ms per square when walked with keys/joystick (default VEH_STEP_MS);
 // boats are slow, oars slowest.
 export const VEHICLES = {
-  car: { pt: 'Automóvel', bonus: 3, armor: 3, res: 1, seats: 5, fuel: 1, size: 2, motor: true, tank: 6,
-    note: 'Carcaça da Velha Era que voltou a rodar. Leva cinco.' },
+  car: { pt: 'Automóvel', bonus: 3, armor: 3, res: 1, seats: 4, fuel: 1, size: 2, motor: true, tank: 6,
+    note: 'Carcaça da Velha Era que voltou a rodar. Leva quatro.' },
   steamcar: { pt: 'Carro a vapor', bonus: 1, armor: 3, res: 3, seats: 10, fuel: 1, size: 2, motor: true, tank: 8,
     note: 'Caldeira, chaminé e muito barulho. Leva uns dez.' },
   moped: { pt: 'Mobilete', bonus: 2, armor: 0, res: 1, seats: 2, fuel: 0.5, size: 1, motor: true, tank: 4,

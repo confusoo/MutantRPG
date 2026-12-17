@@ -57,6 +57,7 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
         side += `<p>${c.known === 2 ? `Explorado · Podridão ${c.rot} (${ROT[c.rot] || ''})` : c.known === 1 ? 'Só um rumor: ninguém do grupo esteve lá.' : ''}</p>${c.note ? `<p>${esc(c.note)}</p>` : ''}`;
       }
     }
+    if (c?.env && c.env !== view.here && !view.onRoad) side += `<div class="trail-go"><button class="btn on" data-jq="${c.env}">🛣 Viajar${gm ? ' (com custos)' : ''}</button><div class="trail-quote" data-quote="${c.env}"></div></div>`;
     return `<div class="trail-map"><div class="tz-grid" style="grid-template-columns:repeat(${view.cols},1fr)">${cells}</div>
       <div class="tz-side">${side}</div></div>
       <p class="trail-legend">⌂ Arca · ◆ explorado · ? rumor · ✚ centro de comando${gm ? ' · cor = Podridão' : ''}</p>`;
@@ -110,6 +111,39 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
     body.innerHTML = tab === 'eden' ? edenHtml() : tab === 'clocks' ? clocksHtml() : tab === 'threats' ? threatsHtml() : mapHtml();
   }
 
+  // what the trip costs, before the group leaves
+  function quoteTrip(env) {
+    const box = panel.querySelector(`[data-quote="${env}"]`);
+    send('journey:quote', { env }).then((r) => {
+      if (!box) return;
+      if (r?.error) { box.innerHTML = `<p class="trail-bad">${esc(r.error)}</p>`; return; }
+      const q = r.quote, gm = getState().isGM;
+      const rows = [
+        ...q.vehicles.map((v) => `🚗 ${esc(v.pt)} (${v.riders.map(esc).join(', ')}): ${v.fuel ? `${v.fuel} combustível` : `${v.rations} comida por pessoa`}`),
+        ...q.walkers.map((w) => `🥾 ${esc(w.name)} a pé: ${w.grub} comida + ${w.water} água`),
+      ];
+      box.innerHTML = `<p><b>${q.legs} trecho${q.legs > 1 ? 's' : ''}</b> até ${esc(q.toName)}. A pé custa 10 vezes mais.</p><ul>${rows.map((x) => `<li>${x}</li>`).join('')}</ul>
+        ${q.problems.map((x) => `<p class="trail-bad">⚠ ${esc(x)}</p>`).join('')}
+        <div class="trail-row">${q.ok ? `<button class="btn on" data-jgo="${env}">Partir</button>` : ''}${gm && !q.ok ? `<button class="btn" data-jgo="${env}" data-free="1">Partir assim mesmo</button>` : ''}</div>`;
+    });
+  }
+
+  // on the road: how far, and who can cut the trip short
+  const bar = document.createElement('div');
+  bar.id = 'road-bar';
+  bar.hidden = true;
+  $('#mapwrap').appendChild(bar);
+  bar.addEventListener('click', (e) => {
+    const k = e.target.closest('button')?.dataset.road;
+    if (k) send(k === 'arrive' ? 'journey:arrive' : 'journey:cancel', {}).then((r) => r?.error && toast(r.error));
+  });
+  function roadBar() {
+    const st = getState(), j = st.sector?.journey;
+    bar.hidden = !j;
+    if (!j) return;
+    const left = Math.max(0, j.cols - 3 - Math.min(...st.tokens.filter((t) => t.owner || t.veh?.driver).map((t) => t.x).concat([j.cols])));
+    bar.innerHTML = `🛣 Estrada para <b>${esc(j.toName)}</b> · faltam ~${left} casas${st.isGM ? ' <button data-road="arrive">Chegar</button> <button data-road="cancel">Voltar</button>' : ''}`;
+  }
   const act = (ev, data) => send(ev, data).then((r) => { if (r?.error) toast(r.error); return r; });
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -119,6 +153,8 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
     else if (d.tab) { tab = d.tab; render(); }
     else if (d.cell) { sel = sel === d.cell ? null : d.cell; render(); }
     else if (d.tx === 'go') act('atlas:open', { env: d.env, open: true }).then((r) => r?.ok && toast('O grupo chegou.'));
+    else if (d.jq) quoteTrip(d.jq);
+    else if (d.jgo) act('journey:go', { env: d.jgo, free: d.free === '1' }).then((r) => { if (r?.error) toast(r.error); else panel.hidden = true; });
     else if (d.status) act('trail:artifact', { id: d.a, status: d.status });
     else if (d.clk) {
       const k = view.clocks[d.clk];
@@ -137,5 +173,5 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
       act('trail:cell', { x, y, [d.f]: d.f === 'rot' || d.f === 'known' ? Number(el.value) : el.value });
     }
   });
-  return { update: () => { if (!panel.hidden && view && getState().isGM !== (view.trail !== undefined)) load(); } };
+  return { update: () => { roadBar(); if (!panel.hidden && view && getState().isGM !== (view.trail !== undefined)) load(); } };
 }

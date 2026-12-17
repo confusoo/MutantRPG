@@ -36,7 +36,7 @@ function game() {
 }
 
 test('every vehicle has the numbers from the rulebook cards', () => {
-  assert.deepEqual([VEHICLES.car.bonus, VEHICLES.car.armor, VEHICLES.car.res, VEHICLES.car.seats], [3, 3, 1, 5]);
+  assert.deepEqual([VEHICLES.car.bonus, VEHICLES.car.armor, VEHICLES.car.res, VEHICLES.car.seats], [3, 3, 1, 4]);
   assert.deepEqual([VEHICLES.steamcar.bonus, VEHICLES.steamcar.armor, VEHICLES.steamcar.res], [1, 3, 3]);
   assert.deepEqual([VEHICLES.moped.bonus, VEHICLES.moped.seats, VEHICLES.moped.fuel], [2, 2, 0.5]);
   assert.deepEqual([VEHICLES.motorboat.bonus, VEHICLES.motorboat.res, VEHICLES.motorboat.seats], [3, 2, 5]);
