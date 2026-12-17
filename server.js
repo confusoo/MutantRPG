@@ -802,7 +802,8 @@ io.on('connection', (socket) => {
     const climb = sector && sectors.takeStairs(room, sector, tok);
     if (climb) {
       sectors.explore(room, sector, tok, p);
-      addLog(room, { type: 'system', text: climb.up ? '🪜 {name} sobe: {floor}.' : '🪜 {name} desce: {floor}.', args: { name: tok.label || p.name, floor: climb.to } });
+      if (climb.door) addLog(room, { type: 'system', text: '🚪 {name} passa por {door}: {floor}.', args: { name: tok.label || p.name, door: climb.door, floor: climb.to } });
+      else addLog(room, { type: 'system', text: climb.up ? '🪜 {name} sobe: {floor}.' : '🪜 {name} desce: {floor}.', args: { name: tok.label || p.name, floor: climb.to } });
     }
     talk.onMove(room);
     // walked into roots, fire, a rot cloud…

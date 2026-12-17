@@ -11,3 +11,6 @@ review/*.png
 
 # browser-check screenshots (scripts/lake-review.cjs)
 review/lake/
+
+# browser-check screenshots (scripts/swamp-review.cjs)
+review/swamp/

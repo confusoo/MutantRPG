@@ -1330,6 +1330,17 @@ export function sectorView(room, p, light = currentLight(room, p)) {
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
+    // passages that start on this floor: the GM sees all, a player the ones
+    // on squares already explored
+    if (live.links?.length) {
+      // explored squares, or (with dynamic sight, which keeps no fog) the ones in sight
+      const fog = p.isGM ? null : fogOf(room, live, level);
+      const seen = p.isGM ? null : { ...(fog || {}), ...(light || {}) };
+      if (seen && !light && !room.map.fog) for (const l of live.links) for (const e of [l.a, l.b]) seen[e.x + ',' + e.y] = 1;
+      const name = (lv) => s.floors.find((f) => f.level === lv)?.name || '';
+      out.sector.doors = live.links.flatMap((l) => [[l.a, l.b], [l.b, l.a]].filter(([e]) => e.level === level && (!seen || seen[e.x + ',' + e.y])).map(([e, t]) => ({ id: l.id, x: e.x, y: e.y, name: l.name || '', to: name(t.level), level: t.level, tx: t.x, ty: t.y })));
+      if (!p.isGM) for (const d of out.sector.doors) { delete d.tx; delete d.ty; }
+    }
     // the GM: who stands on which floor (players take the stairs on their own)
     if (p.isGM && ownFloors(live))
       out.sector.people = Object.values(room.tokens).filter((t) => t.owner && !t.ride).map((t) => ({ name: t.label || room.players[t.owner]?.name || '', level: tokLevel(live, t) }));
@@ -1553,16 +1564,32 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     }
     return ways[0] || null;
   }
-  // a player token that stops on a stair goes up or down by itself
+  // a passage (door, hatch, breach) the GM or the map links between two
+  // squares, on any floors: stepping on one end takes that token to the other
+  function linkFrom(s, level, x, y) {
+    for (const l of s.links || [])
+      for (const [from, to] of [[l.a, l.b], [l.b, l.a]])
+        if (from.level === level && from.x === x && from.y === y) return { level: to.level, x: to.x, y: to.y, door: l.name || '', end: true };
+    return null;
+  }
+  // a player token that stops on a stair (or a passage) goes there by itself;
+  // only that player's view changes, the rest of the group keeps its floor
   function takeStairs(room, s, tok) {
     if (!s || !ownFloors(s) || !(tok.owner || tok.handler) || tok.ride || tok.veh) return null;
     const level = tokLevel(s, tok);
-    const way = stairsFrom(s, level, tok.x, tok.y, tok);
+    const way = linkFrom(s, level, tok.x, tok.y) || stairsFrom(s, level, tok.x, tok.y, tok);
     if (!way) return null;
-    // arrive on the stair, or the nearest free square next to it
+    // arrive on the stair, or the nearest free square next to it; through a
+    // passage, next to its far end (standing on it would take you back)
     const there = layer(s, way.level);
     const free = (k) => !Object.values(room.tokens).some((o) => o !== tok && (o.owner || o.handler || o.sector === s.id) && tokLevel(s, o) === way.level && k === o.x + ',' + o.y);
-    const open = [...reachable(effective(there.tiles, s.cols, there.walls, campGround(there)), s.cols, s.rows, way, 6).keys()].filter(free);
+    const terrain = effective(there.tiles, s.cols, there.walls, campGround(there));
+    let open = [...reachable(terrain, s.cols, s.rows, way, 6).keys()].filter(free);
+    if (way.end) {
+      const ends = new Set((s.links || []).flatMap((l) => [l.a, l.b]).filter((e) => e.level === way.level).map((e) => e.x + ',' + e.y));
+      const off = open.filter((k) => !ends.has(k));
+      if (off.length) open = off.sort((a, b) => { const [ax, ay] = a.split(',').map(Number), [bx, by] = b.split(',').map(Number); return Math.hypot(ax - way.x, ay - way.y) - Math.hypot(bx - way.x, by - way.y); });
+    }
     const spot = open[0];
     if (!spot) return null;
     [tok.x, tok.y] = spot.split(',').map(Number);
@@ -1571,8 +1598,40 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     // the rest of the group keeps its floor
     for (const t of Object.values(room.tokens)) if ((t.owner || t.handler) && t !== tok) t.level = tokLevel(s, t);
     const to = s.floors.find((f) => f.level === way.level)?.name || '';
-    return { up: way.level > level, to };
+    return { up: way.level > level, to, door: way.end ? way.door || to : null, same: way.level === level };
   }
+
+  // the GM links two squares (on any floors of this place) into a passage
+  on('sector:link', { gm: true }, (room, _p, o) => {
+    const s = activeSector(room);
+    if (!s) return { error: 'Open a sector first.' };
+    ensureFloors(s);
+    const end = (e) => {
+      const x = Number(e?.x), y = Number(e?.y), level = Number(e?.level);
+      if (![x, y, level].every(Number.isInteger) || x < 0 || y < 0 || x >= s.cols || y >= s.rows) return null;
+      if (!s.floors.some((f) => f.level === level)) return null;
+      return { level, x, y };
+    };
+    const a = end(o?.a), b = end(o?.b);
+    if (!a || !b) return { error: 'Passagem inválida.' };
+    if (a.level === b.level && a.x === b.x && a.y === b.y) return { error: 'As duas pontas estão no mesmo lugar.' };
+    s.links ||= [];
+    if (s.links.length >= 60) return { error: 'Limite de 60 passagens neste mapa.' };
+    const used = (e) => s.links.some((l) => [l.a, l.b].some((k) => k.level === e.level && k.x === e.x && k.y === e.y));
+    if (used(a) || used(b)) return { error: 'Já existe uma passagem nesta casa.' };
+    s.links.push({ id: uid(), a, b, name: str(o.name || '', 40) });
+    broadcast(room);
+    return { ok: true };
+  });
+  on('sector:unlink', { gm: true }, (room, _p, o) => {
+    const s = activeSector(room);
+    if (!s?.links) return { error: 'Nada para remover.' };
+    const n = s.links.length;
+    s.links = s.links.filter((l) => l.id !== o?.id);
+    if (s.links.length === n) return { error: 'Passagem não encontrada.' };
+    broadcast(room);
+    return { ok: true };
+  });
 
   const getSector = (room, id) => room.sectors?.[id] || null;
 
@@ -1635,6 +1694,8 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       Object.assign(target,{tiles:source.tiles,details:source.details,buildings:source.buildings,labels:source.labels,walls:{}});
       if(i===s.floor)Object.assign(s,{tiles:source.tiles,details:source.details,buildings:source.buildings,labels:source.labels,walls:{}});
     }
+    // the map's own passages come back; the ones the GM made stay
+    for(const l of original.links||[]) if(!(s.links||=[]).some(k=>k.id===l.id)) s.links.push(l);
     s.templateVersion=original.templateVersion;
     if (legacy) {
       const sheet=room.table?.npc?.[legacy.id];

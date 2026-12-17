@@ -101,7 +101,7 @@ ARC.forEach(([env, cols, rows, ground, name], si) => {
     npcs.push({ key, x: best.x, y: best.y, floor: fl, level: f.level, label: def.label, icon: def.icon, foe: def.foe || null, hidden: !!def.hidden || (!!def.foe && !def.talk), talk: sanitizeTalk({ lines: def.talk }) });
   }
   const anim = [...L.anim, ...(L.belowAnim || [])].map(([kind, x, y, w, h, floor]) => ({ kind, x, y, w, h, level: floor ? -floor : 0 }));
-  const s = { name, env, cols, rows, seed: 1, rot: 1, tiles: floors[0].tiles, items: [], revealed: {}, start, labels: floors[0].labels, autoReveal: true, sight: 5, glimpse: 10, moveLimit: 4, floors, floor: 0, templateId: env, templateVersion: 1, details: floors[0].details, buildings: floors[0].buildings, secrets: floors[0].secrets, walls: {}, arc: 'compendio1', npcs, anim };
+  const s = { name, env, cols, rows, seed: 1, rot: 1, tiles: floors[0].tiles, items: [], revealed: {}, start, labels: floors[0].labels, autoReveal: true, sight: 5, glimpse: 10, moveLimit: 4, floors, floor: 0, templateId: env, templateVersion: env === 'cz_saurios' ? 2 : 1, details: floors[0].details, buildings: floors[0].buildings, secrets: floors[0].secrets, walls: {}, arc: 'compendio1', npcs, anim, ...(L.links ? { links: L.links } : {}) };
   writeFileSync(`maps/${env}.json`, JSON.stringify(s));
   writeFileSync(`public/world/${env}.svg`, svg(floors[0].tiles, cols, rows, ground));
   const floorList = floors.map((f, i) => { const preview = i ? `/world/${env}-${i}.svg` : `/world/${env}.svg`; if (i) writeFileSync(`public/world/${env}-${i}.svg`, svg(f.tiles, cols, rows, 'X')); return { level: f.level, name: f.name, preview }; });

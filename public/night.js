@@ -41,6 +41,26 @@ export function campLights(tiles, cols) {
   return sources;
 }
 
+// Lights of any other place at night: its campfires, the props that burn or
+// glow (candles, lamps, fire barrels, stoves) and the animated beacons of a
+// Compêndio place. No fixed posts: those belong to the Ark's own paths.
+const PROP_LIGHT={candle:[2.6,'window'],lamp:[3.8,'lamp'],firebarrel:[4.8,'fire'],stove:[2.2,'window'],ashpit:[3,'fire'],jukebox:[2,'window'],vending:[1.8,'window'],phonebooth:[2,'lamp']};
+export function placeLights(tiles, cols, details=[], anim=[], level=0) {
+  const sources=[];
+  const add=(x,y,radius,kind,elastic=0)=>sources.push({x,y,radius,kind,elastic,phase:x*17+y*11});
+  for(let i=tiles.indexOf('F');i!==-1;i=tiles.indexOf('F',i+1)) add(i%cols+.5,Math.floor(i/cols)+.65,6.6,'fire',.09);
+  for(const d of details||[]){
+    const l=PROP_LIGHT[d.type]; if(!l)continue;
+    const [radius,kind]=l;
+    add(d.x+(d.w||1)/2,d.y+(d.h||1)/2,radius,kind,kind==='fire'?.09:.04);
+  }
+  for(const a of anim||[]){
+    if((a.level||0)!==level)continue;
+    if(a.kind==='beacon')add(a.x+(a.w||1)/2,a.y+(a.h||1)/2,7,'lamp',.05);
+  }
+  return sources;
+}
+
 function glow(ctx,x,y,radius,center,mid){
   const g=ctx.createRadialGradient(x,y,0,x,y,radius);
   g.addColorStop(0,center);
@@ -98,8 +118,9 @@ export function gridAlpha(editing, dragging, fighting) {
 
 // Cache moonlight and occluded pools in world coordinates. Only the small
 // highlights and flame sprites flicker. No full-size screen buffer is needed.
-export function nightLayer(tiles, cols, rows, visible) {
- const lights = campLights(tiles, cols);
+export function nightLayer(tiles, cols, rows, visible, place = null) {
+ // the Ark's ground has its own posts and districts; any other map, its props
+ const lights = place ? placeLights(tiles, cols, place.details, place.anim, place.level) : campLights(tiles, cols);
  const texture = document.createElement('canvas'), k = 6;
  texture.width = cols*k;
  texture.height = rows*k;

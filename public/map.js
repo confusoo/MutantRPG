@@ -7,6 +7,7 @@ import { arkAnim } from './ark-anim.js';
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
 import { nightLayer, farLights, gridAlpha } from './night.js';
+import { moodOf, drawMood } from './mood.js';
 import { softSight, guardedAlpha } from './soft-light.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
@@ -87,7 +88,7 @@ export class MapView {
       }
       if (this.dirty || this.pings.length || flicker) {
         frameStart = now;
-        const idle = this.night && !this.dirty && !this.pings.length;
+        const idle = this.night && !this.mood?.mist && !this.dirty && !this.pings.length;
         this.ctx.save();
         this.draw(idle);
         this.ctx.restore();
@@ -117,6 +118,10 @@ export class MapView {
         this.glideFrom(t.id, old.x, old.y);
       else if (!own && old && (old.x !== t.x || old.y !== t.y)) this.glides.delete(t.id);
     }
+    // my own floor changed under me (stairs, a door): fade the new place in
+    const lvl = (st) => st?.sector ? `${st.sector.id}:${st.sector.floors?.[st.sector.floor]?.level ?? 0}` : '';
+    if (prevState && !state.isGM && state.sector && prevState.sector?.id === state.sector.id && lvl(prevState) !== lvl(state))
+      this.scenery = { t: performance.now(), name: state.sector.floors?.[state.sector.floor]?.name || state.sector.name };
     this.state = state;
     (this.perspective ||= new Perspective()).set(state.sector);
     this.fx.observe(prevState, state);
@@ -129,14 +134,20 @@ export class MapView {
       this.detailsRef = sec?.details;
     }
     const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below || ''}:${this.detailsRev}` : '';
-    if (!campGround(sec) || !state.map.arkNight) this.night = null;
+    // night: the Ark's ground, or any other map's surface and upper floors
+    // (an underground floor is dark by day and by night alike)
+    const level = sec?.floors?.[sec.floor]?.level ?? 0;
+    const nightHere = sec && (campGround(sec) || (!sec.camp && level >= 0));
+    if (!nightHere || !state.map.arkNight) this.night = null;
     else {
       const walls = JSON.stringify(sec.walls || {});
       if (!this.night || key !== this.groundKey || walls !== this.nightWalls) {
         const { cols, rows } = state.map;
-        const terrain = effective(sec.tiles, cols, sec.walls, true);
+        const camp = campGround(sec);
+        const terrain = effective(sec.tiles, cols, sec.walls, camp);
         this.night = nightLayer(sec.tiles, cols, rows,
-          (x,y,u,v) => lineOfSight(terrain, cols, rows, x,y,u,v));
+          (x,y,u,v) => lineOfSight(terrain, cols, rows, x,y,u,v),
+          camp ? null : { details: sec.details, anim: sec.anim, level });
         this.nightWalls = walls;
       }
     }
@@ -146,6 +157,7 @@ export class MapView {
       this.hover = null;
       this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols) : animLayer(sec, state.map.cols)) : null;
       arcAmbient(sec); // the sounds of a Compêndio place, or silence
+      this.mood = moodOf(sec);
       this.animSeen = 0;
       this.layers = [];
       const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
@@ -460,6 +472,11 @@ export class MapView {
         this.api.itemClick?.(x, y, this.state.sector.items.find((it) => it.x === x && it.y === y));
       return;
     }
+    if (this.tool === 'door' && this.state.isGM && this.state.sector) {
+      const x = Math.floor(w.x / this.g), y = Math.floor(w.y / this.g);
+      if (x >= 0 && y >= 0 && x < this.state.map.cols && y < this.state.map.rows) this.api.doorClick?.(x, y);
+      return;
+    }
     if (this.tool === 'break' && this.state.isGM && this.state.sector) {
       const x = Math.floor(w.x / this.g), y = Math.floor(w.y / this.g);
       if (x >= 0 && y >= 0 && x < this.state.map.cols && y < this.state.map.rows) this.api.breakWall?.(x, y);
@@ -654,7 +671,9 @@ export class MapView {
         });
         if (this.perspective.draw(ctx, g, { eyes, isGM, unit: g * this.cam.z, view })) this.dirty = true;
       } else drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM,g*this.cam.z,view);
+      // the place's own light: a swamp is dark, grey-green and misty (mood.js)
       ctx.imageSmoothingEnabled = true;
+      if (this.mood && drawMood(ctx, this.mood, g, this.reducedMotion.matches ? 0 : performance.now(), view, map.cols, map.rows, !!this.night)) this.animSeen = this.animSeen || 1;
     } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
     else {
       ctx.fillStyle = '#2a241b';
@@ -826,6 +845,7 @@ export class MapView {
       ctx.stroke();
     }
     if (this.state.sector) this.drawItems(this.state.sector.items, g, isGM);
+    if (this.state.sector?.doors?.length || this.doorPending) this.drawDoors(ctx, g, isGM);
 
     const duel = this.state.table?.fight?.pending;
     const from = duel && tokens.find((t) => t.id === duel.from);
@@ -881,6 +901,76 @@ export class MapView {
       }
       ctx.globalAlpha = 1;
     }
+    // this player just went through a door or up/down stairs: the new place
+    // fades in from black with its name
+    if (this.scenery) {
+      const k = (now - this.scenery.t) / 1400;
+      if (k >= 1) this.scenery = null;
+      else {
+        this.dirty = true;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const w = c.clientWidth, h = c.clientHeight;
+        ctx.fillStyle = `rgba(5,6,5,${Math.max(0, 1 - k * 1.8)})`;
+        ctx.fillRect(0, 0, w, h);
+        const a = k < 0.15 ? k / 0.15 : k > 0.7 ? (1 - k) / 0.3 : 1;
+        ctx.globalAlpha = Math.max(0, a);
+        ctx.font = '600 26px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(14,12,9,0.75)';
+        const tw = ctx.measureText(this.scenery.name).width + 36;
+        ctx.fillRect(w / 2 - tw / 2, h * 0.22 - 22, tw, 44);
+        ctx.fillStyle = '#f2c14e';
+        ctx.fillText(this.scenery.name, w / 2, h * 0.22);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  // passages (doors, hatches, breaches) that lead to another floor or room:
+  // a dark doorway with a warm rim and an arrow; the GM also sees where to
+  drawDoors(ctx, g, isGM) {
+    const sec = this.state.sector, here = sec.floors?.[sec.floor]?.level ?? 0;
+    const t = this.reducedMotion.matches ? 0 : performance.now();
+    ctx.save();
+    for (const d of sec.doors || []) {
+      const x = d.x * g, y = d.y * g, pulse = 0.55 + 0.25 * Math.sin(t / 420 + d.x);
+      ctx.fillStyle = `rgba(242,193,78,${0.16 * pulse})`;
+      ctx.fillRect(x + 1, y + 1, g - 2, g - 2);
+      ctx.strokeStyle = `rgba(242,193,78,${0.85 * pulse + 0.1})`;
+      ctx.lineWidth = Math.max(1.5, 2 / this.cam.z);
+      ctx.strokeRect(x + g * 0.18, y + g * 0.12, g * 0.64, g * 0.8);
+      ctx.fillStyle = 'rgba(10,9,7,0.85)';
+      ctx.fillRect(x + g * 0.26, y + g * 0.2, g * 0.48, g * 0.68);
+      // ▲ up, ▼ down, ▶ same floor
+      ctx.fillStyle = '#f2c14e';
+      ctx.beginPath();
+      const cx = x + g / 2, cy = y + g * 0.54, r = g * 0.16;
+      if (d.level > here) { ctx.moveTo(cx - r, cy + r * 0.6); ctx.lineTo(cx + r, cy + r * 0.6); ctx.lineTo(cx, cy - r * 0.8); }
+      else if (d.level < here) { ctx.moveTo(cx - r, cy - r * 0.6); ctx.lineTo(cx + r, cy - r * 0.6); ctx.lineTo(cx, cy + r * 0.8); }
+      else { ctx.moveTo(cx - r * 0.6, cy - r); ctx.lineTo(cx - r * 0.6, cy + r); ctx.lineTo(cx + r * 0.8, cy); }
+      ctx.fill();
+      if (isGM) {
+        const fs = Math.max(g * 0.26, 11 / this.cam.z), text = '🚪 ' + (d.name ? d.name + ' → ' : '→ ') + d.to;
+        ctx.font = `600 ${fs}px "Barlow Condensed", sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const w = ctx.measureText(text).width + fs * 0.5;
+        ctx.fillStyle = 'rgba(20,17,13,0.82)';
+        ctx.fillRect(cx - w / 2, y + g + 2, w, fs * 1.3);
+        ctx.fillStyle = '#f2c14e';
+        ctx.fillText(text, cx, y + g + 2 + fs * 0.65);
+      }
+    }
+    // the GM is linking a passage: the first end, on its floor
+    const p = this.doorPending;
+    if (isGM && p && p.level === here) {
+      ctx.setLineDash([5 / this.cam.z, 4 / this.cam.z]);
+      ctx.strokeStyle = '#7fd36b';
+      ctx.lineWidth = 3 / this.cam.z;
+      ctx.strokeRect(p.x * g + 2, p.y * g + 2, g - 4, g - 4);
+    }
+    ctx.restore();
+    if (sec.doors?.length && t) this.animSeen = this.animSeen || 1;
   }
 
   // dynamic sight as a soft mask, rebuilt only when what the player sees changes
