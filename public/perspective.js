@@ -78,8 +78,79 @@ class Blob {
     }
     return null;
   }
+  // open buildings: thin outer walls (a third of a square) standing at the
+  // very edge of the footprint, so the building is no wider than its plan
+  openArt() {
+    const T = 5; // wall thickness in art pixels (of 16)
+    const W = this.w * P, H = (this.h + this.up) * P, oy = this.up;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+    const edge = document.createElement('canvas');
+    edge.width = W; edge.height = H;
+    const e = edge.getContext('2d');
+    e.strokeStyle = '#f4e2b8';
+    e.lineWidth = 2;
+    const roofCol = ROOFS[this.roof % 3];
+    const wall = shade(roofCol, -0.28), wallDark = shade(roofCol, -0.5), ledge = shade(roofCol, -0.62), cap = shade(roofCol, 0.1);
+    const full = this.full, w = this.w, h = this.h;
+    const lower = (x, y, n) => x < 0 || y < 0 || x >= w || y >= h || full[y * w + x] < n;
+    // the strips of wall in each square: [x, y, width, depth] in art pixels
+    const strips = [];
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const n = this.n[y * w + x];
+        if (!n) continue;
+        const N = lower(x, y - 1, n), S = lower(x, y + 1, n), Wt = lower(x - 1, y, n), E = lower(x + 1, y, n);
+        const px = x * P, py = y * P, list = [];
+        if (N) list.push([px, py, P, T]);
+        if (S) list.push([px, py + P - T, P, T]);
+        if (Wt) list.push([px, py, T, P]);
+        if (E) list.push([px + P - T, py, T, P]);
+        // an inside corner: only the corner square
+        if (!N && !Wt && lower(x - 1, y - 1, n)) list.push([px, py, T, T]);
+        if (!N && !E && lower(x + 1, y - 1, n)) list.push([px + P - T, py, T, T]);
+        if (!S && !Wt && lower(x - 1, y + 1, n)) list.push([px, py + P - T, T, T]);
+        if (!S && !E && lower(x + 1, y + 1, n)) list.push([px + P - T, py + P - T, T, T]);
+        for (const r of list) strips.push({ r, n, gx: this.x + x, gy: this.y + y });
+      }
+    // back to front: the strip whose foot is lower on the screen is drawn later
+    strips.sort((a, b) => a.r[1] + a.r[3] - (b.r[1] + b.r[3]));
+    for (const { r: [sx, sy, sw, sd], n, gx, gy } of strips) {
+      const L = rise(n) * P, foot = sy + sd + oy * P, top = foot - L;
+      c.fillStyle = wall;
+      c.fillRect(sx, top, sw, L);
+      const per = L / n, band = per >= 6 ? 1 : Math.ceil(6 / per);
+      for (let k = 0; k < n; k += band) {
+        const ly = foot - (k + 1) * per;
+        c.fillStyle = ledge;
+        c.fillRect(sx, Math.round(ly), sw, 1);
+        if (sw >= P && per >= 5) {
+          const q = hash(gx, gy, k);
+          c.fillStyle = q < 0.12 ? '#d6a448' : q < 0.3 ? '#5a4a36' : '#191c1f';
+          if (q < 0.85) c.fillRect(sx + 5, Math.round(ly + per * 0.3), 6, Math.max(2, Math.round(per * 0.45)));
+        }
+      }
+      if (this.door && this.door.x === gx && this.door.y === gy && sw >= P) {
+        c.fillStyle = '#120f0c';
+        c.fillRect(sx + 3, foot - Math.min(per, P) * 0.9, P - 6, Math.min(per, P) * 0.9);
+      }
+      c.fillStyle = wallDark;
+      c.fillRect(sx, foot - 2, sw, 2);
+      // the top of the wall, lifted by the height
+      c.fillStyle = cap;
+      c.fillRect(sx, top - sd, sw, sd);
+      c.fillStyle = 'rgba(0,0,0,.25)';
+      c.fillRect(sx, top - 1, sw, 1);
+      e.strokeRect(sx + 1, top - sd + 1, sw - 2, sd - 2);
+    }
+    this.canvas = cv;
+    this.edge = edge;
+    return cv;
+  }
   art() {
     if (this.canvas) return this.canvas;
+    if (this.open) return this.openArt();
     const W = this.w * P, H = (this.h + this.up) * P, oy = this.up;
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
