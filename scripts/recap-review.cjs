@@ -42,7 +42,7 @@ const emit = (s, ev, p) => new Promise((r) => s.emit(ev, p, r));
     await emit(api, 'loot:give', { src: 'artifact', to: vid });
     await emit(api, 'sector:generate', { env: 'arca', open: true });
     await gm.waitForSelector('#recap:not([hidden])', { timeout: 8000 });
-    await gm.waitForTimeout(4500);
+    await gm.waitForTimeout(7500);
     await gm.screenshot({ path: path.join(OUT, '1-mestre-retorno.png') });
     await gm.evaluate(() => document.querySelector('#recap .rc-body').scrollTo(0, 99999));
     await gm.waitForTimeout(400);
@@ -55,6 +55,15 @@ const emit = (s, ev, p) => new Promise((r) => s.emit(ev, p, r));
     await pl.evaluate(() => document.querySelector('#recap .rc-body').scrollTo(0, 99999));
     await pl.waitForTimeout(300);
     await pl.screenshot({ path: path.join(OUT, '5-jogador-diario.png') });
+    // the finished banner with a full party of four, straight from the canvas
+    const shot = await gm.evaluate(async () => {
+      const { drawReturn } = await import('/recap-art.js');
+      const c = document.createElement('canvas');
+      drawReturn(c, { walkers: 4 });
+      await new Promise((r) => setTimeout(r, 12000));
+      return c.toDataURL('image/png');
+    });
+    require('node:fs').writeFileSync(path.join(OUT, '6-banner-grupo.png'), Buffer.from(shot.split(',')[1], 'base64'));
     api.close();
   } catch (e) { problems.push(String(e)); }
   await browser.close(); server.kill();
