@@ -5,7 +5,7 @@
 // token stands next to it (one square, diagonals count); walking away ends it.
 // Items move here on the server, through the same giveLoot the rest of the table uses.
 import { GEAR, ARTIFACTS, SCRAP } from './items.js';
-import { tokenOnMap } from './sectors.js';
+import { tokenOnMap, sameFloor, activeSector, tokLevel, viewLevel } from './sectors.js';
 import { gap, isDealer } from './blackjack.js';
 
 const CATALOG = { gear: GEAR, artifact: ARTIFACTS, scrap: SCRAP };
@@ -68,8 +68,9 @@ const said = (ref) => ref.pt || ref.name;
 export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, blackjack }) {
   const lineOf = (npc, id) => npc.talk?.lines.find((l) => l.id === id) || null;
   const mineOn = (room, pid) =>
-    Object.values(room.tokens).filter((t) => t.owner === pid && tokenOnMap(room, t));
-  const near = (room, pid, npc) => mineOn(room, pid).some((t) => gap(t, npc) <= 1);
+    Object.values(room.tokens).filter((t) => t.owner === pid && tokenOnMap(room, t, activeSector(room) ? tokLevel(activeSector(room), t) : undefined));
+  // next to the NPC, on the same floor
+  const near = (room, pid, npc) => tokenOnMap(room, npc, activeSector(room) ? tokLevel(activeSector(room), npc) : undefined) && mineOn(room, pid).some((t) => sameFloor(room, t, npc) && gap(t, npc) <= 1);
   const end = (room, pid) => { if (room.talks) delete room.talks[pid]; };
   const log = (room, p, npc, text, args = {}) =>
     addLog(room, { type: 'system', text, args: { name: p.name, npc: npc.label, ...args } });
@@ -78,7 +79,7 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
   on('talk:open', {}, (room, p, { id }) => {
     const npc = room.tokens[id];
     if (p.isGM) return { error: 'The GM edits NPCs: tap one to open its dialogue.' };
-    if (!isNpc(npc) || !tokenOnMap(room, npc) || !tokenVisible(room, npc, p)) return { error: 'Nobody to talk to there.' };
+    if (!isNpc(npc) || !tokenOnMap(room, npc, viewLevel(room, p)) || !tokenVisible(room, npc, p)) return { error: 'Nobody to talk to there.' };
     if (room.table?.fight) return { error: 'No time to talk in a fight.' };
     if (!mineOn(room, p.id).length) return { error: 'Put your token on the map first.' };
     if (!near(room, p.id, npc)) return { error: 'Walk up next to {npc} to talk.', args: { npc: npc.label } };
@@ -172,7 +173,7 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
   function onMove(room) {
     for (const [pid, c] of Object.entries(room.talks || {})) {
       const npc = room.tokens[c.npc];
-      if (!npc || !tokenOnMap(room, npc) || !near(room, pid, npc)) end(room, pid);
+      if (!npc || !near(room, pid, npc)) end(room, pid);
     }
   }
 

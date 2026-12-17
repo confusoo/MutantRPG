@@ -1,4 +1,5 @@
 import { drawRoofs } from './world-art.js';
+import { Perspective } from './perspective.js';
 import { animLayer } from './world-anim.js';
 import { arcAmbient } from './compendium-anim.js';
 import { arkAnim } from './ark-anim.js';
@@ -103,8 +104,8 @@ export class MapView {
     const prevSector = this.state?.sector?.id;
     const light = !state.isGM && state.map.dynamicLight;
     const lightStarted = light && !this.state?.map.dynamicLight;
-    const floorChange = state.sector?.env === 'arca' &&
-      this.state?.sector?.floors[this.state.sector.floor]?.level !== state.sector.floors[state.sector.floor].level;
+    const floorChange = !!state.sector && !!this.state?.sector &&
+      this.state.sector.floors[this.state.sector.floor]?.level !== state.sector.floors[state.sector.floor]?.level;
     const prevState = this.state;
     const before = new Map((this.state?.tokens || []).map((t) => [t.id, t]));
     for (const t of state.tokens) {
@@ -117,6 +118,7 @@ export class MapView {
       else if (!own && old && (old.x !== t.x || old.y !== t.y)) this.glides.delete(t.id);
     }
     this.state = state;
+    (this.perspective ||= new Perspective()).set(state.sector);
     this.fx.observe(prevState, state);
     const sec = state.sector;
     // props are compared by identity: a cached update reuses the same array,
@@ -644,7 +646,14 @@ export class MapView {
       for (const draw of this.layers) draw(ctx, g, view);
       // flames, lamp glow, bubbles: still when the device asks for less motion
       if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
-      drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM,g*this.cam.z,view);
+      // buildings standing up (perspective.js); the old flat roofs when it is off
+      if (this.perspective?.active) {
+        const eyes = tokens.filter((t) => isGM ? t.owner : t.owner === this.state.me).map((t) => {
+          const at = this.glidePos(t.id) || t;
+          return { x: at.x + t.size / 2, y: at.y + t.size / 2 };
+        });
+        if (this.perspective.draw(ctx, g, { eyes, isGM, unit: g * this.cam.z, view })) this.dirty = true;
+      } else drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM,g*this.cam.z,view);
       ctx.imageSmoothingEnabled = true;
     } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
     else {
