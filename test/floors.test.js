@@ -60,9 +60,10 @@ test('volumes: buildings rise from the ground, tall floors count their storeys, 
   assert.equal(storeyOf({ level: 1, name: 'Andares da torre (2º ao 24º)' }), 24);
   assert.equal(volumes(s, 0), v, 'cached: the same object while nothing changes');
   // from the tower's floors only what stands higher still shows
-  const high = volumes(s, 1);
-  assert.equal(high.blobs.length, 1);
-  assert.ok(Math.max(...[...high.blobs[0].hs].map((c) => c.charCodeAt(0) - 48)) <= 2);
+  const tallest = (lv) => Math.max(...[...volumes(s, lv).blobs[0].hs].map((c) => c.charCodeAt(0) - 48));
+  assert.equal(volumes(s, 1).blobs.length, 1);
+  assert.ok(tallest(1) > 10, 'from the families (8º) the tower still rises far above');
+  assert.ok(tallest(3) <= 2, 'from the 24º only the roof is left');
 });
 
 test('a player who stops on the stairs goes down alone, sees only that floor, and comes back up', async () => {
