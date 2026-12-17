@@ -106,6 +106,22 @@ test('the road is long enough to drive and open from end to end', () => {
   }
 });
 
+
+import { registerJourney } from './journey.js';
+function setup(){
+ const r=room(true), h={};
+ r.sectors.a.journey={manifest:[{id:'p1'},{id:'p2'}],to:'campo'};
+ r.tokens.car.x=18;
+ const j=registerJourney((k,opt,f)=>h[k]=f,{broadcast(){},addLog(){},sectors:{openEnv:()=> 'b',switchTo:(r,id)=>r.map.sectorId=id}});
+ return {r,h,j};
+}
+test('vehicle reaches exit',()=>{const {j,r}=setup();assert.ok(j.arrived(r));assert.equal(r.map.sectorId,'b')});
+test('combat blocks automatic arrival',()=>{const {j,r}=setup();r.table={fight:{}};delete r.tokens.p1.ride;r.tokens.p1.x=18;assert.equal(j.arrived(r),false)});
+
+test('pending job keeps the convoy on the road',()=>{const {j,r}=setup();r.table={jobs:{p1:{}}};assert.equal(j.arrived(r),false)});
+test('legacy saves can arrive without a manifest',()=>{const {j,r}=setup();delete r.sectors.a.journey.manifest;assert.ok(j.arrived(r))});
+test('unrelated driver cannot finish travel',()=>{const {j,r}=setup();r.sectors.a.journey.manifest=[{id:'p2'}];assert.equal(j.arrived(r),false)});
+
 // ---- through the server: a car goes to the next place along the road ----
 import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
