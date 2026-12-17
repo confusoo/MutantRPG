@@ -7,6 +7,7 @@
 // there (spear traps, cages, the missile, the worm swarm).
 import { makeMap, reconcile, tidy } from './kit.mjs';
 import { openUp } from '../../sector-rules.js';
+import { tower, flat, BLOCKS } from './tower.mjs';
 
 const BLOCKERS = '#BvhWUCXSgKeyFDmcQJOfE';
 
@@ -130,51 +131,220 @@ export const SPECIAL_FLOORS = {
 
   esp_outra_arca: [
     {
-      level: 1, name: 'Andares da torre (2º ao 24º)', start: { x: 88, y: 50 },
+      level: 1, name: 'Andares das famílias (2º ao 8º)', start: { x: 88, y: 50 },
       build(k, m) {
-        // every floor of the tower looks alike: a core with the manual lift, a ring corridor, four wings
-        k.room(84, 46, 32, 32, 'N');
-        k.room(96, 58, 8, 8, 'x');
-        k.disc(99.5, 61.5, 1.6, 'O');
-        k.label(95, 57, 'Poço do elevador');
-        k.look('rope', 98, 59, 'O elevador manual', 'Uma plataforma pendurada em cabos grossos. Lá embaixo, homens giram uma roda para subir e descer. A plataforma range a cada andar.');
-        for (let x = 85; x < 115; x++) { if (x < 93 || x > 106) { m.put(x, 57, '#'); m.put(x, 66, '#'); } }
-        for (let y = 47; y < 77; y++) { if (y < 55 || y > 68) { m.put(93, y, '#'); m.put(106, y, '#'); } }
-        k.label(86, 47, 'Dormitório das mulheres');
-        for (const [x, y] of [[86, 49], [86, 52], [90, 49], [90, 52]]) k.P('bed', x, y);
-        k.P('cabinet', 91, 55); k.P('lamp', 85, 55);
-        k.label(108, 47, 'Berçário');
-        for (const [x, y] of [[108, 50], [111, 50], [108, 53]]) k.P('bed', x, y);
-        k.look('teddy', 113, 53, 'Bonecos de pano', 'Bonecos costurados com retalhos de roupa da Velha Era. Cada um tem o nome de uma criança e o nome do mesmo pai.');
-        k.P('swing', 109, 55); k.P('lamp', 114, 48);
-        k.label(86, 67, 'Cozinha do andar');
-        for (const [t, x, y] of [['stove', 86, 69], ['pan', 88, 69], ['kettle', 90, 69], ['table', 88, 73], ['plate', 90, 74], ['barrel', 91, 75]]) k.P(t, x, y);
-        k.look('cabinet', 86, 75, 'Despensa trancada', 'Um armário com cadeado. Pelas frestas: carne seca, muita carne seca. Ninguém aqui planta nada.');
-        k.clue(87, 74, 'Uma lista de cardápio pregada na parede: "carne", "carne", "caldo de carne". Ao lado, contas de quantos "doadores" ainda restam. O número está diminuindo.');
-        k.label(108, 67, 'Posto das vigias');
-        for (const [t, x, y] of [['locker', 108, 69], ['locker', 109, 69], ['radio', 113, 69], ['chair', 111, 72], ['lamp', 114, 75]]) k.P(t, x, y);
-        k.look('scope', 113, 74, 'Janela das vigias', 'Uma luneta apontada para a estrada. Daqui elas veem quem chega horas antes do portão.', 'scope');
-        k.clue(110, 74, 'Num caderno de vigia: "Grupo estranho na estrada do leste. Não são Carniçais. Avisar a Beca." Uma descrição que bate com vocês.');
-        k.label(111, 59, '▲ Cobertura');
+        // seven storeys alike: families in plank-walled flats round a cross of corridors
+        const t = tower(m, {
+          floors: { NW: 'x', N: 'N', NE: 'x', W: 'I', C: 'x', E: 'I', SW: 'N', S: 'N', SE: 'N' },
+          doors: [['NW', 's', 2], ['NW', 'e', 2], ['NE', 's', 3], ['NE', 'w', 2], ['N', 's', 2, 1], ['N', 's', 7, 1], ['W', 'e', 4], ['E', 'w', 4],
+            ['C', 'n', 4], ['C', 's', 4], ['C', 'w', 4], ['C', 'e', 4], ['SW', 'n', 3, 1], ['S', 'n', 2, 1], ['S', 'n', 7, 1], ['SE', 'n', 2], ['SE', 'w', 4]],
+        });
+        const { P, look, label, wall, row } = t;
+        const clue = (i, j, text) => k.clue(t.X(i), t.Y(j), text);
+        // NW: the landing from the ground floor
+        label(1, 1, 'Escada · 2º andar');
+        look('poster', 0, 4, 'Números dos andares', 'Alguém pintou o número de cada andar na parede da escada, com flores em volta. Do 9º para cima, as flores param.');
+        P('planter', 7, 1); P('bucket', 1, 7); P('flower', 7, 7);
+        // N and S: two flats each, split by planks
+        wall(15, 1, 15, 7); wall(15, 24, 15, 30);
+        flat(t, 12, 1, 3, 7, { door: [13, 7], v: 1, beds: 1 });
+        flat(t, 16, 1, 4, 7, { door: [18, 7], v: 2 });
+        flat(t, 12, 24, 3, 7, { door: [13, 24], v: 3, beds: 1 });
+        flat(t, 16, 24, 4, 7, { door: [18, 24], v: 0 });
+        label(12, 3, 'Família Ossa'); label(16, 3, 'Família Lume'); label(12, 27, 'Família Cinza'); label(16, 27, 'Família Pena');
+        // NE: the landing up, and the water drum of the floor
+        label(24, 1, '▲ Escada para o 9º');
+        for (const [i, j] of [[29, 1], [30, 1], [30, 2]]) t.put(i, j, 'y');
+        look('barrel', 24, 6, 'Tambores de água', 'A água sobe em baldes pelo poço do elevador, puxada por roldana. Uma criança fica de guarda para ninguém gastar demais.');
+        P('bucket', 25, 1);
+        // W: the shared kitchen
+        label(1, 13, 'Cozinha coletiva');
+        P('counter', 1, 12);
+        look('stove', 3, 12, 'Fogões do andar', 'Sete famílias dividem quatro bocas de fogão. A fila tem regra: quem tem bebê cozinha primeiro, quem reclama cozinha por último.');
+        P('stove', 4, 12); P('kettle', 5, 12); P('pan', 6, 12); P('cabinet', 7, 12);
+        row('table', 2, 4, 16);
+        for (const i of [2, 3, 4]) { P('chair', i, 15); P('chair', i, 17); }
+        P('barrel', 1, 19); P('sack', 2, 19); P('plate', 6, 18); P('cup', 6, 19);
+        // E: the washrooms, stalls of planks
+        label(24, 13, 'Banheiros');
+        for (const i of [26, 28, 30]) P('toilet', i, 12);
+        wall(27, 12, 27, 13); wall(29, 12, 29, 13);
+        P('sink', 30, 15); P('sink', 30, 16); P('bath', 28, 18); P('bucket', 25, 19); P('rope', 30, 19);
+        // C: the lift
+        label(12, 12, 'Elevador');
+        look('rope', 14, 14, 'O elevador manual', 'Cabos grossos descem pelo poço. Quando a plataforma passa, as crianças do andar gritam o número e acenam para quem vai nela.');
+        P('chain', 17, 17);
+        // SW: a big family, two rooms
+        wall(1, 27, 7, 27, 'W', [[4, 27]]);
+        label(1, 25, 'Família Brasa');
+        for (const [i, j] of [[1, 24], [1, 26], [7, 24], [7, 26]]) P('bed', i, j);
+        P('rug', 5, 25); P('clock', 6, 23);
+        look('photo', 2, 23, 'Retratos da família', 'Desenhos a carvão de três gerações de mulheres e de muitas crianças. Nenhum homem aparece nos retratos.');
+        P('stove', 1, 28); P('table', 6, 29); P('chair', 5, 29); P('chair', 7, 29); P('cabinet', 7, 30); P('teddy', 2, 30); P('kettle', 1, 30);
+        // SE: the crèche
+        label(27, 25, 'Creche');
+        look('teddy', 29, 25, 'Bonecos de pano', 'Bonecos costurados com retalhos de roupa da Velha Era. Cada um tem o nome de uma criança e o nome do mesmo pai.');
+        P('rug', 28, 27); P('rug', 27, 28); P('teddy', 30, 28); P('teddy', 27, 30); P('swing', 29, 30);
+        for (const [i, j] of [[28, 24], [30, 24], [24, 30], [25, 30]]) P('bedroll', i, j);
+        P('lamp', 24, 24); P('books', 30, 26);
+        clue(26, 26, 'Na parede da creche, uma régua pintada com riscos e nomes: a altura de cada criança, mês a mês. Nenhuma passou de oito anos. Ao lado do último risco, um nome raspado.');
+        // the corridors: washing on lines, toys, plants
+        for (let i = 11; i <= 20; i++) P(i % 2 ? 'rope' : 'banner', i, 9, i);
+        for (let i = 11; i <= 20; i++) if (i % 3 === 0) P('banner', i, 22, i);
+        P('teddy', 10, 22); P('planter', 1, 9); P('planter', 30, 22); P('bucket', 9, 30); P('bicycle', 21, 1);
       },
     },
     {
-      level: 2, name: 'Cobertura do Presidente (25º)', start: { x: 112, y: 60 },
+      level: 2, name: 'Andares do meio (9º ao 16º)', start: { x: 112, y: 50 },
       build(k, m) {
-        k.room(84, 46, 32, 32, 'I');
-        k.room(84, 46, 20, 20, 'N');
-        k.label(86, 47, 'Aposentos do Presidente');
-        for (const [t, x, y] of [['bed', 86, 49], ['rug', 92, 54], ['sofa', 96, 50], ['clock', 100, 48], ['piano', 86, 60], ['bath', 100, 61], ['lamp', 102, 56]]) k.P(t, x, y);
-        k.look('photo', 89, 48, 'Retrato antigo', 'Uma foto desbotada: um menino cinzento, sem pelos, cercado de adultos de jaleco branco. Todos sorriem. O menino não.');
-        k.clue(90, 49, 'Atrás do retrato, uma etiqueta: "Paciente 7, controle. Projeto Éden." O Presidente não é um mutante como vocês. Foi criado pelos cientistas.');
-        k.look('books', 94, 48, 'Livros da Velha Era', 'Livros de verdade, de capa dura, sobre genética e reprodução. Ele lê devagar, com o dedo nas linhas.');
-        // the roof terrace and the lamps that light the tower at night
-        k.label(106, 67, 'Terraço');
-        for (const [x, y] of [[106, 70], [110, 70], [106, 74], [110, 74], [88, 72], [94, 72]]) k.P('planter', x, y);
-        for (const [x, y] of [[86, 76], [114, 76], [114, 48], [86, 68]]) k.P('lamp', x, y);
-        k.look('generator', 108, 50, 'O farol da torre', 'Um gerador ligado a dezenas de lâmpadas. É ele que acende a torre toda noite, para que toda a Zona saiba quem manda aqui.');
-        k.look('radio', 98, 69, 'Alto-falante', 'O microfone que fala com o pátio inteiro. A voz do Presidente desce por canos até lá embaixo.');
-        k.look('scope', 114, 64, 'Beiral', 'Vinte e cinco andares de queda. Lá embaixo, o muro de carros, o holofote e, além dele, o escuro.', 'scope');
+        // the mothers' floors: the women who hunt sleep here, and the babies
+        const t = tower(m, {
+          floors: { NW: 'N', N: 'N', NE: 'x', W: 'I', C: 'x', E: 'N', SW: 'N', S: 'N', SE: 'x' },
+          doors: [['NW', 's', 2], ['NW', 'e', 2], ['N', 's', 4], ['NE', 's', 3], ['NE', 'w', 2], ['W', 'e', 4], ['E', 'w', 1, 1], ['E', 'w', 7, 1],
+            ['C', 'n', 4], ['C', 's', 4], ['C', 'w', 4], ['C', 'e', 4], ['SW', 'n', 2], ['SW', 'e', 4], ['S', 'n', 2, 1], ['S', 'n', 7, 1], ['SE', 'n', 2], ['SE', 'w', 4]],
+        });
+        const { P, look, label, wall } = t;
+        const clue = (i, j, text) => k.clue(t.X(i), t.Y(j), text);
+        // NW: the nursery
+        label(1, 6, 'Berçário');
+        look('bed', 1, 1, 'Berços', 'Caixotes forrados com pano, lado a lado. Os bebês dormem em fila e choram em coro. Uma velha cantarola sem parar, sempre a mesma música.');
+        for (const i of [3, 5, 7]) P('bed', i, 1);
+        P('bed', 1, 3); P('chair', 2, 5); P('rug', 5, 5); P('teddy', 6, 6); P('lamp', 1, 7);
+        // N: the hunters' dormitory
+        label(17, 6, 'Dormitório das caçadoras');
+        look('bed', 12, 1, 'Camas das caçadoras', 'Camas arrumadas com rigor. Ao lado de cada uma, uma lança e um par de botas. As mulheres desta ala caçam Carniçais e voltam cantando.');
+        for (const [i, j] of [[14, 1], [17, 1], [19, 1], [12, 4], [14, 4], [17, 4], [19, 4]]) P('bed', i, j);
+        P('cabinet', 12, 7); P('lamp', 19, 7); P('helmet', 13, 6); P('poster', 16, 0);
+        // NE: the landing from below
+        label(24, 1, 'Escada · 9º andar');
+        look('sign', 24, 6, 'Risco de giz', 'Na parede, um risco de giz e uma frase: "Daqui pra cima, homem só com ordem." Alguém desenhou uma caveirinha do lado.');
+        P('planter', 30, 1);
+        // W: the floor's kitchen and its locked larder
+        label(1, 13, 'Cozinha do andar');
+        for (const [ty, i] of [['stove', 1], ['pan', 3], ['kettle', 5], ['stove', 6]]) P(ty, i, 12);
+        P('table', 3, 16); P('table', 4, 16); P('chair', 2, 16); P('chair', 5, 16); P('plate', 4, 17); P('barrel', 1, 19);
+        look('cabinet', 1, 18, 'Despensa trancada', 'Um armário com cadeado. Pelas frestas: carne seca, muita carne seca. Ninguém aqui planta nada além de cogumelos.');
+        clue(5, 18, 'Uma lista de cardápio pregada na parede: "carne", "carne", "caldo de carne". Ao lado, contas de quantos "doadores" ainda restam. O número está diminuindo.');
+        // E: two flats
+        wall(24, 15, 30, 15);
+        flat(t, 24, 12, 7, 3, { door: [24, 12], v: 1 });
+        flat(t, 24, 16, 7, 4, { door: [24, 18], v: 3 });
+        label(26, 13, 'Família Sal'); label(26, 17, 'Família Ferrugem');
+        // C: the lift
+        label(12, 12, 'Elevador');
+        look('rope', 14, 14, 'O elevador manual', 'Aqui no meio da torre o cabo assobia com o vento. Uma placa: "MÁXIMO 4 PESSOAS". Embaixo, a giz: "ou 1 Grandão".');
+        P('chain', 17, 17);
+        // SW: the reading room of the grandmothers
+        label(3, 26, 'Sala de leitura');
+        look('books', 1, 25, 'Livros da Velha Era', 'Revistas inchadas de umidade, manuais de aparelhos e três romances sem capa. As avós leem em voz alta para as meninas, sempre o mesmo trecho.');
+        for (const j of [26, 27, 28]) P('books', 1, j);
+        P('sofa', 4, 30); P('rug', 4, 28); P('chair', 6, 26); P('candle', 7, 30); P('journal', 2, 30);
+        // S: two flats
+        wall(15, 24, 15, 30);
+        flat(t, 12, 24, 3, 7, { door: [13, 24], v: 2, beds: 1 });
+        flat(t, 16, 24, 4, 7, { door: [18, 24], v: 1 });
+        label(12, 28, 'Família Neve'); label(16, 28, 'Família Prego');
+        // SE: the landing up and the mushroom beds
+        label(24, 26, '▲ Escada para o 17º');
+        for (let j = 24; j <= 25; j++) for (let i = 27; i <= 30; i++) t.put(i, j, 'u');
+        look('mushroom', 29, 24, 'Horta de cogumelos', 'Cogumelos claros crescendo em caixotes de terra e esterco. É a única coisa que alguém planta nesta torre.');
+        P('planter', 24, 30); P('planter', 25, 30); P('bucket', 30, 30);
+        // the corridors
+        for (let i = 11; i <= 20; i++) P(i % 2 ? 'rope' : 'banner', i, 22, i);
+        P('teddy', 9, 12); P('flower', 1, 22); P('flower', 30, 9); P('bucket', 21, 30);
+      },
+    },
+    {
+      level: 3, name: 'Andares altos (17º ao 24º)', start: { x: 112, y: 74 },
+      build(k, m) {
+        // the guards, the archive and the mothers who decide
+        const t = tower(m, {
+          floors: { NW: 'N', N: 'N', NE: 'x', W: 'N', C: 'x', E: 'x', SW: 'x', S: 'x', SE: 'x' },
+          doors: [['NW', 's', 2], ['NW', 'e', 2], ['N', 's', 4], ['NE', 's', 2], ['NE', 'w', 2], ['W', 'e', 4], ['E', 'w', 4],
+            ['C', 'n', 4], ['C', 's', 4], ['C', 'w', 4], ['C', 'e', 4], ['SW', 'n', 2], ['SW', 'e', 4], ['S', 'n', 4], ['SE', 'n', 2], ['SE', 'w', 4]],
+        });
+        const { P, look, label, row } = t;
+        const clue = (i, j, text) => k.clue(t.X(i), t.Y(j), text);
+        // NW: the register of births
+        label(1, 6, 'Arquivo');
+        look('archive', 1, 1, 'Arquivo dos nascimentos', 'Gavetas de ferro cheias de fichas. Cada criança nascida na torre tem a sua: data, mãe, peso. A letra é sempre a mesma, caprichada.');
+        P('archive', 2, 1); P('archive', 5, 1); P('archive', 6, 1);
+        P('table', 1, 4); P('chair', 2, 4); P('journal', 1, 5); P('lamp', 6, 6);
+        clue(3, 5, 'Um livro de registro: cada criança nascida na torre, com o nome da mãe e um espaço para o pai. Em todas as linhas, o mesmo rabisco: "P." A primeira data é de vinte anos atrás.');
+        // N: the guards' quarters
+        label(17, 5, 'Quartel das guardas');
+        for (const i of [12, 14, 17, 19]) P('bed', i, 1);
+        look('locker', 12, 5, 'Armários das guardas', 'Cada armário tem um nome de mulher e um número de andar. Dentro: bastões, botas e pintura de guerra feita de cinza e gordura.');
+        P('locker', 19, 5); P('table', 13, 6); P('helmet', 18, 6); P('flag', 16, 0);
+        // NE: the armoury
+        label(25, 5, 'Arsenal');
+        look('crate', 30, 1, 'Arsenal', 'Lanças, bastões com pregos e meia dúzia de armas de fogo enferrujadas. A munição está contada numa lousa: ninguém atira sem ordem.');
+        P('crate', 29, 1); P('locker', 24, 1); P('barrel', 30, 4); P('helmet', 27, 2);
+        for (const [i, j] of [[29, 6], [30, 6], [30, 7]]) t.put(i, j, 'g');
+        // W: the mothers' hall
+        label(3, 13, 'Salão das mães');
+        look('sofa', 1, 12, 'Salão das mães', 'Poltronas da Velha Era em roda. Aqui as mães decidem tudo: turnos, castigos, quem sobe para a cobertura. Ninguém levanta a voz.');
+        P('sofa', 1, 14); P('chair', 4, 12); P('chair', 5, 12); P('rug', 3, 16); P('rug', 4, 17); P('piano', 1, 18); P('flower', 6, 19); P('lamp', 6, 12); P('photo', 4, 11);
+        // E: the lookouts
+        label(27, 12, 'Posto das vigias');
+        for (const [ty, i, j] of [['locker', 25, 12], ['locker', 26, 12], ['radio', 30, 12], ['chair', 28, 14], ['lamp', 30, 19]]) P(ty, i, j);
+        look('scope', 30, 17, 'Janela das vigias', 'Uma luneta apontada para a estrada. Daqui elas veem quem chega horas antes do portão.', 'scope');
+        clue(27, 18, 'Num caderno de vigia: "Grupo estranho na estrada do leste. Não são Carniçais. Avisar a Beca." Uma descrição que bate com vocês.');
+        // C: the lift
+        label(12, 12, 'Elevador');
+        look('rope', 14, 14, 'O elevador manual', 'Neste andar a plataforma para com um tranco. Uma guarda anota num caderno quem sobe e quem desce.');
+        P('chain', 17, 17);
+        // SW: the landing to the roof, closed by a red rope
+        label(1, 24, '▲ Cobertura (25º)');
+        look('rope', 1, 30, 'Corda vermelha', 'Uma corda vermelha atravessa o patamar. Quem passa dela sem ser chamado não desce mais.');
+        P('chair', 7, 24); P('lamp', 7, 30);
+        // S: the signal room
+        label(17, 26, 'Sala de sinais');
+        look('radio', 12, 30, 'Sala de sinais', 'Um rádio da Velha Era ligado a baterias. Uma menina passa as noites girando o botão. Às vezes, entre os chiados, escuta números lidos por uma voz calma.', 'radio');
+        P('console', 13, 30); P('battery', 14, 30); P('antenna', 19, 30); P('generator', 19, 27); P('lamp', 12, 24); P('chair', 13, 29); P('paper', 16, 29);
+        // SE: the landing from below
+        label(24, 24, 'Escada · 17º andar');
+        P('planter', 24, 30);
+        // the corridors: the guards' banners
+        for (const i of [11, 14, 17, 20]) { P('banner', i, 9, 2); P('banner', i, 22, 2); }
+        row('flag', 9, 10, 1); P('bucket', 30, 10);
+      },
+    },
+    {
+      level: 4, name: 'Cobertura do Presidente (25º)', start: { x: 88, y: 74 },
+      build(k, m) {
+        // the top of the tower: his rooms, a hanging garden and the lamps
+        const t = tower(m, { hall: 'I', floors: { NW: 'I', N: 'I', NE: 'I', W: 'I', C: 'I', E: 'I', SW: 'I', S: 'I', SE: 'I' }, open: Object.keys(BLOCKS) });
+        const { P, look, label, wall, paint } = t;
+        const clue = (i, j, text) => k.clue(t.X(i), t.Y(j), text);
+        // his rooms: a bedroom, a library and the great room
+        paint(1, 1, 18, 17, 'N');
+        wall(19, 1, 19, 18, '#'); wall(1, 18, 19, 18, '#', [[10, 18], [11, 18]]);
+        wall(10, 1, 10, 8, '#', [[10, 5]]); wall(1, 9, 18, 9, '#', [[5, 9], [14, 9]]);
+        label(2, 1, 'Aposentos do Presidente');
+        P('bed', 2, 3); P('rug', 4, 5); P('clock', 9, 0); P('cabinet', 8, 1); P('bath', 8, 7); P('lamp', 1, 8);
+        look('photo', 5, 0, 'Retrato antigo', 'Uma foto desbotada: um menino cinzento, sem pelos, cercado de adultos de jaleco branco. Todos sorriem. O menino não.');
+        clue(6, 3, 'Atrás do retrato, uma etiqueta: "Paciente 7, controle. Projeto Éden." O Presidente não é um mutante como vocês. Foi criado pelos cientistas.');
+        for (const i of [11, 12, 13, 14]) P('books', i, 1);
+        look('books', 16, 1, 'Livros da Velha Era', 'Livros de verdade, de capa dura, sobre genética e reprodução. Ele lê devagar, com o dedo nas linhas.');
+        P('sofa', 13, 5); P('table', 15, 5); P('chair', 16, 5); P('lamp', 18, 7);
+        label(2, 10, 'Salão');
+        P('piano', 2, 11); P('sofa', 6, 14); P('sofa', 8, 14); P('rug', 7, 12); P('table', 16, 11); P('chair', 15, 11); P('flower', 17, 16); P('lamp', 1, 16); P('photo', 14, 18);
+        // the terrace: a hanging garden, the lamps, the loudspeaker
+        label(24, 20, 'Terraço');
+        for (let j = 22; j <= 28; j++) for (let i = 22; i <= 28; i++) if ((i + j) % 5) t.put(i, j, ';');
+        for (const [i, j] of [[22, 24], [26, 24], [22, 28], [26, 28], [4, 22], [10, 22]]) P('planter', i, j);
+        for (const [i, j] of [[24, 26], [28, 22], [23, 22]]) P('flower', i, j);
+        for (const [i, j] of [[2, 30], [30, 30], [30, 2], [2, 21]]) P('lamp', i, j);
+        look('generator', 24, 4, 'O farol da torre', 'Um gerador ligado a dezenas de lâmpadas. É ele que acende a torre toda noite, para que toda a Zona saiba quem manda aqui.');
+        look('radio', 14, 20, 'Alto-falante', 'O microfone que fala com o pátio inteiro. A voz do Presidente desce por canos até lá embaixo.');
+        look('scope', 30, 18, 'Beiral', 'Vinte e cinco andares de queda. Lá embaixo, o muro de carros, o holofote e, além dele, o escuro.', 'scope');
+        look('rope', 24, 12, 'Casa de máquinas', 'O topo do poço do elevador: polias do tamanho de uma roda de carroça, engraxadas com gordura. Daqui se escuta a roda girando, vinte e seis andares abaixo.');
+        P('chair', 7, 26); P('firebarrel', 8, 30); P('flag', 30, 12);
+        // the guards' corner by the stairs, the pigeons, the antennas
+        P('bedroll', 7, 29); P('helmet', 9, 28); P('sofa', 12, 24); P('sofa', 16, 24); P('firebarrel', 14, 27);
+        look('cage', 4, 23, 'Pombal', 'Gaiolas de arame com pombos gordos. As vigias mandam recados presos nas patas. O Presidente gosta de alimentá-los com a própria mão.');
+        P('cage', 6, 23); P('bucket', 8, 23); P('antenna', 28, 4); P('satellite', 26, 7); P('battery', 22, 4);
       },
     },
     {
@@ -452,8 +622,10 @@ export const SPECIAL_FLOORS = {
 const CLUTTER = {
   'esp_estacao:-1': [['debris', 'bottle', 'pipe', 'bucket', 'bone', 'paper'], 0.012],
   'esp_estacao:-2': [['bone', 'stone', 'mushroom', 'reeds'], 0.03],
-  'esp_outra_arca:1': [['paper', 'cup', 'plate', 'photo', 'bottle'], 0.012],
-  'esp_outra_arca:2': [['flower', 'cup', 'paper'], 0.01],
+  'esp_outra_arca:1': [['paper', 'cup', 'plate', 'teddy', 'bottle'], 0.012],
+  'esp_outra_arca:2': [['paper', 'cup', 'plate', 'flower'], 0.01],
+  'esp_outra_arca:3': [['paper', 'cup', 'helmet'], 0.008],
+  'esp_outra_arca:4': [['flower', 'cup', 'paper'], 0.006],
   'esp_outra_arca:-1': [['chain', 'bucket', 'bone', 'paper', 'debris'], 0.014],
   'esp_culto_nova:-1': [['candle', 'paper', 'bone', 'cup'], 0.016],
   'esp_culto_nova:-2': [['paper', 'wire', 'battery', 'debris'], 0.016],

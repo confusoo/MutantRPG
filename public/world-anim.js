@@ -6,6 +6,7 @@
 // only for what is in view. Nothing moves when the device asks for less
 // motion: then this draws one still frame.
 import { arcLayer } from './compendium-anim.js';
+import { folkLayer } from './folk.js';
 
 const hash = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 997;
 
@@ -38,13 +39,16 @@ export function animLayer(sec, cols) {
   }
   // the Compêndio da Zona I places: their big paintings and what moves there
   const arc = arcLayer(sec, cols);
-  const count = fires.length + pools.length + glows.length + pods.length + steams.length + glints.length + exhausts.length + beams.length + hawks.length + (arc?.count || 0);
+  // the people who live there, walking their rounds (folk.js)
+  const folk = folkLayer(sec);
+  const count = fires.length + pools.length + glows.length + pods.length + steams.length + glints.length + exhausts.length + beams.length + hawks.length + (arc?.count || 0) + (folk?.count || 0);
   if (!count) return null;
 
   // returns how many things it drew, so the map knows whether to keep ticking
   const draw = (ctx, g, t, view) => {
     const seen = (x, y, m = 2) => x >= view.left - m && x <= view.right + m && y >= view.top - m && y <= view.bottom + m;
     let n = arc ? arc.draw(ctx, g, t, view) : 0;
+    if (folk) n += folk.draw(ctx, g, t, view);
     ctx.save();
     for (const q of glows) {
       if (!seen(q.x, q.y)) continue; n++;

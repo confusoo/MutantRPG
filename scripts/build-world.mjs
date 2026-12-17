@@ -121,7 +121,7 @@ for(let si=0;si<specs.length;si++){
  delete s.camp;if(env==='arca')s.camp=old.camp;
  if(['arca','fabricas','ruinas_intactas','ruinas_encobertas'].includes(env))s.templateVersion=6;
  // the special sectors as the rulebook lays them out (scripts/world/special.mjs)
- if(env.startsWith('esp_'))s.templateVersion=8;
+ if(env.startsWith('esp_'))s.templateVersion=env==='esp_outra_arca'?9:8;
  // deep lake around the island (a boat is needed)
  if(env==='esp_estacao')s.templateVersion=9;
  if(['arca','fabricas','ruinas_intactas'].includes(env))s.templateVersion=7;

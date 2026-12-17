@@ -1124,6 +1124,7 @@ export const moveLimit = (s) => s.moveLimit ?? 4;
 export function sectorMove(s, tok, x, y, isGM) {
   if (isGM) return { ok: true };
   const n = moveLimit(s);
+  s = layer(s, tokLevel(s, tok)); // the floor the token stands on
   const r = checkMove(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, s.rows, tok, x, y, n);
   return r.error ? { ...r, args: { n } } : r;
 }
@@ -1145,30 +1146,75 @@ export function ensureSectors(room) {
 
 export const activeSector = (room) => (room.map.sectorId && room.sectors?.[room.map.sectorId]) || null;
 
+// ---------- floors per player ----------
+// The GM looks at one floor (the live one, kept in s.tiles/s.items...). Each
+// player stands on the floor of their own token: in the atlas places and the
+// generated sectors a player who takes the stairs goes up or down alone (and
+// sees only that floor). The Arca keeps the group together (its hatch is the
+// GM's to open), so there a player token always follows the live floor.
+export const liveLevel = (s) => s?.floors?.[s.floor]?.level ?? 0;
+export const ownFloors = (s) => !!s && s.env !== 'arca';
+// the floor a token stands on: NPCs keep theirs, player tokens without one follow the live floor
+export const tokLevel = (s, tok) => (ownFloors(s) || !(tok.owner || tok.handler) ? tok.level ?? liveLevel(s) : liveLevel(s));
+
+// the sector as seen from one floor: the live floor is the sector itself, any
+// other floor reads its own tiles, finds and props and the rest from the sector
+export function layer(s, level) {
+  if (!s || level === liveLevel(s)) return s;
+  const i = s.floors.findIndex((f) => f.level === level);
+  if (i < 0) return s;
+  const f = s.floors[i];
+  const v = Object.create(s);
+  Object.assign(v, { floor: i, tiles: f.tiles, walls: f.walls || {}, items: (f.items ||= []), labels: f.labels || [], details: f.details || [], buildings: f.buildings || [], secrets: f.secrets || [], start: f.start || s.start });
+  return v;
+}
+// the fog of a floor: the live floor's is the table's
+export function fogOf(room, s, level) {
+  if (!s || level === liveLevel(s)) return room.map.revealed;
+  const f = s.floors.find((x) => x.level === level);
+  return f ? (f.revealed ||= {}) : room.map.revealed;
+}
+
 // a token belongs to the map on the table: player tokens follow the group,
 // GM tokens (NPCs, threats) stay in the sector where they were placed
 // other features follow the group from sector to sector (vehicles.js)
 export const sectorHooks = { afterSwitch: [] };
-export const tokenOnMap = (room, tok) => {
-  if (tok.owner || tok.handler) return true;
+// `level`: the floor asked about (default: the live one, the GM's)
+export const tokenOnMap = (room, tok, level) => {
+  const s = activeSector(room);
+  if (tok.owner || tok.handler) return !s || tokLevel(s, tok) === (level ?? liveLevel(s));
   if ((tok.sector ?? null) !== (room.map.sectorId ?? null)) return false;
-  return (tok.level ?? 0) === currentLevel(room);
+  return (tok.level ?? 0) === (level ?? currentLevel(room));
 };
 export function currentLevel(room) {
   const s = activeSector(room);
   return s?.floors?.[s.floor]?.level ?? 0;
 }
+// the floor one person sees: the GM the live one, a player the one their character stands on
+export function viewLevel(room, p) {
+  const s = activeSector(room);
+  if (!s || p?.isGM || !ownFloors(s)) return liveLevel(s);
+  const mine = Object.values(room.tokens).filter((t) => t.owner === p?.id && !t.ride);
+  const own = mine[0] || Object.values(room.tokens).find((t) => t.handler === p?.id);
+  return own ? tokLevel(s, own) : liveLevel(s);
+}
+// two tokens on the same floor of the sector on the table
+export const sameFloor = (room, a, b) => {
+  const s = activeSector(room);
+  return !s || tokLevel(s, a) === tokLevel(s, b);
+};
 
 // Rebuild the footprint from the current character positions. Never merge it
 // into the room's persistent exploration, even on a map with fog turned off.
 export function currentLight(room, player) {
   if (player.isGM || !room.map.dynamicLight) return null;
   const { cols, rows, lightRadius = 5 } = room.map;
-  const sector = activeSector(room);
+  const level = viewLevel(room, player);
+  const sector = layer(activeSector(room), level);
   const tiles = sector ? effective(sector.tiles, cols, sector.walls, campGround(sector)) : '';
   const cells = {}, lit = new Set();
   for (const token of Object.values(room.tokens)) {
-    if (token.owner !== player.id || !tokenOnMap(room, token)) continue;
+    if (token.owner !== player.id || !tokenOnMap(room, token, level)) continue;
     const { clear } = sight(tiles, cols, rows, token, lightRadius, lightRadius);
     for (const key of clear) cells[key] = 1;
     for (let x = token.x; x < token.x + token.size; x++)
@@ -1190,20 +1236,107 @@ export function currentLight(room, player) {
   return cells;
 }
 
+// ---------- buildings in height ----------
+// How many storeys a floor reaches: "Andares da torre (2º ao 24º)" is one map
+// floor standing for many storeys, so the highest ordinal in the name counts.
+export function storeyOf(f) {
+  const n = Math.max(0, ...[...String(f?.name || '').matchAll(/(\d+)\s*[ºo°]/g)].map((m) => Number(m[1])));
+  return Math.max(f?.level ?? 0, n);
+}
+const VOID_UP = new Set(['X', 'Z']);
+// The built columns of the sector, as seen from floor `level` (0 and up):
+// blobs of connected cells with the storey each column reaches (top) and the
+// storey this floor stands at (base). Floors below are not looked at.
+// Cached per sector while no floor's tiles change, so the same object goes out
+// on every update (sendState skips terrain that did not change).
+const volumeCache = new WeakMap();
+export function volumes(s, level) {
+  ensureFloors(s);
+  const ups = s.floors.filter((f) => f.level >= 0).sort((a, b) => a.level - b.level);
+  const tiles = ups.map((f) => layer(s, f.level).tiles);
+  const ground = layer(s, 0);
+  const key = [level, ground.buildings, ...tiles];
+  const byLevel = volumeCache.get(s) || new Map();
+  volumeCache.set(s, byLevel);
+  const hit = byLevel.get(level);
+  if (hit && hit.key.length === key.length && hit.key.every((v, i) => v === key[i])) return hit.out;
+  const { cols, rows } = s, n = cols * rows;
+  const top = new Uint8Array(n);
+  // the ground storey: the houses the map knows, or (generated sectors) wall groups
+  const g0 = ground.tiles || '';
+  const rects = (ground.buildings || []).length ? ground.buildings : buildingGroups(g0, cols, rows).map((cells) => {
+    const xs = cells.map((k) => k % cols), ys = cells.map((k) => (k / cols) | 0);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1, cells };
+  });
+  const owner = new Int16Array(n).fill(-1);
+  rects.forEach((b, bi) => {
+    const cells = b.cells || [];
+    if (!cells.length) for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (x >= 0 && y >= 0 && x < cols && y < rows) cells.push(y * cols + x);
+    for (const k of cells) { top[k] = 1; owner[k] = bi; }
+  });
+  // every upper floor raises the columns it has something built on
+  ups.forEach((f, i) => {
+    if (f.level <= 0) return;
+    const t = tiles[i] || '', h = storeyOf(f) + 1;
+    for (let k = 0; k < n && k < t.length; k++) if (!VOID_UP.has(t[k]) && top[k] < h) top[k] = h;
+  });
+  const here = s.floors.find((f) => f.level === level);
+  const base = here ? storeyOf(here) : 0;
+  // connected columns taller than this floor make one building each
+  const seen = new Uint8Array(n), blobs = [];
+  for (let k0 = 0; k0 < n; k0++) {
+    if (seen[k0] || top[k0] <= base) continue;
+    const cells = [], stack = [k0];
+    seen[k0] = 1;
+    while (stack.length) {
+      const k = stack.pop(), x = k % cols, y = (k / cols) | 0;
+      cells.push(k);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy, m = ny * cols + nx;
+        if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && !seen[m] && top[m] > base) { seen[m] = 1; stack.push(m); }
+      }
+    }
+    const xs = cells.map((k) => k % cols), ys = cells.map((k) => (k / cols) | 0);
+    const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs) - x + 1, h = Math.max(...ys) - y + 1;
+    // heights inside the box, one character a cell ('0' = nothing), storeys above this floor
+    const grid = new Array(w * h).fill('0');
+    const tally = new Map();
+    for (const k of cells) {
+      grid[(((k / cols) | 0) - y) * w + (k % cols - x)] = String.fromCharCode(48 + Math.min(70, top[k] - base));
+      if (owner[k] >= 0) tally.set(owner[k], (tally.get(owner[k]) || 0) + 1);
+    }
+    const main = rects[[...tally].sort((a, b) => b[1] - a[1])[0]?.[0]];
+    blobs.push({ id: main?.id || `v${x}_${y}`, x, y, w, h, hs: grid.join(''), roof: main?.roof ?? (x + y) % 3 });
+  }
+  const out = { base, blobs };
+  byLevel.set(level, { key, out });
+  return out;
+}
+
 // What one player gets to see of the sector system.
 export function sectorView(room, p, light = currentLight(room, p)) {
-  const s = activeSector(room);
+  const live = activeSector(room);
   const out = {};
-  if (s) {
+  if (live) {
+    ensureFloors(live);
+    // a player on another floor than the GM's gets that floor
+    const level = viewLevel(room, p);
+    const s = layer(live, level);
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
     ensureFloors(s);
     out.sector = {
-      id: s.id, name: s.name, env: s.env, camp: !!s.camp && currentLevel(room) === 0, tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [], ...(s.anim ? { anim: s.anim, arc: s.arc } : {}),
+      id: s.id, name: s.name, env: s.env, camp: campGround(s), tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [], ...(s.anim ? { anim: s.anim, arc: s.arc } : {}),
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
+    // the GM: who stands on which floor (players take the stairs on their own)
+    if (p.isGM && ownFloors(live))
+      out.sector.people = Object.values(room.tokens).filter((t) => t.owner && !t.ride).map((t) => ({ name: t.label || room.players[t.owner]?.name || '', level: tokLevel(live, t) }));
     // on an upper floor, the ground shows dimly through the open air
-    const lvl = s.floors[s.floor].level;
+    const lvl = level;
+    // the buildings in height: what stands above this floor (tudo que é para cima)
+    if (lvl >= 0) out.sector.volumes = volumes(live, lvl);
     if (s.env === 'arca' && !p.isGM) {
       // Do not send unexplored floors or GM annotations to the player.
       out.sector.floors = [out.sector.floors[s.floor]];
@@ -1212,7 +1345,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
     }
     // in the other places, the names of what the players have already seen
     if (s.env !== 'arca' && !p.isGM)
-      out.sector.labels = (s.labels || []).filter(l => !l.secret && (light ? light[l.x+','+l.y] === 1 : !room.map.fog || room.map.revealed[l.x+','+l.y] === 1));
+      out.sector.labels = (s.labels || []).filter(l => !l.secret && (light ? light[l.x+','+l.y] === 1 : !room.map.fog || fogOf(room, live, level)[l.x+','+l.y] === 1));
     if (out.sector.camp) {
       // Keep old settlements compatible without rewriting the saved labels.
       const visible = (x,y) => p.isGM || !!light || !room.map.fog || room.map.revealed[x+','+y] === 1;
@@ -1220,7 +1353,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
         l.text === 'Feira' ? (visible(61,54) ? [{ ...l,x:61,y:54,cx:64,cy:55 }] : []) : [l]);
       if (visible(arena.x,arena.y)) out.sector.labels.push({x:61,y:34,text:arena.name});
     }
-    if (lvl > 0) out.sector.below = s.floors.find((f) => f.level === 0)?.tiles || '';
+    if (lvl > 0) out.sector.below = layer(live, 0).tiles || '';
     if (light) {
       const area = out.sector;
       const visible = ({x,y}) => light[x + ',' + y] === 1;
@@ -1308,6 +1441,8 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     }
     if (room.table?.arena && room.table.arena.sector !== next?.id) delete room.table.arena;
     room.map.sectorId = next ? next.id : null;
+    // a new place: everyone arrives on the floor on the table
+    for (const t of Object.values(room.tokens)) if (t.owner || t.handler) { delete t.level; delete t.stairFrom; }
     if (next) {
       room.map.cols = next.cols;
       room.map.rows = next.rows;
@@ -1340,12 +1475,15 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
   }
 
   // reveal around a token and pick up anything hidden next to it
-  function explore(room, s, tok, p) {
+  function explore(room, live, tok, p) {
+    // the floor the token stands on, and that floor's fog
+    const level = tokLevel(live, tok);
+    const s = layer(live, level), revealed = fogOf(room, live, level);
     if (!room.map.dynamicLight && s.autoReveal && tok.owner) {
       // seen clearly (1) or barely (0.5); a glimpse never dims what was seen well
       const v = sight(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, s.rows, tok, ...radii(s));
-      for (const k of v.clear) room.map.revealed[k] = 1;
-      for (const k of v.dim) room.map.revealed[k] ||= 0.5;
+      for (const k of v.clear) revealed[k] = 1;
+      for (const k of v.dim) revealed[k] ||= 0.5;
     }
     if (!tok.owner) return;
     for (const secret of s.secrets || []) {
@@ -1387,6 +1525,53 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       if (it.story) addLog(room,{type:'system',text:'✦ {story}',args:{story:it.story}});
       ping(room, { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
     }
+  }
+
+  // ---------- stairs ----------
+  // Where a stair square leads: the floor above or below with a stair at the
+  // same spot (or one square off). A stairwell that goes both ways takes the
+  // token on in the direction it was not coming from, up first.
+  function stairsFrom(s, level, x, y, tok) {
+    const cols = s.cols, at = layer(s, level).tiles;
+    if (at?.[y * cols + x] !== 'L') return null;
+    const ways = [];
+    for (const to of [level + 1, level - 1]) {
+      if (!s.floors.some((f) => f.level === to)) continue;
+      const t = layer(s, to).tiles || '';
+      let best = null;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx, ny = y + dy, d = Math.abs(dx) + Math.abs(dy);
+          if (nx < 0 || ny < 0 || nx >= cols || ny >= s.rows || t[ny * cols + nx] !== 'L') continue;
+          if (!best || d < best.d) best = { level: to, x: nx, y: ny, d };
+        }
+      if (best) ways.push(best);
+    }
+    if (ways.length > 1) {
+      const fresh = ways.filter((w) => w.level !== tok?.stairFrom);
+      return (fresh.length ? fresh : ways).sort((a, b) => a.d - b.d || b.level - a.level)[0];
+    }
+    return ways[0] || null;
+  }
+  // a player token that stops on a stair goes up or down by itself
+  function takeStairs(room, s, tok) {
+    if (!s || !ownFloors(s) || !(tok.owner || tok.handler) || tok.ride || tok.veh) return null;
+    const level = tokLevel(s, tok);
+    const way = stairsFrom(s, level, tok.x, tok.y, tok);
+    if (!way) return null;
+    // arrive on the stair, or the nearest free square next to it
+    const there = layer(s, way.level);
+    const free = (k) => !Object.values(room.tokens).some((o) => o !== tok && (o.owner || o.handler || o.sector === s.id) && tokLevel(s, o) === way.level && k === o.x + ',' + o.y);
+    const open = [...reachable(effective(there.tiles, s.cols, there.walls, campGround(there)), s.cols, s.rows, way, 6).keys()].filter(free);
+    const spot = open[0];
+    if (!spot) return null;
+    [tok.x, tok.y] = spot.split(',').map(Number);
+    tok.level = way.level;
+    tok.stairFrom = level;
+    // the rest of the group keeps its floor
+    for (const t of Object.values(room.tokens)) if ((t.owner || t.handler) && t !== tok) t.level = tokLevel(s, t);
+    const to = s.floors.find((f) => f.level === way.level)?.name || '';
+    return { up: way.level > level, to };
   }
 
   const getSector = (room, id) => room.sectors?.[id] || null;
@@ -1510,7 +1695,14 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     if (o.op === 'switch') {
       if (idx === s.floor) return;
       const from = s.floors[s.floor].name;
+      // Out in the Zone the players walk the stairs themselves: the GM's floor
+      // buttons on the map (`peek`) only change what the GM looks at, and the
+      // players stay put. Without it (the Setor panel's Go) the group goes too.
+      const peek = ownFloors(s) && !!o.peek;
+      for (const t of Object.values(room.tokens))
+        if (t.owner || t.handler) { if (peek) t.level ??= liveLevel(s); else delete t.level; }
       room.map.revealed = swapFloor(s, idx, room.map.revealed);
+      if (peek) { broadcast(room); return { ok: true }; }
       if (s.env === 'arca') {
         room.map.fog = currentLevel(room)!==0;
         gatherArk(room,s,hatch);
@@ -1625,7 +1817,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     broadcast(room);
   });
 
-  return { explore, switchTo };
+  return { explore, switchTo, takeStairs };
 }
 
 export function tokenVisible(room, tok, p, light = currentLight(room,p)) {
@@ -1635,7 +1827,7 @@ export function tokenVisible(room, tok, p, light = currentLight(room,p)) {
   for (let dx = 0; dx < tok.size; dx++)
     for (let dy = 0; dy < tok.size; dy++) {
       // a cell barely seen (0.5) shows the group's own tokens but hides NPCs and threats
-      const v = (light || room.map.revealed)[`${tok.x + dx},${tok.y + dy}`];
+      const v = (light || fogOf(room, activeSector(room), viewLevel(room, p)))[`${tok.x + dx},${tok.y + dy}`];
       if (tok.owner ? v : v === 1) return true;
     }
   return false;

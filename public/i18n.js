@@ -13,7 +13,7 @@ const PT = {
   'This game was closed by the admin.': 'Este jogo foi fechado pelo administrador.', 'New games are closed for now. Ask the admin.': 'A criação de novos jogos está bloqueada. Fale com o administrador.',
   // ---- top / tools / tabs ----
   'Copy invite link': 'Copiar link de convite', 'Code ': 'Código ', 'Move and pan': 'Mover e arrastar', 'Ping a spot': 'Marcar um ponto',
-  'Reveal fog': 'Revelar névoa', 'Cover with fog': 'Cobrir com névoa', 'Fit map to screen': 'Ajustar mapa à tela',
+  'Reveal fog': 'Revelar névoa', 'Cover with fog': 'Cobrir com névoa', 'Fit map to screen': 'Ajustar mapa à tela', 'Buildings in perspective': 'Prédios em perspectiva',
   Rolls: 'Dados', Sheet: 'Ficha', Zone: 'Zona', GM: 'Mestre', Table: 'Mesa', Map: 'Mapa', Items: 'Itens',
   'Invite link copied': 'Link de convite copiado', 'Invite link:': 'Link de convite:',
   // ---- dice ----

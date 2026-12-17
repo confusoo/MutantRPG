@@ -8,6 +8,8 @@
 // dressing.mjs (SPECIAL_DRESSING). The eight names of each place are in
 // SPECIAL_NAMES, in the order the layout returns its buildings.
 
+import { tower } from './tower.mjs';
+
 export const SPECIAL_NAMES = {
   esp_estacao: ['Sala de Controle', 'A Chaminé', 'Tanques de purificação', 'Casa dos Poços', 'Casa de força', 'Galpão de filtros', 'Barracões arruinados', 'Tanque 3A'],
   esp_outra_arca: ['Torre do Presidente', 'Portão do holofote', 'Casa de banho quente', 'Pátio das crianças', 'Elevador manual', 'Defumadouro', 'Rampa da garagem', 'Posto das vigias'],
@@ -15,6 +17,71 @@ export const SPECIAL_NAMES = {
   esp_helldrivers: ['Estacionamento', 'Oficina', 'Trailer blindado da Ilona', 'Arena de lutas', 'Barracos', 'Poço', 'Portão do PARE', 'Galpão do espólio'],
   esp_castelo: ['Mercado', 'Guarita dos Grandões', 'Cozinha dos Mecânicos', 'Biblioteca da Ylora', 'Cabine do Nikkil', 'Alojamento dos Grandões', 'Escotilha de carga', 'Doca do Brasão de Aço'],
 };
+
+// the ground floor of the Torre do Presidente, on the plan of every storey
+// (tower.mjs): the hall and the market are open, the rest are rooms
+function towerGround(m) {
+  const t = tower(m, {
+    hall: '=',
+    floors: { NW: 'I', N: 'N', NE: 'N', W: '=', C: 'x', E: '=', SW: 'x', S: 'N', SE: 'I' },
+    open: ['W', 'E'],
+    gates: [['w', 15], ['e', 15]],
+    doors: [['NW', 's', 2], ['NW', 'e', 2], ['N', 's', 4], ['NE', 's', 2], ['NE', 'w', 2], ['C', 'n', 4], ['C', 's', 4], ['C', 'w', 4], ['C', 'e', 4],
+      ['SW', 'n', 2], ['SW', 'e', 4], ['S', 'n', 4], ['SE', 'n', 2], ['SE', 'w', 4]],
+  });
+  const { P, look, label, row } = t;
+  // NW: the laundry, at the foot of the stairs
+  label(1, 6, 'Lavanderia');
+  look('sink', 1, 1, 'Tanques de lavar', 'Mulheres esfregam macacões em água cinzenta e cantam uma cantiga de contar andares. Cada andar tem o seu dia de lavar, e ai de quem trocar.');
+  P('sink', 2, 1); P('bath', 6, 1); P('bucket', 7, 1); P('bucket', 1, 3);
+  for (let i = 1; i <= 7; i++) P(i % 2 ? 'rope' : 'banner', i, 7, i);
+  // N: the dining hall, three sittings a day
+  label(17, 7, 'Refeitório');
+  look('counter', 12, 1, 'Balcão do refeitório', 'Três turnos por dia: as mães primeiro, depois as crianças, os homens por último e de pé. O cheiro de caldo de carne não sai das paredes.');
+  P('stove', 14, 1); P('stove', 15, 1); P('kettle', 16, 1); P('pan', 17, 1); P('barrel', 19, 1);
+  for (const j of [3, 5]) { row('table', 12, 14, j); row('table', 17, 19, j); }
+  for (const [i, j] of [[12, 4], [14, 4], [18, 4], [12, 6], [14, 6], [18, 6]]) P('chair', i, j);
+  P('cup', 13, 4); P('plate', 17, 4); P('cup', 19, 6);
+  look('poster', 16, 0, 'Cardápio da semana', 'Sete linhas a giz, uma por dia: carne, caldo, carne, carne, caldo, carne, festa. Ninguém lembra a última festa.');
+  // NE: the sewing room
+  label(25, 6, 'Oficina de costura');
+  look('mannequin', 30, 1, 'Manequins da costura', 'Macacões remendados com pano de cortina e lona de caminhão. Cada peça leva bordado o andar de quem vai usar.');
+  P('mannequin', 28, 1); P('cabinet', 24, 1);
+  for (const i of [25, 28]) { P('table', i, 3); P('chair', i, 4); }
+  P('sack', 30, 5); P('sack', 30, 6); P('paper', 28, 6); P('rope', 27, 2);
+  // W: the hall inside the west door
+  label(2, 14, 'Átrio');
+  look('poster', 0, 12, 'Quadro dos turnos', 'Tábuas com nomes a giz: quem caça, quem cozinha, quem gira a roda. Os nomes das mulheres em cima, com estrelas. Os dos homens embaixo, sem nada.', 'board');
+  P('sofa', 2, 12); P('sofa', 2, 19); P('planter', 1, 13); P('planter', 1, 18); P('flower', 6, 19); P('lamp', 1, 11); P('lamp', 6, 12);
+  look('photo', 11, 13, 'Desenhos das crianças', 'Centenas de desenhos de criança pregados na parede. Em quase todos, um homem alto e pálido, de capuz, com raios de sol saindo da cabeça.');
+  // C: the lift
+  label(12, 12, 'Elevador');
+  look('rope', 14, 14, 'O elevador manual', 'Uma plataforma pendurada em cabos grossos. No porão, homens giram uma roda para subir e descer. A plataforma range a cada andar.');
+  P('chain', 17, 17); P('lamp', 12, 19);
+  // E: the market inside the back door
+  label(25, 14, 'Feira do térreo');
+  look('stall', 24, 12, 'Banca de trocas', 'Botões, agulhas, carne seca e fofoca. Quem paga em bala é atendido primeiro, e ninguém pergunta de onde veio a bala.');
+  P('stall', 27, 12); P('stall', 24, 18);
+  look('stall', 27, 18, 'Banca da carne seca', 'Tiras escuras penduradas num varal. A vendedora sorri e não diz de que bicho é. "Não se preocupe com isso."');
+  P('cart', 29, 12); P('sack', 23, 12); P('crate', 30, 19); P('barrel', 23, 19);
+  // SW: the guards at the cellar stairs
+  label(1, 25, 'Guarda do porão');
+  look('locker', 6, 24, 'Guarda da escada', 'Duas guardas com bastões vigiam a escada que desce. Ninguém desce sem ordem da Beca. Lá de baixo sobe um rangido de roda e um cheiro de ferro.');
+  P('locker', 1, 24); P('locker', 7, 24); P('table', 7, 26); P('chair', 6, 26); P('helmet', 1, 27); P('bedroll', 1, 30); P('lamp', 7, 30);
+  // S: the school
+  label(17, 26, 'Escola');
+  look('poster', 13, 23, 'Lousa', 'A lição do dia: "O Presidente é a fonte de toda a vida. Nós somos o futuro." Embaixo, contas de somar desenhadas com dedinhos.', 'board');
+  P('table', 13, 25); P('books', 19, 24); P('books', 19, 25);
+  for (const j of [27, 29]) for (const i of [12, 14, 16, 18]) P('chair', i, j);
+  P('rug', 15, 28); P('teddy', 19, 30); P('paper', 17, 25);
+  // SE: the infirmary and the births
+  label(25, 29, 'Enfermaria');
+  look('bed', 28, 24, 'Leitos da maternidade', 'Seis leitos, quatro ocupados. As mães seguram bebês cinzentos e sem pelos, parecidos demais uns com os outros.');
+  P('bed', 30, 24); P('bed', 28, 27); P('bed', 30, 27); P('bed', 30, 30);
+  P('cabinet', 24, 30); P('bucket', 26, 30); P('lamp', 26, 26); P('teddy', 29, 29);
+  // the corridors: bicycles, plants, buckets of water
+  P('bicycle', 10, 1); P('planter', 21, 1); P('planter', 22, 30); P('bucket', 9, 30); P('flower', 1, 9);
+}
 
 const HOME = ['bed', 'table', 'chair', 'cabinet', 'stove', 'rug', 'lamp', 'clock'];
 const WORK = ['toolbox', 'engine', 'tire', 'wrench', 'battery', 'locker', 'lamp', 'barrel'];
@@ -111,7 +178,7 @@ export const SPECIAL_LAYOUTS = {
     m.road([[52, 72], [84, 66]], 4, { mark: false, edge: 'l' });
     m.fill(53, 31, 96, 87, (x, y) => { if (m.get(x, y) !== '_' && m.get(x, y) !== 'l') m.put(x, y, m.noise(x, y, 5) > 0.7 ? ',' : '.'); });
     const out = [
-      m.building({ env, name: names[0], x: 84, y: 46, w: 32, h: 32, wall: '#', floor: '=', layout: 'grid', door: 'w', back: 'e', props: ['bed', 'table', 'chair', 'cabinet', 'lamp', 'rug', 'locker', 'clock'] }),
+      m.building({ env, name: names[0], x: 84, y: 46, w: 32, h: 32, wall: '#', floor: '=', layout: 'hall', door: 'w', back: 'e', windows: false, props: [] }),
       m.building({ env, name: names[1], x: 56, y: 58, w: 10, h: 8, wall: 'h', floor: 'x', door: 's', props: ['chair', 'lamp', 'radio', 'crate'] }),
       m.building({ env, name: names[2], x: 62, y: 80, w: 16, h: 10, wall: 'B', floor: 'I', door: 'n', props: ['bath', 'sink', 'bucket', 'bath', 'stove'] }),
       m.building({ env, name: names[3], x: 124, y: 34, w: 20, h: 12, wall: 'W', floor: 'N', door: 's', props: ['bed', 'rug', 'teddy', 'bed', 'lamp', 'books'] }),
@@ -120,6 +187,8 @@ export const SPECIAL_LAYOUTS = {
       m.building({ env, name: names[6], x: 92, y: 96, w: 22, h: 10, wall: '#', floor: '_', door: 'n', props: ['engine', 'tire', 'barrel', 'toolbox'] }),
       m.building({ env, name: names[7], x: 60, y: 34, w: 14, h: 8, wall: 'h', floor: 'x', door: 's', props: ['chair', 'lamp', 'crate', 'radio'] }),
     ];
+    towerGround(m);
+    out[0].clue = { x: 84 + 26, y: 46 + 28 }; // in the infirmary, by the births
     secretLabel(m, 86, 44, '▲ Cobertura do Presidente (25º andar)');
     secretLabel(m, 120, 54, 'Doadores giram o elevador à mão');
     return { out, start: { x: 1, y: 72 }, stairs: { x: out[0].x + 2, y: out[0].y + 2 } };
