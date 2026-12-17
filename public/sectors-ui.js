@@ -59,6 +59,10 @@ const PT = {
   '🪜 {from} → {to}.': '🪜 {from} → {to}.',
   'Stairs / ladder': 'Escada', 'Hatch / well': 'Escotilha / poço', 'Rusty hull': 'Casco enferrujado', 'Chimney / tower': 'Chaminé / torre',
   'Machinery': 'Maquinário', 'Pipes': 'Canos', 'Fence': 'Cerca', 'Rot pool': 'Poça de Podridão', 'Campfire': 'Fogueira', 'Tent': 'Barraca',
+  'Passage: click one end, then the other (switch floor in between). Click a passage to remove it.': 'Passagem: clique numa ponta e depois na outra (pode trocar de andar no meio). Clique numa passagem para removê-la.',
+  'Passage removed.': 'Passagem removida.', 'Passage cancelled.': 'Passagem cancelada.',
+  'First end marked. Now click the other end (you can switch floor first).': 'Primeira ponta marcada. Agora clique na outra ponta (pode trocar de andar antes).',
+  'Passage made: step on one end to go to the other.': 'Passagem criada: quem pisar numa ponta vai para a outra.',
 };
 addPT(PT);
 
@@ -142,6 +146,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   mk('item', '◆', 'Hide a find');
   mk('break', '🔨', 'Break a wall (click a wall block)');
   mk('wall', '🧱', 'Wall or not: click or drag to switch');
+  mk('door', '🚪', 'Passage: click one end, then the other (switch floor in between). Click a passage to remove it.');
 
   const badge = document.createElement('div');
   badge.id = 'sector-badge';
@@ -193,7 +198,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   buildCard();
   onLang(() => {
     buildCard();
-    const titles = { paint: 'Paint tiles', item: 'Hide a find', break: 'Break a wall (click a wall block)', wall: 'Wall or not: click or drag to switch' };
+    const titles = { paint: 'Paint tiles', item: 'Hide a find', break: 'Break a wall (click a wall block)', wall: 'Wall or not: click or drag to switch', door: 'Passage: click one end, then the other (switch floor in between). Click a passage to remove it.' };
     for (const b of tools.querySelectorAll('.sector-only')) b.title = t(titles[b.dataset.tool]);
     render();
   });
@@ -282,6 +287,27 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   };
   mapView.api.paintTiles = (cells, tile) => send('sector:paint', { cells, tile });
   mapView.api.breakWall = (x, y) => send('sector:break', { x, y });
+  // the 🚪 tool: a passage that takes whoever steps on one end to the other,
+  // on any floor; only that player's scene changes
+  mapView.api.doorClick = (x, y) => {
+    const sec = S().sector, level = sec.floors?.[sec.floor]?.level ?? 0;
+    const hit = (sec.doors || []).find((d) => d.x === x && d.y === y);
+    if (hit && !mapView.doorPending) {
+      send('sector:unlink', { id: hit.id }).then((r) => toast(r?.error ? t(r.error) : t('Passage removed.')));
+      return;
+    }
+    const p = mapView.doorPending;
+    if (!p) {
+      mapView.doorPending = { level, x, y };
+      mapView.dirty = true;
+      toast(t('First end marked. Now click the other end (you can switch floor first).'));
+      return;
+    }
+    mapView.doorPending = null;
+    mapView.dirty = true;
+    if (p.level === level && p.x === x && p.y === y) { toast(t('Passage cancelled.')); return; }
+    send('sector:link', { a: p, b: { level, x, y } }).then((r) => toast(r?.error ? t(r.error) : t('Passage made: step on one end to go to the other.')));
+  };
   mapView.api.markWalls = (cells, mode) => send('sector:walls', { cells, mode });
 
   const swatches = new Map();

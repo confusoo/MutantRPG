@@ -58,14 +58,20 @@ export const LAYOUTS = {
     // the sea, with sand bars and rocks
     m.fill(0, 0, 120, 88, (x, y) => m.put(x, y, m.noise(x, y, 9) > 0.72 ? '~' : 'w'));
     // the mainland coast to the west, with a dead pier
-    m.fill(0, 0, 20, 88, (x, y) => { if (x < 13 + Math.round(m.noise(0, y, 6) * 6)) m.put(x, y, m.noise(x, y, 4) > 0.6 ? '.' : ','); });
-    m.scatter(0, 0, 22, 88, 'j', 0.08, (c) => c === ',' || c === '~');
-    m.scatter(0, 0, 16, 88, 'o', 0.03, (c) => c === ',');
+    // (a drowned marsh: black mud, rank grass, reeds and dead trees; no sand)
+    const MARSH = (x, y) => { const n = m.noise(x, y, 4), k = m.noise(x + 50, y, 3); return n > 0.64 ? '%' : k > 0.72 ? '~' : k < 0.22 ? '"' : ';'; };
+    m.fill(0, 0, 20, 88, (x, y) => { if (x < 13 + Math.round(m.noise(0, y, 6) * 6)) m.put(x, y, MARSH(x, y)); });
+    m.scatter(0, 0, 22, 88, 'j', 0.12, (c) => c === ';' || c === '~' || c === '%');
+    m.scatter(0, 0, 16, 88, 't', 0.03, (c) => c === ';' || c === '"');
+    m.scatter(0, 0, 16, 88, 'o', 0.02, (c) => c === ';');
     // the island
-    m.blob(72, 46, 42, 34, (x, y, d) => m.put(x, y, d > 0.12 ? (m.noise(x, y, 5) > 0.66 ? '.' : m.noise(x, y, 3) > 0.7 ? '"' : ',') : '~'), 0.3, 7);
-    m.blob(104, 26, 10, 9, (x, y, d) => m.put(x, y, d > 0.2 ? 'o' : '.'), 0.45, 3); // the rocky east point
-    m.scatter(30, 10, 86, 72, 'j', 0.05, (c) => c === '~');
-    m.scatter(34, 14, 80, 64, 'o', 0.02, (c) => c === ',');
+    m.blob(72, 46, 42, 34, (x, y, d) => m.put(x, y, d > 0.12 ? MARSH(x, y) : '~'), 0.3, 7);
+    m.blob(104, 26, 10, 9, (x, y, d) => m.put(x, y, d > 0.2 ? 'o' : '%'), 0.45, 3); // the rocky east point
+    m.scatter(30, 10, 86, 72, 'j', 0.14, (c) => c === '~');
+    m.scatter(34, 14, 80, 64, 'j', 0.05, (c) => c === ';' || c === '%');
+    m.scatter(34, 14, 80, 64, 't', 0.018, (c) => c === ';' || c === '"');
+    m.scatter(34, 14, 80, 64, 'u', 0.01, (c) => c === '%');
+    m.scatter(34, 14, 80, 64, 'o', 0.01, (c) => c === ';');
     // the ford: a line of stepping stones and a sand bar out to the island
     m.stroke([[14, 46], [22, 44], [30, 47], [34, 46]], 4, (x, y) => m.put(x, y, '~'));
     m.stroke([[14, 46], [22, 44], [30, 47], [34, 46]], 2, (x, y) => m.put(x, y, m.noise(x, y, 2) > 0.5 ? 'o' : '.'));
@@ -144,6 +150,9 @@ export const LAYOUTS = {
       out,
       start: { x: 3, y: 46 },
       stairs: { x: 70, y: 43 },
+      // the breach in the stern: squeeze in from the marsh straight into the
+      // flooded stern (one player at a time; only they see the inside)
+      links: [{ id: 'cz_saurios-rombo', a: { level: 0, x: 48, y: 48 }, b: { level: -1, x: 48, y: 46 }, name: 'o rombo da popa' }],
       anim: [['waves', 0, 0, 120, 88, 0], ['beacon', 106, 24, 1, 1, 0], ['steam', 49, 46, 1, 1, 0], ['nest', 84, 70, 1, 1, 0]],
       npcs: [[56, 66, 'matriarca'], [40, 64, 'xama'], [78, 66, 'kesh'], [74, 70, 'hssiv'], [56, 24, 'marola'], [62, 22, 'bicodelata'], [65, 21, 'ssil']],
       below: [

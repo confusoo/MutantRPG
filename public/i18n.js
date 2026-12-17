@@ -79,7 +79,7 @@ const PT = {
   Players: 'Jogadores', Tokens: 'Tokens', 'Place my token': 'Colocar meu token', 'Label (e.g. Zone ghoul)': 'Nome (ex.: Carniçal)',
   'No owner': 'Sem dono', 'Size 1': 'Tamanho 1', 'Size 2': 'Tamanho 2', 'Size 3': 'Tamanho 3', 'Hidden from players': 'Escondido dos jogadores',
   'Add token': 'Adicionar token', 'Upload map image': 'Enviar imagem do mapa', 'Cell px': 'Célula px', Columns: 'Colunas', Rows: 'Linhas',
-  'Night at the Ark': 'Noite na Arca',
+  'Night at the Ark': 'Noite na Arca', 'Night on the map': 'Noite no mapa', 'Night on the map (everyone)': 'Noite no mapa (para todos)',
   'Dynamic lighting': 'Iluminação dinâmica', 'Radius (cells)': 'Raio (casas)',
   'Each player sees only around their token. Walls block sight. Previous fog is restored when switched off.': 'Cada jogador vê apenas ao redor da própria peça. Paredes bloqueiam a visão. Ao desligar, a névoa anterior volta.',
   'Fog of war': 'Névoa de guerra', 'Reveal all': 'Revelar tudo', 'Cover all': 'Cobrir tudo', 'Show a handout': 'Mostrar uma imagem',

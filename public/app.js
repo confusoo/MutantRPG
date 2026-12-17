@@ -137,6 +137,9 @@ const persp = $('#persp');
 const perspShow = () => persp?.classList.toggle('on', mapView.perspective?.on !== false);
 if (persp) persp.onclick = () => { mapView.perspective?.toggle(); mapView.dirty = true; perspShow(); };
 setTimeout(perspShow);
+// the GM's quick switch for night on the map (the same as Mesa > Noite no mapa)
+const nightBtn = $('#night');
+if (nightBtn) nightBtn.onclick = () => send('map:settings', { arkNight: !S?.map?.arkNight });
 
 // ---------- state ----------
 socket.on('state', (state) => {
@@ -462,6 +465,7 @@ function renderTable() {
     const lit = !!S.map.dynamicLight;
     $('#m-light').checked = lit;
     $('#m-night').checked = !!S.map.arkNight;
+    $('#night')?.classList.toggle('on', !!S.map.arkNight);
     if (document.activeElement !== $('#m-radius')) $('#m-radius').value = S.map.lightRadius ?? 5;
     for (const control of $$('#m-fog,#fog-reveal,#fog-cover,[data-tool="reveal"],[data-tool="hide"]'))
       control.disabled = lit;

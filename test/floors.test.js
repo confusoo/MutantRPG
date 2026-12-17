@@ -111,3 +111,28 @@ test('a player who stops on the stairs goes down alone, sees only that floor, an
   assert.equal(st.sector.tiles.length, s.cols * s.rows);
   assert.ok(st.sector.volumes?.blobs.length > 0, 'the surface buildings again');
 });
+
+test('a passage takes only the player who steps on it to its other end, on another floor', async () => {
+  const t = await table('cz_saurios');
+  const s = loadAtlasSector('cz_saurios');
+  const breach = s.links.find((l) => l.id === 'cz_saurios-rombo');
+  assert.ok(breach, 'the stern breach is a passage of the map');
+  const below = s.floors.findIndex((f) => f.level === -1);
+  let wait = nextState(t.pl, (st) => st.sector.floor === below);
+  await emit(t.gm, 'token:move', { id: t.token.id, x: breach.a.x, y: breach.a.y });
+  let st = await wait;
+  const me = st.tokens.find((k) => k.id === t.token.id);
+  assert.ok(Math.hypot(me.x - breach.b.x, me.y - breach.b.y) <= 2, 'arrives next to the far end');
+  assert.ok(!(me.x === breach.b.x && me.y === breach.b.y), 'not on it: that would take them back');
+  assert.ok(st.sector.doors.some((d) => d.id === breach.id && d.level === 0), 'sees the way back');
+  // the other player stays outside, on the surface
+  const other = await new Promise((r) => { t.pl2.once('state', r); t.gm.emit('map:settings', {}); });
+  assert.equal(other.sector.floors[other.sector.floor].level, 0);
+  // the GM makes a new passage between two squares of the surface and removes it
+  const made = await emit(t.gm, 'sector:link', { a: { level: 0, x: 3, y: 46 }, b: { level: 0, x: 4, y: 46 } });
+  assert.ok(made.ok, JSON.stringify(made));
+  assert.ok((await emit(t.gm, 'sector:link', { a: { level: 0, x: 3, y: 46 }, b: { level: -2, x: 55, y: 43 } })).error, 'one passage per square');
+  const gmView = await new Promise((r) => { t.gm.once('state', r); t.gm.emit('map:settings', {}); });
+  const mine = gmView.sector.doors.find((d) => d.x === 3 && d.y === 46);
+  assert.ok((await emit(t.gm, 'sector:unlink', { id: mine.id })).ok);
+});
