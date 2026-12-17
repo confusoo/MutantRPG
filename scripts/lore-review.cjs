@@ -83,7 +83,7 @@ const ENV = process.argv[3] || 'esp_outra_arca';
     }
     side.close();
   } catch (e) {
-    problems.push('step failed: ' + e.message.split('\n')[0]);
+    problems.push('step failed: ' + e.message.split('\n')[0]); if (process.env.SHOT) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: OUT + '/fail-' + c.pages().indexOf(p) + Math.random().toString(36).slice(2, 5) + '.png' }).catch(() => {});
   } finally {
     await browser?.close();
     server?.kill();

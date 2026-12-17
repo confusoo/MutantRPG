@@ -177,6 +177,7 @@ socket.on('state', (state) => {
   interact?.update();
   scene?.render();
   lore?.update();
+  trail?.update();
   vehicles?.render();
   translateDom();
 });
@@ -687,6 +688,7 @@ import { initShop } from './shop-ui.js';
 import { initInteract } from './interact-ui.js';
 import { initScene } from './scene-ui.js';
 import { initLore } from './lore-ui.js';
+import { initTrail } from './trail-ui.js';
 import { initVehicles } from './vehicles-ui.js';
 const mesa = initMesa({ $, esc, send, toast, showTab, mapView, viewCenterCell });
 // the GM's scene: enemies from presets, effects, events on the map, weather
@@ -710,6 +712,7 @@ const interact = initInteract({ $, esc, send, toast, getState: () => S, mapView,
 document.addEventListener('shop:open', (ev) => shop.open(ev.detail));
 // the place's story: arrival card, 📜 journal, GM moments and ambient sound
 const lore = initLore({ $, esc, send, toast, getState: () => S, socket, getCode: () => code });
+const trail = initTrail({ $, esc, send, toast, getState: () => S, socket });
 
 // Returning players see the current release before the creation dialog.
 initNews().finally(() => {

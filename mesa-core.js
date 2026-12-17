@@ -202,6 +202,8 @@ export function day(s) {
   s.slept = false;
   s.fed = false;
 }
+// called once per new day with the room (trail.js: the places' clocks)
+export const dayHooks = [];
 export function tick(r, hours) {
   const m = r.table;
   for (let n = 0; n < hours; n++) {
@@ -211,6 +213,7 @@ export function tick(r, hours) {
       m.hour = 0;
       m.day++;
       if (m.fatigue) m.fatigue--;
+      for (const h of dayHooks) h(r);
     }
     for (const s of Object.values(r.sheets)) {
       if (midnight) {

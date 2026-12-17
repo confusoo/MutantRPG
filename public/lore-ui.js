@@ -10,7 +10,7 @@ import { setPlace, setPlaceVolume, playMoment } from './ambience.js';
 import { setArcVolume } from './compendium-anim.js';
 
 const PLACE_NAMES = {
-  arca: 'Arca do Povo', esp_estacao: 'A Estação Pura', esp_outra_arca: 'A Outra Arca', esp_culto_nova: 'O Culto Nova', esp_helldrivers: 'Os Helldrivers', esp_castelo: 'Castelo da Ferrugem',
+  arca: 'Arca do Povo', esp_estacao: 'A Estação Pura', esp_outra_arca: 'A Outra Arca', esp_culto_nova: 'O Culto Nova', esp_helldrivers: 'Os Helldrivers', esp_castelo: 'Castelo da Ferrugem', esp_delta: 'Centro de Comando Delta',
   campo: 'Campo', cratera: 'Cratera Enorme', deserto: 'Deserto de Cinzas', fabricas: 'Fábricas Abandonadas', mata_densa: 'Mata Densa', mata_morta: 'Mata Morta', matagal: 'Matagal', pantano: 'Pântano', povoado: 'Povoado',
   ruinas_desabando: 'Ruínas Desabando', ruinas_deterioradas: 'Ruínas Deterioradas', ruinas_encobertas: 'Ruínas Encobertas', ruinas_intactas: 'Ruínas Intactas',
 };

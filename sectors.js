@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 // Zone sectors: large pixel-art tile maps the GM switches between as the
 // group moves through the Zone. Each sector keeps its own tiles, fog and
 // hidden finds (artifacts, scrap, grub, water) that players uncover by
@@ -37,6 +37,7 @@ export const ENVIRONMENTS = {
   esp_culto_nova: { name: 'O Culto Nova', ruin: true, artifacts: true, special: true },
   esp_helldrivers: { name: 'Os Helldrivers', ruin: true, artifacts: true, special: true },
   esp_castelo: { name: 'Castelo da Ferrugem', ruin: true, artifacts: true, special: true },
+  esp_delta: { name: 'Centro de Comando Delta', ruin: true, artifacts: true, special: true },
   // Compêndio da Zona I (scripts/build-compendium.mjs): places with their own people
   cz_saurios: { name: 'Ilha da Mãe-Casco', ruin: true, artifacts: true, arc: 'compendio1' },
   cz_oraculo: { name: 'O Ovo de Prata', ruin: true, artifacts: true, arc: 'compendio1' },
@@ -885,6 +886,32 @@ const SPECIAL = {
     };
   },
 };
+// the Éden's gate in a cliff, and the two circles underground (the static
+// 192x144 map in maps/esp_delta.json is the one used in play)
+GEN.esp_delta = (g, r) => {
+  g.each((x, y) => g.set(x, y, y < 8 ? 'X' : r.chance(0.2) ? ';' : ','));
+  box(g, 26, 6, 12, 4, '#', 'x'); g.rect(29, 9, 6, 1, 'm'); g.set(32, 11, 'L');
+  for (let y = 12; y < 48; y++) for (let x = 30; x < 34; x++) g.set(x, y, '_');
+  building(g, r, 40, 10, 6, 5, { wall: '#', decay: 0, rooms: false, furniture: 0.2 });
+  const u = new Grid(g.cols, g.rows, 'X');
+  box(u, 29, 9, 7, 5, '#', 'x'); u.set(32, 11, 'L');
+  for (let x = 34; x < 52; x++) { u.set(x, 10, '#'); u.set(x, 11, '_'); u.set(x, 12, '#'); }
+  box(u, 50, 6, 12, 12, '#', '_'); u.set(55, 15, 'L');
+  const v = new Grid(g.cols, g.rows, 'X');
+  ring(v, 32, 26, 14, '#', 'x'); ring(v, 32, 26, 11, '#', 'X'); ring(v, 32, 26, 5, '#', 'O');
+  for (let x = 38; x < 56; x++) v.set(x, 15, 'x');
+  v.set(55, 15, 'L');
+  return {
+    start: { x: 32, y: 46 },
+    groundName: 'Superfície',
+    labels: [{ x: 26, y: 5, text: 'Portão do Éden' }, { x: 40, y: 9, text: 'Guarita' }, { x: 30, y: 30, text: 'Estrada dos carros' }, { x: 26, y: 12, text: 'Leitor de cartão e câmera' }],
+    items: [find('threat', 34, 20, 'A câmera', 'O portão só abre com o cartão.'), find('scrap', 42, 12)],
+    floors: [
+      { level: -1, name: 'Túnel e garagem', grid: u, labels: [{ x: 50, y: 5, text: 'Garagem' }, { x: 36, y: 9, text: 'Túnel' }], items: [find('note', 54, 9, 'Planta na parede', 'Dois anéis e um poço no meio.')] },
+      { level: -2, name: 'Círculos e silo', grid: v, labels: [{ x: 20, y: 12, text: 'Círculo Superior' }, { x: 30, y: 20, text: 'Silo do foguete' }], items: [find('threat', 20, 26, 'Ômegas', 'Mutantes de escamas cinza, com sonar.'), find('artifact', 44, 26)] },
+    ],
+  };
+};
 Object.assign(GEN, SPECIAL);
 
 // what each find is likely hidden in
@@ -908,7 +935,8 @@ function place(g, r, kind, taken, ok = () => true) {
   return null;
 }
 
-const atlas = new Map(Object.keys(ENVIRONMENTS).map(env => [env, JSON.parse(readFileSync(new URL(`./maps/${env}.json`, import.meta.url), 'utf8'))]));
+// a place whose map is not built yet (scripts/build-world.mjs) is left out
+const atlas = new Map(Object.keys(ENVIRONMENTS).map(env => new URL(`./maps/${env}.json`, import.meta.url)).filter(existsSync).map(u => [u.pathname.split('/').pop().slice(0, -5), JSON.parse(readFileSync(u, 'utf8'))]));
 export function loadAtlasSector(env) {
   const template = atlas.get(env);
   return template ? structuredClone(template) : null;
