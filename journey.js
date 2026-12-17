@@ -1,5 +1,5 @@
 // A journey between two places of the Zone: the group does not jump, it
-// crosses the land. Starting from the Zone map (??) opens a short road map;
+// crosses the land. Starting from the Zone map (🧭) opens a short road map;
 // whoever drives (or walks) takes it to the far end and the group arrives.
 //   - by vehicle: the vehicle's fuel (one dose per leg for a car, half for a
 //     moped); pedal vehicles cost each rider one ration per leg;
@@ -8,7 +8,7 @@
 // car 4 (public/vehicles-data.js). All wording is this table's own.
 import { activeSector, rng, tokenOnMap } from './sectors.js';
 import { cellOf, ensureTrail, nameOf } from './trail.js';
-import { vehicles, pull } from './vehicles.js';
+import { vehicles } from './vehicles.js';
 import { VEHICLES } from './public/vehicles-data.js';
 import { change } from './mesa-core.js';
 
@@ -25,7 +25,7 @@ export function legsBetween(a, b) {
 // switchTo gathers every player token, including tokens on another floor. A
 // quote must use that same party, otherwise someone can travel without paying.
 const pcs = (room) => Object.values(room.tokens).filter((t) => t.owner && !t.veh && room.sheets?.[t.owner]);
-const nameOfTok = (t) => t.label || 'Algu�m';
+const nameOfTok = (t) => t.label || 'Alguém';
 
 function partyManifest(room) {
   const members = pcs(room);
@@ -40,13 +40,13 @@ export function quote(room, toEnv, isGM = false) {
   const s = activeSector(room);
   const out = { ok: false, problems: [], vehicles: [], walkers: [], manifest: [] };
   if (!s) return { ...out, error: 'Abra um lugar do mapa antes de viajar.' };
-  if (s.journey) return { ...out, error: 'O grupo j� est� na estrada.' };
+  if (s.journey) return { ...out, error: 'O grupo já está na estrada.' };
   const c = ensureTrail(room);
   const from = cellOf(c, here(s)), to = cellOf(c, toEnv);
-  if (!from) return { ...out, error: 'Este lugar n�o est� no mapa da Zona.' };
+  if (!from) return { ...out, error: 'Este lugar não está no mapa da Zona.' };
   if (!to) return { ...out, error: 'Destino desconhecido.' };
-  if (!isGM && !to[1].known) return { ...out, error: 'Ningu�m sabe onde fica esse lugar.' };
-  if (from[0] === to[0]) return { ...out, error: 'O grupo j� est� aqui.' };
+  if (!isGM && !to[1].known) return { ...out, error: 'Ninguém sabe onde fica esse lugar.' };
+  if (from[0] === to[0]) return { ...out, error: 'O grupo já está aqui.' };
   const legs = legsBetween(from[0], to[0]);
   Object.assign(out, { legs, from: here(s), to: toEnv, toName: nameOf(toEnv), cols: colsFor(legs) });
   const party = partyManifest(room);
@@ -59,7 +59,7 @@ export function quote(room, toEnv, isGM = false) {
     const riders = sv.riders.filter((id) => party.byId.has(id));
     const names = riders.map((id) => nameOfTok(room.tokens[id]));
     if (riders.length !== sv.riders.length || riders.some((id) => room.tokens[id].ride !== v.id)) {
-      out.problems.push(`${sv.pt} tem passageiros fora de sincronia. Pe�a ao Mestre para reorganizar os assentos.`);
+      out.problems.push(`${sv.pt} tem passageiros fora de sincronia. Peça ao Mestre para reorganizar os assentos.`);
       continue;
     }
     if (riders.length > d.seats || new Set(riders).size !== riders.length) {
@@ -67,20 +67,20 @@ export function quote(room, toEnv, isGM = false) {
       continue;
     }
     if (!riders.includes(sv.driver) || !party.byId.has(sv.driver)) {
-      out.problems.push(`${sv.pt} est� sem motorista.`);
+      out.problems.push(`${sv.pt} está sem motorista.`);
       continue;
     }
     if (riders.some((id) => riderVehicle.has(id))) {
-      out.problems.push('Um personagem est� em mais de um ve�culo.');
+      out.problems.push('Um personagem está em mais de um veículo.');
       continue;
     }
     riders.forEach((id) => { riding.add(id); riderVehicle.set(id, v.id); });
     const row = { id: v.id, pt: sv.pt, riders: names, fuel: 0, rations: 0 };
-    if (d.water) out.problems.push(`${sv.pt} s� anda na �gua: des�am dele para seguir por terra.`);
-    else if (sv.bonus <= 0 || sv.dead) out.problems.push(`${sv.pt} est� quebrado.`);
+    if (d.water) out.problems.push(`${sv.pt} só anda na água: desçam dele para seguir por terra.`);
+    else if (sv.bonus <= 0 || sv.dead) out.problems.push(`${sv.pt} está quebrado.`);
     else if (d.motor) {
       row.fuel = d.fuel * legs;
-      if (sv.fuel < row.fuel) out.problems.push(`${sv.pt} precisa de ${row.fuel} dose(s) de combust�vel e tem ${sv.fuel}.`);
+      if (sv.fuel < row.fuel) out.problems.push(`${sv.pt} precisa de ${row.fuel} dose(s) de combustível e tem ${sv.fuel}.`);
     } else row.rations = legs; // pedal or muscle: one ration per rider per leg
     out.vehicles.push(row);
   }
@@ -96,7 +96,7 @@ export function quote(room, toEnv, isGM = false) {
   for (const r of out.vehicles) if (r.rations) for (const id of vehicles(room).find((v) => v.id === r.id).veh.riders) { const o = party.byId.get(id)?.owner; if (o) add(o, 'grub', r.rations); }
   for (const [owner, m] of need) {
     const res = room.sheets[owner]?.res || {};
-    for (const k of ['grub', 'water']) if ((res[k] || 0) < m[k]) out.problems.push(`${nameOfTok(Object.values(room.tokens).find((t) => t.owner === owner) || {})} precisa de ${m[k]} de ${k === 'grub' ? 'comida' : '�gua'} e tem ${res[k] || 0}.`);
+    for (const k of ['grub', 'water']) if ((res[k] || 0) < m[k]) out.problems.push(`${nameOfTok(Object.values(room.tokens).find((t) => t.owner === owner) || {})} precisa de ${m[k]} de ${k === 'grub' ? 'comida' : 'água'} e tem ${res[k] || 0}.`);
   }
   out.need = Object.fromEntries(need);
   out.ok = !out.problems.length;
@@ -106,8 +106,6 @@ export function quote(room, toEnv, isGM = false) {
 // pay for the trip: fuel from the vehicles, rations from the sheets
 export function pay(room, q) {
   if (!q?.ok) return false;
-  // Revalidate every debit before mutating so a stale quote cannot leave a
-  // party with fuel deducted but an unpaid passenger.
   for (const r of q.vehicles) {
     const v = room.tokens[r.id];
     if (!v?.veh || (r.fuel && v.veh.fuel < r.fuel)) return false;
@@ -162,14 +160,14 @@ export function roadSector({ legs, toName, seed }) {
   const kinds = ['scrap', 'scrap', 'grub', 'water', 'scrap'];
   for (let i = 0; i < kinds.length; i++) {
     const x = r.int(10, cols - 8), y = cy(x) + (r.chance(0.5) ? -1 : 1) * (HALF + 1);
-    if (get(x, y) && !'cy#'.includes(get(x, y))) items.push({ id: `${seed.toString(36)}j${i}`, kind: kinds[i], name: { scrap: 'Sucata', grub: 'Grude', water: '�gua' }[kinds[i]], x, y, found: false, auto: true });
+    if (get(x, y) && !'cy#'.includes(get(x, y))) items.push({ id: `${seed.toString(36)}j${i}`, kind: kinds[i], name: { scrap: 'Sucata', grub: 'Grude', water: 'Água' }[kinds[i]], x, y, found: false, auto: true });
   }
   // the entry and the far end stay clear
   for (const x of [0, 1, 2, 3, cols - 4, cols - 3, cols - 2, cols - 1]) for (let y = 0; y < rows; y++) if (Math.abs(y - cy(x)) <= HALF + 1) set(x, y, '_');
   const start = { x: 2, y: cy(2) };
   return {
     id: '', name: `Estrada para ${toName}`, env: 'campo', cols, rows, seed, rot: 0,
-    tiles: t.join(''), items, revealed: {}, start, labels: [{ x: cols - 6, y: cy(cols - 6) - 4, text: `? ${toName}` }],
+    tiles: t.join(''), items, revealed: {}, start, labels: [{ x: cols - 6, y: cy(cols - 6) - 4, text: `➜ ${toName}` }],
     autoReveal: true, sight: 8, glimpse: 14, moveLimit: 0, floors: [{ level: 0, name: 'Estrada' }], floor: 0,
     journey: { legs, toName, cols },
   };
@@ -197,7 +195,7 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors }) {
 
   on('journey:withdraw', {}, (room, p) => {
     const proposal = room.campaign?.journeyProposal;
-    if (!proposal) return { error: 'N�o h� viagem aguardando aprova��o.' };
+    if (!proposal) return { error: 'Não há viagem aguardando aprovação.' };
     if (!p.isGM && proposal.by !== p.id) return { error: 'Somente quem solicitou pode cancelar.' };
     clearProposal(room);
     broadcast(room);
@@ -212,7 +210,7 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors }) {
     const waive = p.isGM && free;
     if (!q.ok && !waive) return { error: q.problems[0], problems: q.problems };
     const count = Object.keys(room.sectors).length;
-    if (count >= 60 || (count >= 59 && !sectors.hasEnv(room, q.to))) return { error: 'N�o h� espa�o para a estrada e o destino. Apague mapas antes de partir.' };
+    if (count >= 60 || (count >= 59 && !sectors.hasEnv(room, q.to))) return { error: 'Não há espaço para a estrada e o destino. Apague mapas antes de partir.' };
     const from = activeSector(room);
     if (!waive && !pay(room, q)) return { error: 'Os recursos mudaram. Confira o custo novamente.' };
     const road = roadSector({ legs: q.legs, toName: q.toName });
@@ -222,20 +220,20 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors }) {
     room.sectors[road.id] = road;
     sectors.switchTo(room, road.id);
     clearProposal(room);
-    const how = q.vehicles.length ? q.vehicles.map((v) => v.pt).join(', ') : 'a p�';
-    log(room, `?? O grupo parte para ${q.toName} (${q.legs} trecho${q.legs > 1 ? 's' : ''}) � ${how}`);
+    const how = q.vehicles.length ? q.vehicles.map((v) => v.pt).join(', ') : 'a pé';
+    log(room, `🛣 O grupo parte para ${q.toName} (${q.legs} trecho${q.legs > 1 ? 's' : ''}) · ${how}`);
     broadcast(room);
     return { ok: true };
   });
 
   const finish = (room, to) => {
     const road = activeSector(room);
-    if (!road?.journey) return { error: 'N�o h� viagem em andamento.' };
+    if (!road?.journey) return { error: 'Não há viagem em andamento.' };
     const id = sectors.openEnv(room, to);
-    if (!id) return { error: 'N�o foi poss�vel abrir o destino. A viagem continua na estrada.' };
+    if (!id) return { error: 'Não foi possível abrir o destino. A viagem continua na estrada.' };
     sectors.switchTo(room, id);
     delete room.sectors[road.id];
-    log(room, `?? O grupo chega: ${road.journey.toName}.`);
+    log(room, `📍 O grupo chega: ${road.journey.toName}.`);
     broadcast(room);
     return { ok: true };
   };
@@ -252,21 +250,19 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors }) {
 
   on('journey:arrive', { gm: true }, (room) => {
     const s = activeSector(room);
-    if (!s?.journey) return { error: 'N�o h� viagem em andamento.' };
+    if (!s?.journey) return { error: 'Não há viagem em andamento.' };
     return finish(room, s.journey.to);
   });
   on('journey:cancel', { gm: true }, (room) => {
     const s = activeSector(room);
-    if (!s?.journey) return { error: 'N�o h� viagem em andamento.' };
+    if (!s?.journey) return { error: 'Não há viagem em andamento.' };
     const back = room.sectors[s.journey.fromId];
-    if (!back) return { error: 'A origem desta viagem n�o existe mais. Escolha um destino de recupera��o.' };
+    if (!back) return { error: 'A origem desta viagem não existe mais. Escolha um destino de recuperação.' };
     sectors.switchTo(room, back.id);
     delete room.sectors[s.id];
-    log(room, '? A viagem foi cancelada: o grupo volta ao ponto de partida.');
+    log(room, '↩ A viagem foi cancelada: o grupo volta ao ponto de partida.');
     broadcast(room);
     return { ok: true };
   });
   return { arrived };
 }
-
-
