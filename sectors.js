@@ -1667,7 +1667,6 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
   // 'sector:generate' stays as the old name of this event for older clients.
   const openAtlas = (room, _p, o) => {
     ensureSectors(room);
-    if (Object.keys(room.sectors).length >= 60) return { error: 'Too many sectors. Delete some first.' };
     const env = str(o.env, 30);
     const existing = Object.values(room.sectors).find(s => s.templateId === env);
     if (existing) {
@@ -1675,6 +1674,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       broadcast(room);
       return { ok: true, id: existing.id };
     }
+    if (Object.keys(room.sectors).length >= 60) return { error: 'Too many sectors. Delete some first.' };
     const s = loadAtlasSector(env);
     if (!s) return { error: 'Unknown atlas location.' };
     if (o.name) s.name = str(o.name, 40);
@@ -1908,7 +1908,13 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     broadcast(room);
   });
 
-  return { explore, switchTo, takeStairs, openEnv: (room, env) => { const r = openAtlas(room, null, { env }); return r?.id || null; } };
+  return {
+    explore,
+    switchTo,
+    takeStairs,
+    hasEnv: (room, env) => Object.values(room.sectors || {}).some((s) => s.templateId === env),
+    openEnv: (room, env) => { const r = openAtlas(room, null, { env }); return r?.id || null; },
+  };
 }
 
 export function tokenVisible(room, tok, p, light = currentLight(room,p)) {

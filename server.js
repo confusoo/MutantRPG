@@ -248,8 +248,21 @@ function publicSheets(room, p) {
   );
 }
 function campaignView(c, p) {
-  const { guideDone, guidePages, bookmarks, loot, ...shared } = c;
-  return p.isGM ? c : shared;
+  if (p.isGM) return c;
+  // Campaign state is also delivered through the regular room snapshot. Keep
+  // this allowlist deliberately small: Zone geography, future threats, guide
+  // progress and private notes belong to the GM until they are revealed.
+  return {
+    phase: c.phase,
+    sector: { name: c.sector?.name || '', rot: c.sector?.rot ?? 1, notes: '' },
+    ark: c.ark,
+    init: c.init,
+    hasBook: !!c.hasBook,
+    sounds: c.sounds || [],
+    journeyProposal: c.journeyProposal
+      ? { toName: c.journeyProposal.toName, byName: c.journeyProposal.byName, createdAt: c.journeyProposal.createdAt }
+      : null,
+  };
 }
 
 function emitTo(room, pid, event, data) {
@@ -450,18 +463,18 @@ io.on('connection', (socket) => {
               return cb?.({ error: 'Resolva a ação assistida primeiro.' });
             if (event === 'roll' && payload?.job && !(m.legacyUpgrade && payload.job.type === 'upgrade'))
               return cb?.({ error: 'Use Ações → Bancada.' });
-            if (Object.keys(m.jobs).length && /^(sector:|player:remove|camp:ark)/.test(event))
+            if (Object.keys(m.jobs).length && /^(sector:|journey:|player:remove|camp:ark)/.test(event))
               return cb?.({ error: 'Conclua os testes em andamento.' });
             if (
               m.fight &&
-              (/^(init:|sector:|token:remove|token:update|camp:phase|player:remove)/.test(event) ||
+              (/^(init:|sector:|journey:|token:remove|token:update|camp:phase|player:remove)/.test(event) ||
                 (!admin && ['item:use', 'item:give', 'item:drop', 'item:donate', 'item:equip', 'armor:roll'].includes(event)))
             )
               return cb?.({ error: 'Resolva pela janela do conflito.' });
             if (m.jobs[payload?.playerId] && /^(item:|sheet:update)/.test(event))
               return cb?.({ error: 'Resolva a rolagem em andamento.' });
           }
-          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close', 'spot:use', 'spot:leave'].includes(event)) cancelUndo(c.room);
+          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close', 'spot:use', 'spot:leave', 'journey:quote'].includes(event)) cancelUndo(c.room);
         }
         const res = fn(c.room, c.p, payload || {});
         if (typeof cb === 'function') cb(res || { ok: true });

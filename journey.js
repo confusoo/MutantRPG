@@ -8,7 +8,7 @@
 // car 4 (public/vehicles-data.js). All wording is this table's own.
 import { activeSector, rng, tokenOnMap } from './sectors.js';
 import { cellOf, ensureTrail, nameOf } from './trail.js';
-import { vehicles, pull } from './vehicles.js';
+import { vehicles } from './vehicles.js';
 import { VEHICLES } from './public/vehicles-data.js';
 import { change } from './mesa-core.js';
 
@@ -22,13 +22,23 @@ export function legsBetween(a, b) {
   return Math.max(1, Math.abs(ax - bx), Math.abs(ay - by));
 }
 
-const pcs = (room) => Object.values(room.tokens).filter((t) => t.owner && !t.veh && tokenOnMap(room, t) && room.sheets?.[t.owner]);
+// switchTo gathers every player token, including tokens on another floor. A
+// quote must use that same party, otherwise someone can travel without paying.
+const pcs = (room) => Object.values(room.tokens).filter((t) => t.owner && !t.veh && room.sheets?.[t.owner]);
 const nameOfTok = (t) => t.label || 'Alguém';
+
+function partyManifest(room) {
+  const members = pcs(room);
+  const byId = new Map(members.map((t) => [t.id, t]));
+  const byOwner = new Map();
+  for (const t of members) byOwner.set(t.owner, [...(byOwner.get(t.owner) || []), t]);
+  return { members, byId, duplicateOwners: [...byOwner.values()].filter((v) => v.length > 1) };
+}
 
 // What the trip from here to `toEnv` would cost, and what stands in the way.
 export function quote(room, toEnv, isGM = false) {
   const s = activeSector(room);
-  const out = { ok: false, problems: [], vehicles: [], walkers: [] };
+  const out = { ok: false, problems: [], vehicles: [], walkers: [], manifest: [] };
   if (!s) return { ...out, error: 'Abra um lugar do mapa antes de viajar.' };
   if (s.journey) return { ...out, error: 'O grupo já está na estrada.' };
   const c = ensureTrail(room);
@@ -39,32 +49,51 @@ export function quote(room, toEnv, isGM = false) {
   if (from[0] === to[0]) return { ...out, error: 'O grupo já está aqui.' };
   const legs = legsBetween(from[0], to[0]);
   Object.assign(out, { legs, from: here(s), to: toEnv, toName: nameOf(toEnv), cols: colsFor(legs) });
+  const party = partyManifest(room);
+  for (const group of party.duplicateOwners) out.problems.push(`${nameOfTok(group[0])} tem mais de um personagem ativo. O Mestre precisa resolver isso antes da viagem.`);
   const riding = new Set();
+  const riderVehicle = new Map();
   for (const v of vehicles(room)) {
     if ((v.sector ?? s.id) !== s.id || !v.veh.riders.length) continue;
-    pull(room, v);
     const sv = v.veh, d = VEHICLES[sv.kind];
-    const names = sv.riders.map((id) => nameOfTok(room.tokens[id] || {}));
-    sv.riders.forEach((id) => riding.add(id));
+    const riders = sv.riders.filter((id) => party.byId.has(id));
+    const names = riders.map((id) => nameOfTok(room.tokens[id]));
+    if (riders.length !== sv.riders.length || riders.some((id) => room.tokens[id].ride !== v.id)) {
+      out.problems.push(`${sv.pt} tem passageiros fora de sincronia. Peça ao Mestre para reorganizar os assentos.`);
+      continue;
+    }
+    if (riders.length > d.seats || new Set(riders).size !== riders.length) {
+      out.problems.push(`${sv.pt} excede a capacidade de passageiros.`);
+      continue;
+    }
+    if (!riders.includes(sv.driver) || !party.byId.has(sv.driver)) {
+      out.problems.push(`${sv.pt} está sem motorista.`);
+      continue;
+    }
+    if (riders.some((id) => riderVehicle.has(id))) {
+      out.problems.push('Um personagem está em mais de um veículo.');
+      continue;
+    }
+    riders.forEach((id) => { riding.add(id); riderVehicle.set(id, v.id); });
     const row = { id: v.id, pt: sv.pt, riders: names, fuel: 0, rations: 0 };
     if (d.water) out.problems.push(`${sv.pt} só anda na água: desçam dele para seguir por terra.`);
     else if (sv.bonus <= 0 || sv.dead) out.problems.push(`${sv.pt} está quebrado.`);
-    else if (!sv.driver) out.problems.push(`${sv.pt} está sem motorista.`);
     else if (d.motor) {
       row.fuel = d.fuel * legs;
       if (sv.fuel < row.fuel) out.problems.push(`${sv.pt} precisa de ${row.fuel} dose(s) de combustível e tem ${sv.fuel}.`);
     } else row.rations = legs; // pedal or muscle: one ration per rider per leg
     out.vehicles.push(row);
   }
-  for (const t of pcs(room)) {
-    if (riding.has(t.id) || t.ride) continue;
+  for (const t of party.members) {
+    if (riding.has(t.id)) continue;
     out.walkers.push({ id: t.id, owner: t.owner, name: nameOfTok(t), grub: (FOOT_X / 2) * legs, water: (FOOT_X / 2) * legs });
   }
+  out.manifest = party.members.map((t) => ({ id: t.id, owner: t.owner, name: nameOfTok(t), vehicle: riderVehicle.get(t.id) || null }));
   // everybody pays from their own sheet
   const need = new Map();
   const add = (owner, k, n) => { const m = need.get(owner) || { grub: 0, water: 0 }; m[k] += n; need.set(owner, m); };
   for (const w of out.walkers) { add(w.owner, 'grub', w.grub); add(w.owner, 'water', w.water); }
-  for (const r of out.vehicles) if (r.rations) for (const id of vehicles(room).find((v) => v.id === r.id).veh.riders) { const o = room.tokens[id]?.owner; if (o) add(o, 'grub', r.rations); }
+  for (const r of out.vehicles) if (r.rations) for (const id of vehicles(room).find((v) => v.id === r.id).veh.riders) { const o = party.byId.get(id)?.owner; if (o) add(o, 'grub', r.rations); }
   for (const [owner, m] of need) {
     const res = room.sheets[owner]?.res || {};
     for (const k of ['grub', 'water']) if ((res[k] || 0) < m[k]) out.problems.push(`${nameOfTok(Object.values(room.tokens).find((t) => t.owner === owner) || {})} precisa de ${m[k]} de ${k === 'grub' ? 'comida' : 'água'} e tem ${res[k] || 0}.`);
@@ -76,6 +105,15 @@ export function quote(room, toEnv, isGM = false) {
 
 // pay for the trip: fuel from the vehicles, rations from the sheets
 export function pay(room, q) {
+  if (!q?.ok) return false;
+  for (const r of q.vehicles) {
+    const v = room.tokens[r.id];
+    if (!v?.veh || (r.fuel && v.veh.fuel < r.fuel)) return false;
+  }
+  for (const [owner, m] of Object.entries(q.need || {})) {
+    const res = room.sheets[owner]?.res || {};
+    if ((res.grub || 0) < (m.grub || 0) || (res.water || 0) < (m.water || 0)) return false;
+  }
   for (const r of q.vehicles) {
     const v = room.tokens[r.id];
     if (r.fuel) v.veh.fuel = Math.max(0, Math.round((v.veh.fuel - r.fuel) * 2) / 2);
@@ -84,6 +122,7 @@ export function pay(room, q) {
     const s = room.sheets[owner];
     for (const k of ['grub', 'water']) if (m[k]) change(s, k, -Math.min(m[k], s.res[k] || 0));
   }
+  return true;
 }
 
 // ---------- the road ----------
@@ -136,6 +175,7 @@ export function roadSector({ legs, toName, seed }) {
 
 export function registerJourney(on, { broadcast, addLog, uid, sectors }) {
   const log = (room, text) => addLog(room, { type: 'system', text: '{text}', args: { text } });
+  const clearProposal = (room) => { if (room.campaign) delete room.campaign.journeyProposal; };
 
   on('journey:quote', {}, (room, p, { env } = {}) => {
     const q = quote(room, String(env || ''), p.isGM);
@@ -143,20 +183,43 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors }) {
     return { quote: q };
   });
 
-  on('journey:go', {}, (room, p, { env, free } = {}) => {
-    const q = quote(room, String(env || ''), p.isGM);
+  on('journey:propose', {}, (room, p, { env } = {}) => {
+    const q = quote(room, String(env || ''), false);
+    if (q.error) return { error: q.error };
+    if (!q.ok) return { error: q.problems[0], problems: q.problems };
+    room.campaign ||= {};
+    room.campaign.journeyProposal = { to: q.to, toName: q.toName, by: p.id, byName: p.name || 'Jogador', createdAt: Date.now() };
+    broadcast(room);
+    return { ok: true, pending: true };
+  });
+
+  on('journey:withdraw', {}, (room, p) => {
+    const proposal = room.campaign?.journeyProposal;
+    if (!proposal) return { error: 'Não há viagem aguardando aprovação.' };
+    if (!p.isGM && proposal.by !== p.id) return { error: 'Somente quem solicitou pode cancelar.' };
+    clearProposal(room);
+    broadcast(room);
+    return { ok: true };
+  });
+
+  on('journey:go', { gm: true }, (room, p, { env, free } = {}) => {
+    const proposal = room.campaign?.journeyProposal;
+    const destination = String(env || proposal?.to || '');
+    const q = quote(room, destination, p.isGM);
     if (q.error) return { error: q.error };
     const waive = p.isGM && free;
     if (!q.ok && !waive) return { error: q.problems[0], problems: q.problems };
-    if (Object.keys(room.sectors).length >= 60) return { error: 'Muitos mapas abertos. Apague alguns.' };
+    const count = Object.keys(room.sectors).length;
+    if (count >= 60 || (count >= 59 && !sectors.hasEnv(room, q.to))) return { error: 'Não há espaço para a estrada e o destino. Apague mapas antes de partir.' };
     const from = activeSector(room);
-    if (!waive) pay(room, q);
+    if (!waive && !pay(room, q)) return { error: 'Os recursos mudaram. Confira o custo novamente.' };
     const road = roadSector({ legs: q.legs, toName: q.toName });
-    Object.assign(road.journey, { to: q.to, fromId: from.id, foot: q.walkers.length });
+    Object.assign(road.journey, { to: q.to, fromId: from.id, foot: q.walkers.length, manifest: q.manifest, startedAt: Date.now(), paid: !waive });
     road.id = uid();
     road.order = Date.now();
     room.sectors[road.id] = road;
     sectors.switchTo(room, road.id);
+    clearProposal(room);
     const how = q.vehicles.length ? q.vehicles.map((v) => v.pt).join(', ') : 'a pé';
     log(room, `🛣 O grupo parte para ${q.toName} (${q.legs} trecho${q.legs > 1 ? 's' : ''}) · ${how}`);
     broadcast(room);
@@ -165,35 +228,41 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors }) {
 
   const finish = (room, to) => {
     const road = activeSector(room);
+    if (!road?.journey) return { error: 'Não há viagem em andamento.' };
     const id = sectors.openEnv(room, to);
-    if (!id) return false;
+    if (!id) return { error: 'Não foi possível abrir o destino. A viagem continua na estrada.' };
     sectors.switchTo(room, id);
     delete room.sectors[road.id];
     log(room, `📍 O grupo chega: ${road.journey.toName}.`);
     broadcast(room);
-    return true;
+    return { ok: true };
   };
 
   // after anybody moves: has someone reached the far end of the road?
   const arrived = (room) => {
     const s = activeSector(room);
-    if (!s?.journey) return false;
-    const at = (t) => t.x >= s.cols - 3;
-    const hit = Object.values(room.tokens).some((t) => (t.owner || t.veh?.driver) && !t.ride && tokenOnMap(room, t) && at(t));
-    return hit ? finish(room, s.journey.to) : false;
+    if (!s?.journey || room.table?.fight || Object.keys(room.table?.jobs || {}).length) return false;
+    const ids = new Set((s.journey.manifest ?? pcs(room)).map(t => t.id));
+    const hit = Object.values(room.tokens).some(t => {
+      if (t.ride || t.x < s.cols - 3 || !tokenOnMap(room, t)) return false;
+      if (!t.veh) return !!t.owner && ids.has(t.id);
+      const driver = t.veh.driver;
+      return ids.has(driver) && t.veh.riders.includes(driver) && room.tokens[driver]?.ride === t.id;
+    });
+    return hit ? !!finish(room, s.journey.to).ok : false;
   };
 
   on('journey:arrive', { gm: true }, (room) => {
     const s = activeSector(room);
     if (!s?.journey) return { error: 'Não há viagem em andamento.' };
-    finish(room, s.journey.to);
-    return { ok: true };
+    return finish(room, s.journey.to);
   });
   on('journey:cancel', { gm: true }, (room) => {
     const s = activeSector(room);
     if (!s?.journey) return { error: 'Não há viagem em andamento.' };
     const back = room.sectors[s.journey.fromId];
-    sectors.switchTo(room, back ? back.id : null);
+    if (!back) return { error: 'A origem desta viagem não existe mais. Escolha um destino de recuperação.' };
+    sectors.switchTo(room, back.id);
     delete room.sectors[s.id];
     log(room, '↩ A viagem foi cancelada: o grupo volta ao ponto de partida.');
     broadcast(room);

@@ -124,7 +124,7 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
       ];
       box.innerHTML = `<p><b>${q.legs} trecho${q.legs > 1 ? 's' : ''}</b> até ${esc(q.toName)}. A pé custa 10 vezes mais.</p><ul>${rows.map((x) => `<li>${x}</li>`).join('')}</ul>
         ${q.problems.map((x) => `<p class="trail-bad">⚠ ${esc(x)}</p>`).join('')}
-        <div class="trail-row">${q.ok ? `<button class="btn on" data-jgo="${env}">Partir</button>` : ''}${gm && !q.ok ? `<button class="btn" data-jgo="${env}" data-free="1">Partir assim mesmo</button>` : ''}</div>`;
+        <div class="trail-row">${q.ok ? (gm ? `<button class="btn on" data-jgo="${env}">Partir</button>` : `<button class="btn on" data-jpropose="${env}">Solicitar viagem</button>`) : ''}${gm && !q.ok ? `<button class="btn" data-jgo="${env}" data-free="1">Partir assim mesmo</button>` : ''}</div>`;
     });
   }
 
@@ -155,6 +155,7 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
     else if (d.tx === 'go') act('atlas:open', { env: d.env, open: true }).then((r) => r?.ok && toast('O grupo chegou.'));
     else if (d.jq) quoteTrip(d.jq);
     else if (d.jgo) act('journey:go', { env: d.jgo, free: d.free === '1' }).then((r) => { if (r?.error) toast(r.error); else panel.hidden = true; });
+    else if (d.jpropose) act('journey:propose', { env: d.jpropose }).then((r) => { if (r?.error) toast(r.error); else { toast('Viagem solicitada ao Mestre.'); panel.hidden = true; } });
     else if (d.status) act('trail:artifact', { id: d.a, status: d.status });
     else if (d.clk) {
       const k = view.clocks[d.clk];

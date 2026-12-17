@@ -62,6 +62,38 @@ test('quote blocks what cannot go, and pay takes fuel and rations', () => {
   assert.ok(quote(f, 'ruinas_intactas', true).legs >= 1);
 });
 
+
+test('every player gathered by a sector switch is charged, even from another floor', () => {
+  const r = room(false);
+  r.sectors.a.floors = [{ level: 0 }, { level: 1 }];
+  r.tokens.p2.level = 1;
+  const q = quote(r, 'campo');
+  assert.equal(q.walkers.length, 2);
+  assert.deepEqual(new Set(q.walkers.map((w) => w.id)), new Set(['p1', 'p2']));
+  assert.ok(pay(r, q));
+  for (const id of ['p1', 'p2']) {
+    assert.equal(r.sheets[id].res.grub, 12 - q.walkers.find((w) => w.id === id).grub);
+    assert.equal(r.sheets[id].res.water, 12 - q.walkers.find((w) => w.id === id).water);
+  }
+});
+
+test('payment is atomic when a resource changes after the quote', () => {
+  const r = room(false);
+  const q = quote(r, 'campo');
+  r.sheets.p2.res.water = 0;
+  assert.equal(pay(r, q), false);
+  assert.equal(r.sheets.p1.res.grub, 12);
+  assert.equal(r.sheets.p1.res.water, 12);
+});
+
+test('stale ride flags do not make a traveler free', () => {
+  const r = room(false);
+  r.tokens.p2.ride = 'vehicle-that-does-not-exist';
+  const q = quote(r, 'campo');
+  assert.equal(q.walkers.length, 2);
+  assert.ok(q.ok);
+});
+
 test('the road is long enough to drive and open from end to end', () => {
   for (const legs of [1, 3, 8]) for (const seed of [1, 7, 99, 12345]) {
     const s = roadSector({ legs, toName: 'X', seed });
@@ -73,6 +105,22 @@ test('the road is long enough to drive and open from end to end', () => {
     assert.ok([...wide.keys()].some((k) => Number(k.split(',')[0]) >= s.cols - 4), `a car fits ${legs}/${seed}`);
   }
 });
+
+
+import { registerJourney } from './journey.js';
+function setup(){
+ const r=room(true), h={};
+ r.sectors.a.journey={manifest:[{id:'p1'},{id:'p2'}],to:'campo'};
+ r.tokens.car.x=18;
+ const j=registerJourney((k,opt,f)=>h[k]=f,{broadcast(){},addLog(){},sectors:{openEnv:()=> 'b',switchTo:(r,id)=>r.map.sectorId=id}});
+ return {r,h,j};
+}
+test('vehicle reaches exit',()=>{const {j,r}=setup();assert.ok(j.arrived(r));assert.equal(r.map.sectorId,'b')});
+test('combat blocks automatic arrival',()=>{const {j,r}=setup();r.table={fight:{}};delete r.tokens.p1.ride;r.tokens.p1.x=18;assert.equal(j.arrived(r),false)});
+
+test('pending job keeps the convoy on the road',()=>{const {j,r}=setup();r.table={jobs:{p1:{}}};assert.equal(j.arrived(r),false)});
+test('legacy saves can arrive without a manifest',()=>{const {j,r}=setup();delete r.sectors.a.journey.manifest;assert.ok(j.arrived(r))});
+test('unrelated driver cannot finish travel',()=>{const {j,r}=setup();r.sectors.a.journey.manifest=[{id:'p2'}];assert.equal(j.arrived(r),false)});
 
 // ---- through the server: a car goes to the next place along the road ----
 import { spawn } from 'node:child_process';
