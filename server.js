@@ -30,6 +30,7 @@ import { registerVoice } from './voice.js';
 import { registerLore } from './lore.js';
 import { registerTrail } from './trail.js';
 import { registerJourney } from './journey.js';
+import { registerRecap } from './recap.js';
 import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
 import { placePeople, registerArc } from './compendium.js';
 import { isVehicle, vehicleOf, moveVehicle, syncVehicles, travel } from './vehicles.js';
@@ -682,6 +683,7 @@ io.on('connection', (socket) => {
   registerScene(on, { broadcast, addLog, uid, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
   registerLore(on, { broadcast, addLog, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
   registerTrail(on, { broadcast, addLog, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
+  registerRecap(on, { broadcast, addLog, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {
