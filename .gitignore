@@ -8,3 +8,6 @@ review/*.png
 !review/tile-contact-sheet.png
 !review/browser-*.png
 !review/underground-contact-sheet.png
+
+# browser-check screenshots (scripts/lake-review.cjs)
+review/lake/

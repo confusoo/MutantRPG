@@ -262,3 +262,25 @@ test('headlights light a cone ahead in dynamic sight', async () => {
   room.tokens.car.veh.engine = false;
   assert.equal(currentLight(room, { id: 'p', isGM: false })['12,10'], undefined);
 });
+
+test('a flashlight in hand lights further the way the mutant faces', async () => {
+  const { handBeam, holdsLight } = await import('../public/vehicles-data.js');
+  const { currentLight } = await import('../sectors.js');
+  const { slotFits } = await import('../items.js');
+  const lamp = { key: 'flashlight', slot: 'off' };
+  assert.ok(slotFits({ key: 'flashlight', kind: 'artifact' }, 'off'), 'held in a hand');
+  assert.ok(holdsLight({ items: [lamp] }));
+  assert.ok(!holdsLight({ items: [{ ...lamp, slot: '' }] }), 'in the backpack: off');
+  const me = { id: 'me', owner: 'p', x: 10, y: 10, size: 1, dir: 'up' };
+  assert.equal(handBeam(me, { items: [] }), null);
+  const room = {
+    map: { cols: 40, rows: 40, dynamicLight: true, lightRadius: 5, sectorId: null },
+    tokens: { me }, sheets: { p: { items: [lamp] } },
+  };
+  const lit = currentLight(room, { id: 'p', isGM: false });
+  assert.equal(lit['10,1'], 1, 'nine squares ahead');
+  assert.equal(lit['10,19'], undefined, 'not behind');
+  assert.equal(lit['19,10'], undefined, 'not to the side');
+  room.sheets.p.items[0].slot = '';
+  assert.equal(currentLight(room, { id: 'p', isGM: false })['10,1'], undefined, 'put away: only the round light');
+});

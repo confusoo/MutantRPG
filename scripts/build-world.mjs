@@ -99,7 +99,9 @@ for(let si=0;si<specs.length;si++){
  floors[0].details=tidy(floors[0].tiles,cols,reconcile(floors[0].tiles,cols,floors[0].details),floors[0].secrets);
  // a clue placed where nobody can walk (deep water in an old heart) moves to the nearest shore
  if(env!=='arca'){
-  const walk=reachable(effective(floors[0].tiles,cols,{},false),cols,rows,start,0),cand=[...walk.keys()].map(k=>k.split(',').map(Number));
+  // the Estação's island is reached by boat: its deep lake counts as a way there
+  const ways=env==='esp_estacao'?floors[0].tiles.replace(/w/g,'~'):floors[0].tiles;
+  const walk=reachable(effective(ways,cols,{},false),cols,rows,start,0),cand=[...walk.keys()].map(k=>k.split(',').map(Number));
   for(const c of floors[0].secrets){
    if([-1,0,1].some(dy=>[-1,0,1].some(dx=>walk.has(`${c.x+dx},${c.y+dy}`))))continue;
    const [x,y]=cand.reduce((b,p)=>Math.hypot(p[0]-c.x,p[1]-c.y)<Math.hypot(b[0]-c.x,b[1]-c.y)?p:b);
@@ -120,6 +122,8 @@ for(let si=0;si<specs.length;si++){
  if(['arca','fabricas','ruinas_intactas','ruinas_encobertas'].includes(env))s.templateVersion=6;
  // the special sectors as the rulebook lays them out (scripts/world/special.mjs)
  if(env.startsWith('esp_'))s.templateVersion=env==='esp_outra_arca'?9:8;
+ // deep lake around the island (a boat is needed)
+ if(env==='esp_estacao')s.templateVersion=9;
  if(['arca','fabricas','ruinas_intactas'].includes(env))s.templateVersion=7;
  if(env==='arca'){
    const market=s.labels.find(l=>l.text==='Feira');

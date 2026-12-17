@@ -6,6 +6,8 @@
 // seats: who fits inside (the driver too). res: Resilience. armor: Armor.
 // fuel: doses spent per sector crossed (0 = muscles or the wind).
 // size: squares it covers on the map. water: moves only on water.
+// step: ms per square when walked with keys/joystick (default VEH_STEP_MS);
+// boats are slow, oars slowest.
 export const VEHICLES = {
   car: { pt: 'Automóvel', bonus: 3, armor: 3, res: 1, seats: 5, fuel: 1, size: 2, motor: true, tank: 6,
     note: 'Carcaça da Velha Era que voltou a rodar. Leva cinco.' },
@@ -15,11 +17,11 @@ export const VEHICLES = {
     note: 'Duas rodas e um motorzinho. Leva dois.' },
   bicycle: { pt: 'Bicicleta', bonus: 2, armor: 0, res: 1, seats: 1, fuel: 0, size: 1, motor: false,
     note: 'Pedal e pneu cravado. Leva um.' },
-  motorboat: { pt: 'Lancha', bonus: 3, armor: 0, res: 2, seats: 5, fuel: 1, size: 2, motor: true, water: true, tank: 6,
+  motorboat: { pt: 'Lancha', bonus: 3, armor: 0, res: 2, seats: 5, fuel: 1, size: 2, motor: true, water: true, tank: 6, step: 200,
     note: 'Bote de plástico com motor de popa. Leva cinco.' },
-  canoe: { pt: 'Canoa', bonus: 2, armor: 0, res: 1, seats: 4, fuel: 0, size: 1, motor: false, water: true,
+  canoe: { pt: 'Canoa', bonus: 2, armor: 0, res: 1, seats: 4, fuel: 0, size: 1, motor: false, water: true, step: 320,
     note: 'Remo e paciência. Leva quatro.' },
-  raft: { pt: 'Jangada de sucata', bonus: 1, armor: 0, res: 1, seats: 5, fuel: 0, size: 2, motor: false, water: true,
+  raft: { pt: 'Jangada de sucata', bonus: 1, armor: 0, res: 1, seats: 5, fuel: 0, size: 2, motor: false, water: true, step: 360,
     note: 'Tambores e tábuas amarrados. Leva cinco.' },
 };
 // the inventory items that can be parked on the map (items.js keys)
@@ -81,9 +83,16 @@ export function beam(v, radius = 5) {
   if (!s || !VEHICLES[s.kind]?.motor || !s.engine || !(s.bonus > 0) || s.kind === 'steamcar') return null;
   return { ang: AHEAD[v.dir] ?? 0, half: BEAM_HALF, len: radius + 6 };
 }
+// A flashlight in hand (equipped in any slot, not used up): a narrower cone
+// ahead of the mutant, in the way they face. Our table rule, not the book's.
+export const HAND_HALF = 0.5; // about 29°
+export const holdsLight = (sheet) => !!sheet?.items?.some((i) => i.key === 'flashlight' && i.slot && !i.spent);
+export function handBeam(tok, sheet, radius = 5) {
+  if (!tok || tok.veh || tok.ride || tok.handler || !holdsLight(sheet)) return null;
+  return { ang: AHEAD[tok.dir] ?? Math.PI / 2, half: HAND_HALF, len: radius + 5 };
+}
 // the cells the beam lights; see(x0, y0, x1, y1) says whether nothing opaque is between
-export function beamCells(v, radius, cols, rows, see) {
-  const b = beam(v, radius);
+export function beamCells(v, radius, cols, rows, see, b = beam(v, radius)) {
   if (!b) return [];
   const size = v.size || 1;
   const cx = v.x + (size - 1) / 2, cy = v.y + (size - 1) / 2;

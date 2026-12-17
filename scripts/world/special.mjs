@@ -113,7 +113,7 @@ const secretLabel = (m, x, y, text) => m.labels.push({ x, y, text, secret: true 
 export const SPECIAL_LAYOUTS = {
   // ------------------------------------------------------- A Estação Pura
   // "Por um gole d'água": a water plant still running on an island in a
-  // misty lake. The lake is shallow enough to wade (the players need not know).
+  // misty lake. Beyond the reeds the lake is deep: the island needs a boat.
   esp_estacao(m, names) {
     const env = 'esp_estacao';
     m.fill(0, 0, 192, 144, (x, y) => m.put(x, y, m.noise(x, y, 9) > 0.7 ? 'w' : '~'));
@@ -125,8 +125,14 @@ export const SPECIAL_LAYOUTS = {
     m.road([[0, 72], [22, 72]], 4, { mark: false, edge: false, ch: '_' });
     // the island, overgrown with weeds
     m.blob(122, 74, 52, 46, (x, y, d) => m.put(x, y, d < 0.07 ? (m.chance(0.5) ? 'j' : '%') : d < 0.14 ? '.' : m.noise(x, y, 4) > 0.64 ? '"' : m.noise(x + 40, y, 5) > 0.55 ? ';' : ','), 0.22, 10);
-    // the wading line from the old pier to the island stays shallow
-    m.fill(20, 66, 60, 12, (x, y) => { if (m.get(x, y) === 'w') m.put(x, y, '~'); });
+    // past the reeds along the west shore the lake turns deep: nobody wades
+    // to the island, they need a boat (user's call; the book lets them wade)
+    const deepFrom = (y) => 47 + Math.round((m.noise(3, y, 14) - 0.5) * 12);
+    m.fill(0, 0, 192, 144, (x, y) => { if (x > deepFrom(y) && m.get(x, y) === '~') m.put(x, y, 'w'); });
+    // a few rocks break the surface out in the deep (too far apart to hop across)
+    m.scatter(50, 0, 142, 144, 'o', 0.012, (c) => c === 'w');
+    // the old pier's shallows stay wadeable up to the deep line
+    m.fill(20, 66, 60, 12, (x, y) => { if (x <= deepFrom(y) && m.get(x, y) === 'w') m.put(x, y, '~'); });
     for (let x = 20; x < 34; x++) if (x % 5) { m.put(x, 71, 'k'); m.put(x, 72, 'k'); }
     // pipelines run between the old works
     for (const pts of [[[92, 57], [100, 57]], [[110, 53], [110, 70], [128, 76]], [[104, 86], [104, 70]], [[146, 76], [156, 76]], [[150, 58], [150, 70]], [[120, 92], [138, 98]]]) m.path(pts, 1, 'p');
