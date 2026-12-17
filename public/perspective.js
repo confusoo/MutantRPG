@@ -35,9 +35,21 @@ const shade = (hex, k) => {
 
 // one building: its heights, its art (drawn once) and its outline
 class Blob {
-  constructor(b, env, buildings) {
+  constructor(b, env, buildings, open = true) {
     Object.assign(this, { id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, roof: b.roof || 0, door: b.door || null });
-    this.n = [...b.hs].map((c) => c.charCodeAt(0) - 48);
+    this.full = [...b.hs].map((c) => c.charCodeAt(0) - 48);
+    // open: only the outer walls stand up (the roof is left off), so the
+    // building keeps its height but covers far less of the map
+    const W = b.w, H = b.h, full = this.full;
+    const edge = (x, y) => {
+      const n = full[y * W + x];
+      return [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => {
+        const nx = x + dx, ny = y + dy;
+        return nx < 0 || ny < 0 || nx >= W || ny >= H || full[ny * W + nx] < n;
+      });
+    };
+    this.n = open ? full.map((n, k) => (n && edge(k % W, (k / W) | 0) ? n : 0)) : full;
+    this.open = open;
     this.top = Math.max(0, ...this.n);
     this.lift = rise(this.top);
     this.up = Math.ceil(this.lift); // squares the art reaches above the footprint
@@ -46,6 +58,11 @@ class Blob {
     this.alpha = 1;
   }
   at(x, y) {
+    x -= this.x; y -= this.y;
+    return x < 0 || y < 0 || x >= this.w || y >= this.h ? 0 : this.full[y * this.w + x];
+  }
+  // the drawn column at a square (open: the outer walls only)
+  wall(x, y) {
     x -= this.x; y -= this.y;
     return x < 0 || y < 0 || x >= this.w || y >= this.h ? 0 : this.n[y * this.w + x];
   }
@@ -56,7 +73,7 @@ class Blob {
     if (x < this.x || x >= this.x + this.w || cy < this.y - this.up || cy >= this.y + this.h) return null;
     // a column south of the character whose drawn block reaches up over it
     for (let yy = y + 1; yy < this.y + this.h; yy++) {
-      const n = this.at(x, yy);
+      const n = this.wall(x, yy);
       if (n && yy + 1 - rise(n) - 1 < cy + 0.35) return 'behind';
     }
     return null;
@@ -74,7 +91,7 @@ class Blob {
     e.lineWidth = 2.5;
     const roofCol = ROOFS[this.roof % 3];
     const wall = shade(roofCol, -0.28), wallDark = shade(roofCol, -0.5), ledge = shade(roofCol, -0.62);
-    const ark = this.house && this.n.every((v) => v === this.top) && arkRoof(this.house);
+    const ark = !this.open && this.house && this.n.every((v) => v === this.top) && arkRoof(this.house);
     // north to south: a block further south hides the ones behind it
     for (let y = 0; y < this.h; y++)
       for (let x = 0; x < this.w; x++) {
@@ -155,6 +172,7 @@ export class Perspective {
     this.blobs = [];
     this.ref = null;
     this.on = localStorage.getItem('zt:perspective') !== 'off';
+    this.open = true; // the outer walls stand up, the roof stays off
   }
   toggle(on = !this.on) {
     this.on = on;
@@ -168,7 +186,7 @@ export class Perspective {
     const old = new Map(this.blobs.map((b) => [b.id + ':' + b.x + ',' + b.y, b]));
     this.blobs = (v?.blobs || []).map((b) => {
       const prev = old.get(b.id + ':' + b.x + ',' + b.y);
-      const blob = new Blob(b, sector.env, sector.buildings);
+      const blob = new Blob(b, sector.env, sector.buildings, this.open);
       if (prev) blob.alpha = prev.alpha;
       return blob;
     });
