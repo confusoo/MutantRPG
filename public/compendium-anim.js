@@ -466,6 +466,8 @@ const AMBIENT = {
   cz_fazenda: { 0: [['bark', 12, 16], ['chime', 16, 14], ['wind', 14, 10]], '-1': [['drip', 4, 5], ['bark', 20, 20]] },
 };
 let timers = [];
+let arcVol = 1; // the GM's volume for this map (setArcVolume, from lore-ui.js)
+export function setArcVolume(pct) { arcVol = Math.max(0, Math.min(2, (Number(pct) || 0) / 100)); }
 export function arcAmbient(sec) {
   for (const t of timers) clearTimeout(t);
   timers = [];
@@ -474,9 +476,9 @@ export function arcAmbient(sec) {
   if (!list) return;
   // loaded on first use, so the map layer above also runs where there is no audio (tests)
   let sfx = () => {};
-  import('./sfx.js').then((m) => { sfx = m.sfx; }).catch(() => {});
+  import('./sfx.js').then((m) => { sfx = m.sfxAt; }).catch(() => {});
   for (const [name, every, extra] of list) {
-    const go = () => { if (!document.hidden) sfx(name, 0.8); timers.push(setTimeout(go, (every + Math.random() * extra) * 1000)); };
+    const go = () => { if (!document.hidden) sfx(arcVol, name, 0.8); timers.push(setTimeout(go, (every + Math.random() * extra) * 1000)); };
     timers.push(setTimeout(go, (1 + Math.random() * every) * 1000));
   }
 }
