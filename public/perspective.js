@@ -15,10 +15,11 @@ import { arkRoof } from './ark-art.js';
 const P = 16; // art pixels per square (the ground art uses the same)
 
 // squares a column of `n` storeys rises on screen: one storey a little over a
-// square, tall towers squeezed so a 25-storey tower stays on screen
+// square, tall towers squeezed hard so a 25-storey tower does not fill the screen
 export function rise(n) {
   if (n <= 0) return 0;
-  return n <= 4 ? n * 1.1 : Math.min(14, 4.4 + (n - 4) * 0.4);
+  // past four storeys a tower only grows a little more, so its front stays a band
+  return n <= 4 ? n * 1.1 : Math.min(6, 4.4 + (n - 4) * 0.08);
 }
 
 const hash = (x, y, s = 0) => {
