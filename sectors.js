@@ -21,25 +21,25 @@ export const ENVIRONMENTS = {
   campo: { name: 'Campo', ruin: false, artifacts: false },
   cratera: { name: 'Cratera Enorme', ruin: false, artifacts: false },
   deserto: { name: 'Deserto de Cinzas', ruin: false, artifacts: false },
-  fabricas: { name: 'Fábricas Abandonadas', ruin: true, artifacts: true },
+  fabricas: { name: 'F�bricas Abandonadas', ruin: true, artifacts: true },
   mata_densa: { name: 'Mata Densa', ruin: false, artifacts: false },
   mata_morta: { name: 'Mata Morta', ruin: false, artifacts: false },
   matagal: { name: 'Matagal', ruin: false, artifacts: false },
-  pantano: { name: 'Pântano', ruin: false, artifacts: false },
+  pantano: { name: 'P�ntano', ruin: false, artifacts: false },
   povoado: { name: 'Povoado', ruin: false, artifacts: false },
-  ruinas_desabando: { name: 'Ruínas Desabando', ruin: true, artifacts: true },
-  ruinas_deterioradas: { name: 'Ruínas Deterioradas', ruin: true, artifacts: true },
-  ruinas_encobertas: { name: 'Ruínas Encobertas', ruin: true, artifacts: true },
-  ruinas_intactas: { name: 'Ruínas Intactas', ruin: true, artifacts: true },
+  ruinas_desabando: { name: 'Ru�nas Desabando', ruin: true, artifacts: true },
+  ruinas_deterioradas: { name: 'Ru�nas Deterioradas', ruin: true, artifacts: true },
+  ruinas_encobertas: { name: 'Ru�nas Encobertas', ruin: true, artifacts: true },
+  ruinas_intactas: { name: 'Ru�nas Intactas', ruin: true, artifacts: true },
   // the five Special Zone Sectors of the book's chapter 15 (fixed 64x48 layouts)
-  esp_estacao: { name: 'A Estação Pura', ruin: true, artifacts: true, special: true },
+  esp_estacao: { name: 'A Esta��o Pura', ruin: true, artifacts: true, special: true },
   esp_outra_arca: { name: 'A Outra Arca', ruin: true, artifacts: true, special: true },
   esp_culto_nova: { name: 'O Culto Nova', ruin: true, artifacts: true, special: true },
   esp_helldrivers: { name: 'Os Helldrivers', ruin: true, artifacts: true, special: true },
   esp_castelo: { name: 'Castelo da Ferrugem', ruin: true, artifacts: true, special: true },
   esp_delta: { name: 'Centro de Comando Delta', ruin: true, artifacts: true, special: true },
-  // Compêndio da Zona I (scripts/build-compendium.mjs): places with their own people
-  cz_saurios: { name: 'Ilha da Mãe-Casco', ruin: true, artifacts: true, arc: 'compendio1' },
+  // Comp�ndio da Zona I (scripts/build-compendium.mjs): places with their own people
+  cz_saurios: { name: 'Ilha da M�e-Casco', ruin: true, artifacts: true, arc: 'compendio1' },
   cz_oraculo: { name: 'O Ovo de Prata', ruin: true, artifacts: true, arc: 'compendio1' },
   cz_semente: { name: 'A Horta Velha', ruin: true, artifacts: true, arc: 'compendio1' },
   cz_fazenda: { name: 'Fazenda Feliz', ruin: true, artifacts: true, arc: 'compendio1' },
@@ -49,9 +49,9 @@ export const ITEM_KINDS = {
   artifact: 'Artefato',
   scrap: 'Sucata',
   grub: 'Grude',
-  water: 'Água',
+  water: '�gua',
   bullets: 'Balas',
-  threat: 'Ameaça',
+  threat: 'Amea�a',
   note: 'Marcador',
 };
 
@@ -556,35 +556,35 @@ const SPECIAL = {
     return {
       start: { x: 1, y: 24 },
       labels: [
-        { x: 20, y: 13, text: 'A Chaminé (35 m)' }, { x: 37, y: 8, text: 'Sala de Controle' },
-        { x: 20, y: 39, text: 'Tanques' }, { x: 43, y: 22, text: 'Reservatórios' }, { x: 29, y: 19, text: 'Poços (descem aos túneis)' },
-        { x: 4, y: 22, text: 'Píer' },
+        { x: 20, y: 13, text: 'A Chamin� (35 m)' }, { x: 37, y: 8, text: 'Sala de Controle' },
+        { x: 20, y: 39, text: 'Tanques' }, { x: 43, y: 22, text: 'Reservat�rios' }, { x: 29, y: 19, text: 'Po�os (descem aos t�neis)' },
+        { x: 4, y: 22, text: 'P�er' },
       ],
       items: [
-        find('threat', 28, 31, 'Carniçais da Zona', 'Território deles: emboscam quem chega.'),
-        find('grub', 45, 14, 'Rações', 'Dúzias de rações na sala de controle.'),
-        find('water', 47, 27, 'Água limpa', 'Suprimento quase infinito nos reservatórios.'),
-        find('water', 48, 36, 'Água limpa'),
+        find('threat', 28, 31, 'Carni�ais da Zona', 'Territ�rio deles: emboscam quem chega.'),
+        find('grub', 45, 14, 'Ra��es', 'D�zias de ra��es na sala de controle.'),
+        find('water', 47, 27, '�gua limpa', 'Suprimento quase infinito nos reservat�rios.'),
+        find('water', 48, 36, '�gua limpa'),
         find('artifact', 41, 12, 'Artefato'),
       ],
       floors: [
         {
-          level: 1, name: 'Topo da chaminé', grid: top,
-          labels: [{ x: 18, y: 11, text: 'Ninho do Gavião do Lixo' }],
+          level: 1, name: 'Topo da chamin�', grid: top,
+          labels: [{ x: 18, y: 11, text: 'Ninho do Gavi�o do Lixo' }],
           items: [
-            find('artifact', 23, 16, 'Artefato', 'No ninho. Subir a chaminé: Mover.'),
-            find('scrap', 25, 17, 'Restos da primeira expedição', 'Equipamento útil no ninho.'),
-            find('note', 24, 18, 'Corpo com diário', 'O diário fala de Éden.'),
-            find('threat', 24, 15, 'Gavião do Lixo', 'Volta ao ninho quando menos se espera.'),
+            find('artifact', 23, 16, 'Artefato', 'No ninho. Subir a chamin�: Mover.'),
+            find('scrap', 25, 17, 'Restos da primeira expedi��o', 'Equipamento �til no ninho.'),
+            find('note', 24, 18, 'Corpo com di�rio', 'O di�rio fala de �den.'),
+            find('threat', 24, 15, 'Gavi�o do Lixo', 'Volta ao ninho quando menos se espera.'),
           ],
         },
         {
-          level: -1, name: 'Túneis e reservatórios', grid: under,
-          labels: [{ x: 28, y: 16, text: 'Saguão dos poços' }, { x: 43, y: 23, text: 'Reservatórios subterrâneos' }, { x: 17, y: 29, text: 'Bombas de purificação' }],
+          level: -1, name: 'T�neis e reservat�rios', grid: under,
+          labels: [{ x: 28, y: 16, text: 'Sagu�o dos po�os' }, { x: 43, y: 23, text: 'Reservat�rios subterr�neos' }, { x: 17, y: 29, text: 'Bombas de purifica��o' }],
           items: [
-            find('threat', 34, 21, 'Enxame de Vermes', 'Acorda com barulho no saguão dos poços.'),
-            find('water', 49, 30, 'Água limpa'),
-            find('scrap', 22, 35, 'Peças das bombas'),
+            find('threat', 34, 21, 'Enxame de Vermes', 'Acorda com barulho no sagu�o dos po�os.'),
+            find('water', 49, 30, '�gua limpa'),
+            find('scrap', 22, 35, 'Pe�as das bombas'),
           ],
         },
       ],
@@ -635,31 +635,31 @@ const SPECIAL = {
     return {
       start: { x: 1, y: 24 },
       labels: [
-        { x: 4, y: 20, text: 'Portão e holofote' }, { x: 30, y: 8, text: 'Arranha-céu' },
-        { x: 32, y: 11, text: 'Elevador manual (sobe)' }, { x: 43, y: 27, text: 'Escada (porão)' },
-        { x: 15, y: 30, text: 'Garagem (ônibus blindados)' }, { x: 33, y: 33, text: 'Abatedouro' },
+        { x: 4, y: 20, text: 'Port�o e holofote' }, { x: 30, y: 8, text: 'Arranha-c�u' },
+        { x: 32, y: 11, text: 'Elevador manual (sobe)' }, { x: 43, y: 27, text: 'Escada (por�o)' },
+        { x: 15, y: 30, text: 'Garagem (�nibus blindados)' }, { x: 33, y: 33, text: 'Abatedouro' },
         { x: 46, y: 32, text: 'Jaulas dos "Doadores"' }, { x: 20, y: 17, text: 'Roda do gerador' }, { x: 14, y: 9, text: 'Hortas' },
       ],
       items: [
-        find('threat', 12, 24, 'Guardas do portão', 'Atiram por cima das cabeças primeiro.'),
+        find('threat', 12, 24, 'Guardas do port�o', 'Atiram por cima das cabe�as primeiro.'),
         find('note', 37, 36, 'O segredo da Arca', 'O que acontece no abatedouro.'),
-        find('scrap', 20, 35, 'Peças dos ônibus'),
+        find('scrap', 20, 35, 'Pe�as dos �nibus'),
       ],
       floors: [
         {
           level: 1, name: 'Cobertura', grid: top,
-          labels: [{ x: 30, y: 7, text: 'Suíte do Presidente' }],
-          items: [find('threat', 45, 13, 'O Presidente', 'Ninguém sobe sem ser convidado.'), find('artifact', 47, 11, 'Artefato')],
+          labels: [{ x: 30, y: 7, text: 'Su�te do Presidente' }],
+          items: [find('threat', 45, 13, 'O Presidente', 'Ningu�m sobe sem ser convidado.'), find('artifact', 47, 11, 'Artefato')],
         },
         {
-          level: -1, name: 'Porão', grid: cellar,
-          labels: [{ x: 41, y: 7, text: 'Sala dos artefatos' }, { x: 30, y: 7, text: 'Despensa' }, { x: 30, y: 28, text: 'Tubulação de água limpa' }],
+          level: -1, name: 'Por�o', grid: cellar,
+          labels: [{ x: 41, y: 7, text: 'Sala dos artefatos' }, { x: 30, y: 7, text: 'Despensa' }, { x: 30, y: 28, text: 'Tubula��o de �gua limpa' }],
           items: [
-            find('artifact', 44, 22, 'Artefato', 'Um deles pode levar a Éden.'),
+            find('artifact', 44, 22, 'Artefato', 'Um deles pode levar a �den.'),
             find('artifact', 46, 20, 'Artefato'),
             find('scrap', 42, 23, 'Sucata da Velha Era'), find('scrap', 45, 25, 'Sucata da Velha Era'),
             find('grub', 33, 12, 'Carne seca', 'Estoque da Arca (de onde vem?).'),
-            find('water', 34, 23, 'Água limpa', 'Tubulação velha ainda traz água sem Podridão.'),
+            find('water', 34, 23, '�gua limpa', 'Tubula��o velha ainda traz �gua sem Podrid�o.'),
           ],
         },
       ],
@@ -701,31 +701,31 @@ const SPECIAL = {
     hline(u, 38, 38, 26, '='); vline(u, 38, 26, 33, '=');
     return {
       start: { x: 1, y: 24 },
-      groundName: 'Superfície',
+      groundName: 'Superf�cie',
       labels: [
         { x: 15, y: 7, text: 'Chiqueiro (porcos)' }, { x: 19, y: 20, text: 'Escotilha de metal (desce 10 m)' },
         { x: 47, y: 29, text: 'Tampa do silo' }, { x: 4, y: 6, text: 'Barracos' },
       ],
       items: [
-        find('threat', 18, 11, 'Porcos e o criador', 'Guarda a entrada na superfície.'),
-        find('grub', 8, 9, 'Ração dos porcos'),
+        find('threat', 18, 11, 'Porcos e o criador', 'Guarda a entrada na superf�cie.'),
+        find('grub', 8, 9, 'Ra��o dos porcos'),
       ],
       floors: [
         {
           level: -1, name: 'Subsolo (base e silo)', grid: u,
           labels: [
-            { x: 40, y: 4, text: 'Base do culto (templo)' }, { x: 47, y: 26, text: 'Silo de mísseis' },
-            { x: 34, y: 32, text: 'Armários trancados' }, { x: 19, y: 19, text: 'Poço da escotilha' },
+            { x: 40, y: 4, text: 'Base do culto (templo)' }, { x: 47, y: 26, text: 'Silo de m�sseis' },
+            { x: 34, y: 32, text: 'Arm�rios trancados' }, { x: 19, y: 19, text: 'Po�o da escotilha' },
           ],
           items: [
-            find('artifact', 46, 13, 'Artefato', 'Coleção dos cultistas.'),
+            find('artifact', 46, 13, 'Artefato', 'Cole��o dos cultistas.'),
             find('artifact', 50, 10, 'Artefato'),
             find('scrap', 42, 9, 'Sucata da Velha Era'), find('scrap', 51, 17, 'Sucata da Velha Era'),
-            find('grub', 36, 35, 'Grude enlatado', 'Para uma semana. A líder tem a chave.'),
-            find('water', 39, 36, 'Água limpa', 'Bombonas e garrafas.'),
-            find('note', 46, 15, 'Chave de lançamento', 'Com a líder do culto.'),
-            find('threat', 52, 35, 'O míssil', 'Se lançado, atinge um setor a até 10 de distância.'),
-            find('threat', 44, 12, 'Cultistas Nova', 'Mutantes psiônicos.'),
+            find('grub', 36, 35, 'Grude enlatado', 'Para uma semana. A l�der tem a chave.'),
+            find('water', 39, 36, '�gua limpa', 'Bombonas e garrafas.'),
+            find('note', 46, 15, 'Chave de lan�amento', 'Com a l�der do culto.'),
+            find('threat', 52, 35, 'O m�ssil', 'Se lan�ado, atinge um setor a at� 10 de dist�ncia.'),
+            find('threat', 44, 12, 'Cultistas Nova', 'Mutantes psi�nicos.'),
           ],
         },
       ],
@@ -779,28 +779,28 @@ const SPECIAL = {
       start: { x: 1, y: 42 },
       labels: [
         { x: 24, y: 7, text: 'Estacionamento (8 andares abertos)' },
-        { x: 47, y: 7, text: 'Oficina' }, { x: 8, y: 7, text: 'Trailer blindado da líder' }, { x: 46, y: 35, text: 'Arena de lutas' },
-        { x: 12, y: 28, text: 'Carros dos Helldrivers' }, { x: 33, y: 30, text: 'Poço (água limpa)' }, { x: 8, y: 3, text: 'Arame farpado e placas de PARE' },
+        { x: 47, y: 7, text: 'Oficina' }, { x: 8, y: 7, text: 'Trailer blindado da l�der' }, { x: 46, y: 35, text: 'Arena de lutas' },
+        { x: 12, y: 28, text: 'Carros dos Helldrivers' }, { x: 33, y: 30, text: 'Po�o (�gua limpa)' }, { x: 8, y: 3, text: 'Arame farpado e placas de PARE' },
       ],
       items: [
-        find('artifact', 13, 9, 'Artefato', 'No trailer da líder.'),
+        find('artifact', 13, 9, 'Artefato', 'No trailer da l�der.'),
         find('artifact', 51, 11, 'Artefato', 'Na oficina.'),
-        find('scrap', 49, 12, 'Peças de carro'), find('scrap', 28, 20, 'Sucata'), find('scrap', 12, 31, 'Sucata'),
-        find('water', 34, 29, 'Água limpa', 'Poço atrás da garagem.'),
+        find('scrap', 49, 12, 'Pe�as de carro'), find('scrap', 28, 20, 'Sucata'), find('scrap', 12, 31, 'Sucata'),
+        find('water', 34, 29, '�gua limpa', 'Po�o atr�s da garagem.'),
         find('bullets', 54, 10, 'Balas'),
         find('threat', 20, 23, 'Helldrivers', 'Cerca de 50 guerreiros e escravos acorrentados.'),
       ],
       floors: [
         {
           level: 4, name: 'Andares do meio (escravos)', grid: mid,
-          labels: [{ x: 24, y: 7, text: 'Espólio e escravos acorrentados' }],
-          items: [find('scrap', 33, 16, 'Espólio de saques'), find('note', 35, 18, 'Escravos', 'Alguns podem ser gente da Arca dos PJs.')],
+          labels: [{ x: 24, y: 7, text: 'Esp�lio e escravos acorrentados' }],
+          items: [find('scrap', 33, 16, 'Esp�lio de saques'), find('note', 35, 18, 'Escravos', 'Alguns podem ser gente da Arca dos PJs.')],
         },
         {
-          level: 8, name: 'Telhado (8º andar)', grid: roof,
+          level: 8, name: 'Telhado (8� andar)', grid: roof,
           labels: [{ x: 32, y: 7, text: 'Guarita no telhado' }, { x: 38, y: 13, text: 'Estoque de grude' }],
           items: [
-            find('threat', 35, 11, 'Guarda no telhado', 'Vê quem se aproxima de longe.'),
+            find('threat', 35, 11, 'Guarda no telhado', 'V� quem se aproxima de longe.'),
             find('grub', 40, 12, 'Estoque de grude', 'O suficiente para alguns dias.'),
           ],
         },
@@ -856,37 +856,37 @@ const SPECIAL = {
     up.set(28, 20, 'L'); up.set(50, 24, 'L');
     return {
       start: { x: 1, y: 24 },
-      groundName: 'Convés de veículos',
+      groundName: 'Conv�s de ve�culos',
       labels: [
         { x: 9, y: 21, text: 'Rampa (deixe as armas)' }, { x: 19, y: 11, text: 'Mercado' },
         { x: 31, y: 11, text: 'Garagem e oficina' }, { x: 29, y: 42, text: 'Barco a vapor' }, { x: 22, y: 35, text: 'Vigas submarinas' },
       ],
       items: [
         find('scrap', 22, 16, 'Sucata do mercado'), find('scrap', 25, 30, 'Sucata do mercado'), find('scrap', 50, 27, 'Canos e chapas'),
-        find('threat', 17, 24, 'Os Grandões', 'Guardas da rampa: pedem as armas.'),
-        find('note', 23, 34, 'O casco está cedendo', 'A ferrugem vence; o navio pode afundar.'),
+        find('threat', 17, 24, 'Os Grand�es', 'Guardas da rampa: pedem as armas.'),
+        find('note', 23, 34, 'O casco est� cedendo', 'A ferrugem vence; o navio pode afundar.'),
       ],
       floors: [
         {
-          level: 1, name: 'Convés superior', grid: up,
+          level: 1, name: 'Conv�s superior', grid: up,
           labels: [
-            { x: 19, y: 11, text: 'Quartos dos Mecânicos' }, { x: 38, y: 13, text: 'Biblioteca / sala de aula' },
-            { x: 47, y: 23, text: 'Armadilhas de lanças' }, { x: 51, y: 14, text: 'Coletores de chuva' },
+            { x: 19, y: 11, text: 'Quartos dos Mec�nicos' }, { x: 38, y: 13, text: 'Biblioteca / sala de aula' },
+            { x: 47, y: 23, text: 'Armadilhas de lan�as' }, { x: 51, y: 14, text: 'Coletores de chuva' },
           ],
           items: [
             find('artifact', 41, 17, 'Artefato', 'Livros da Velha Era na biblioteca.'),
-            find('grub', 22, 16, 'Peixe seco', 'Os Mecânicos pescam.'),
-            find('water', 53, 18, 'Água da chuva purificada'),
+            find('grub', 22, 16, 'Peixe seco', 'Os Mec�nicos pescam.'),
+            find('water', 53, 18, '�gua da chuva purificada'),
             find('bullets', 25, 30, 'Balas escondidas'),
-            find('threat', 47, 25, 'Armadilha de lanças', 'Observar para achar. Mover para escapar.'),
-            find('threat', 40, 29, 'Armadilha de lanças'),
+            find('threat', 47, 25, 'Armadilha de lan�as', 'Observar para achar. Mover para escapar.'),
+            find('threat', 40, 29, 'Armadilha de lan�as'),
           ],
         },
       ],
     };
   },
 };
-// the Éden's gate in a cliff, and the two circles underground (the static
+// the �den's gate in a cliff, and the two circles underground (the static
 // 192x144 map in maps/esp_delta.json is the one used in play)
 GEN.esp_delta = (g, r) => {
   g.each((x, y) => g.set(x, y, y < 8 ? 'X' : r.chance(0.2) ? ';' : ','));
@@ -903,12 +903,12 @@ GEN.esp_delta = (g, r) => {
   v.set(55, 15, 'L');
   return {
     start: { x: 32, y: 46 },
-    groundName: 'Superfície',
-    labels: [{ x: 26, y: 5, text: 'Portão do Éden' }, { x: 40, y: 9, text: 'Guarita' }, { x: 30, y: 30, text: 'Estrada dos carros' }, { x: 26, y: 12, text: 'Leitor de cartão e câmera' }],
-    items: [find('threat', 34, 20, 'A câmera', 'O portão só abre com o cartão.'), find('scrap', 42, 12)],
+    groundName: 'Superf�cie',
+    labels: [{ x: 26, y: 5, text: 'Port�o do �den' }, { x: 40, y: 9, text: 'Guarita' }, { x: 30, y: 30, text: 'Estrada dos carros' }, { x: 26, y: 12, text: 'Leitor de cart�o e c�mera' }],
+    items: [find('threat', 34, 20, 'A c�mera', 'O port�o s� abre com o cart�o.'), find('scrap', 42, 12)],
     floors: [
-      { level: -1, name: 'Túnel e garagem', grid: u, labels: [{ x: 50, y: 5, text: 'Garagem' }, { x: 36, y: 9, text: 'Túnel' }], items: [find('note', 54, 9, 'Planta na parede', 'Dois anéis e um poço no meio.')] },
-      { level: -2, name: 'Círculos e silo', grid: v, labels: [{ x: 20, y: 12, text: 'Círculo Superior' }, { x: 30, y: 20, text: 'Silo do foguete' }], items: [find('threat', 20, 26, 'Ômegas', 'Mutantes de escamas cinza, com sonar.'), find('artifact', 44, 26)] },
+      { level: -1, name: 'T�nel e garagem', grid: u, labels: [{ x: 50, y: 5, text: 'Garagem' }, { x: 36, y: 9, text: 'T�nel' }], items: [find('note', 54, 9, 'Planta na parede', 'Dois an�is e um po�o no meio.')] },
+      { level: -2, name: 'C�rculos e silo', grid: v, labels: [{ x: 20, y: 12, text: 'C�rculo Superior' }, { x: 30, y: 20, text: 'Silo do foguete' }], items: [find('threat', 20, 26, '�megas', 'Mutantes de escamas cinza, com sonar.'), find('artifact', 44, 26)] },
     ],
   };
 };
@@ -985,7 +985,7 @@ export function generateSector({ env, size = 'g', seed, name, artifacts, scrap, 
 
   // extra floors a special sector brings (upper floors, basements, decks)
   const mkItems = (list, tag) => (list || []).map((it, i) => ({ id: `${seed.toString(36)}${tag}${i}`, name: ITEM_KINDS[it.kind], found: false, auto: it.kind !== 'threat' && it.kind !== 'note', ...it }));
-  const floors = [{ level: 0, name: spec.groundName || 'Térreo' }];
+  const floors = [{ level: 0, name: spec.groundName || 'T�rreo' }];
   for (const [i, f] of (spec.floors || []).entries())
     floors.push({ level: f.level, name: f.name, tiles: connect(f.grid.toString(), cols, rows, []), items: mkItems(f.items, `f${i}_`), labels: f.labels || [], revealed: {} });
   floors.sort((a, b) => b.level - a.level);
@@ -1026,7 +1026,7 @@ const BUILDING = new Set(['#', 'B', 'v', 'h', 'U', '=', 'x', 'e', 'L', 'C', 'W',
 const WALL = new Set(['#', 'B', 'v', 'h', 'U', 'C', 'W']);
 
 export function ensureFloors(s) {
-  if (!Array.isArray(s.floors) || !s.floors.length) s.floors = [{ level: 0, name: 'Térreo' }];
+  if (!Array.isArray(s.floors) || !s.floors.length) s.floors = [{ level: 0, name: 'T�rreo' }];
   if (!Number.isInteger(s.floor) || !s.floors[s.floor]) s.floor = 0;
   return s;
 }
@@ -1134,7 +1134,7 @@ export function generateFloor(s, dir, seed) {
   if (!kept.length) return { error: 'This sector has no buildings to stack a floor on.' };
   const groundStr = ground.join('');
   if (g0i === s.floor) s.tiles = groundStr; else s.floors[g0i].tiles = groundStr;
-  const name = up ? `${level}º andar` : level === -1 ? 'Subsolo' : `Subsolo ${-level}`;
+  const name = up ? `${level}� andar` : level === -1 ? 'Subsolo' : `Subsolo ${-level}`;
   s.floors.push({ level, name, tiles: connect(out.join(''), cols, rows, []), items, labels: [], revealed: {} });
   // keep floors ordered from the top down to the basements
   const live = s.floors[s.floor];
@@ -1265,10 +1265,10 @@ export function currentLight(room, player) {
 }
 
 // ---------- buildings in height ----------
-// How many storeys a floor reaches: "Andares da torre (2º ao 24º)" is one map
+// How many storeys a floor reaches: "Andares da torre (2� ao 24�)" is one map
 // floor standing for many storeys, so the highest ordinal in the name counts.
 export function storeyOf(f) {
-  const n = Math.max(0, ...[...String(f?.name || '').matchAll(/(\d+)\s*[ºo°]/g)].map((m) => Number(m[1])));
+  const n = Math.max(0, ...[...String(f?.name || '').matchAll(/(\d+)\s*[�o�]/g)].map((m) => Number(m[1])));
   return Math.max(f?.level ?? 0, n);
 }
 const VOID_UP = new Set(['X', 'Z']);
@@ -1374,7 +1374,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
       out.sector.people = Object.values(room.tokens).filter((t) => t.owner && !t.ride).map((t) => ({ name: t.label || room.players[t.owner]?.name || '', level: tokLevel(live, t) }));
     // on an upper floor, the ground shows dimly through the open air
     const lvl = level;
-    // the buildings in height: what stands above this floor (tudo que é para cima)
+    // the buildings in height: what stands above this floor (tudo que � para cima)
     if (lvl >= 0) out.sector.volumes = volumes(live, lvl);
     if (s.env === 'arca' && !p.isGM) {
       // Do not send unexplored floors or GM annotations to the player.
@@ -1414,7 +1414,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
 // Socket handlers. ctx gives the server helpers this module needs.
 export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind, placePeople }) {
   function populate(room,s) {
-    if (s.npcs) { placePeople?.(room, s); delete s.npcs; return; } // the Compêndio places bring their people (compendium.js)
+    if (s.npcs) { placePeople?.(room, s); delete s.npcs; return; } // the Comp�ndio places bring their people (compendium.js)
     // the people of a special sector stand where the book puts them, hidden
     // from the players until the GM shows them (zone-lore.js gm.npcs[].token)
     if (s.env?.startsWith('esp_')) {
@@ -1428,7 +1428,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
           [npc.attrs.str,npc.attrs.agi,npc.attrs.wit,npc.attrs.emp]=k.attrs||[3,3,3,3];
           for (const [sk,v] of Object.entries(k.skills||{})) if (sk in npc.skills) npc.skills[sk]=v;
           npc.gear=k.gear||''; npc.mutations=k.mutations||'';
-          npc.notes=[n.role,n.wants].filter(Boolean).join(' — ');
+          npc.notes=[n.role,n.wants].filter(Boolean).join(' - ');
           room.table.npc[id]=npc;
         }
       }
@@ -1531,7 +1531,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       const view = sight(effective(s.tiles,s.cols,s.walls,campGround(s)),s.cols,s.rows,tok,3,3);
       if (!view.clear.includes(`${secret.x},${secret.y}`)) continue;
       (s.storyDiscoveries ||= {})[key] = true;
-      addLog(room,{type:'system',text:'✦ {title} — {story}',args:{title:secret.title,story:secret.text}});
+      addLog(room,{type:'system',text:'? {title} - {story}',args:{title:secret.title,story:secret.text}});
     }
     const light = currentLight(room, room.players[tok.owner] || {id:tok.owner});
     const visible = (point) => !light || light[point.x + ',' + point.y];
@@ -1539,7 +1539,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       Math.max(Math.abs(tok.x-hatch.x),Math.abs(tok.y-hatch.y))<=1) {
       s.discovered=true;
       s.tiles=s.tiles.slice(0,hatch.y*s.cols+hatch.x)+'H'+s.tiles.slice(hatch.y*s.cols+hatch.x+1);
-      addLog(room,{type:'system',text:'Sob o armário da Vigia, uma escotilha. O mestre pode conduzir a descida.'});
+      addLog(room,{type:'system',text:'Sob o arm�rio da Vigia, uma escotilha. O mestre pode conduzir a descida.'});
     }
     const finder = room.players[tok.owner];
     for (const it of findsNear(s, tok)) {
@@ -1557,11 +1557,11 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       it.foundBy = tok.owner; // may name the find after what it turned out to be
       addLog(room, {
         type: 'system',
-        text: '🔎 {name} found: {item}.',
+        text: '?? {name} found: {item}.',
         args: { name: finder?.name || tok.label, item: it.name },
         tr: ['item'],
       });
-      if (it.story) addLog(room,{type:'system',text:'✦ {story}',args:{story:it.story}});
+      if (it.story) addLog(room,{type:'system',text:'? {story}',args:{story:it.story}});
       ping(room, { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
     }
   }
@@ -1641,12 +1641,12 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       return { level, x, y };
     };
     const a = end(o?.a), b = end(o?.b);
-    if (!a || !b) return { error: 'Passagem inválida.' };
-    if (a.level === b.level && a.x === b.x && a.y === b.y) return { error: 'As duas pontas estão no mesmo lugar.' };
+    if (!a || !b) return { error: 'Passagem inv�lida.' };
+    if (a.level === b.level && a.x === b.x && a.y === b.y) return { error: 'As duas pontas est�o no mesmo lugar.' };
     s.links ||= [];
     if (s.links.length >= 60) return { error: 'Limite de 60 passagens neste mapa.' };
     const used = (e) => s.links.some((l) => [l.a, l.b].some((k) => k.level === e.level && k.x === e.x && k.y === e.y));
-    if (used(a) || used(b)) return { error: 'Já existe uma passagem nesta casa.' };
+    if (used(a) || used(b)) return { error: 'J� existe uma passagem nesta casa.' };
     s.links.push({ id: uid(), a, b, name: str(o.name || '', 40) });
     broadcast(room);
     return { ok: true };
@@ -1656,7 +1656,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     if (!s?.links) return { error: 'Nada para remover.' };
     const n = s.links.length;
     s.links = s.links.filter((l) => l.id !== o?.id);
-    if (s.links.length === n) return { error: 'Passagem não encontrada.' };
+    if (s.links.length === n) return { error: 'Passagem n�o encontrada.' };
     broadcast(room);
     return { ok: true };
   });
@@ -1667,7 +1667,6 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
   // 'sector:generate' stays as the old name of this event for older clients.
   const openAtlas = (room, _p, o) => {
     ensureSectors(room);
-    if (Object.keys(room.sectors).length >= 60) return { error: 'Too many sectors. Delete some first.' };
     const env = str(o.env, 30);
     const existing = Object.values(room.sectors).find(s => s.templateId === env);
     if (existing) {
@@ -1675,6 +1674,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       broadcast(room);
       return { ok: true, id: existing.id };
     }
+    if (Object.keys(room.sectors).length >= 60) return { error: 'Too many sectors. Delete some first.' };
     const s = loadAtlasSector(env);
     if (!s) return { error: 'Unknown atlas location.' };
     if (o.name) s.name = str(o.name, 40);
@@ -1695,7 +1695,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
   // With preview, only report what would change.
   on('sector:restore', {gm:true}, (room,_p,{id,preview}) => {
     const s=getSector(room,id), original=s && loadAtlasSector(s.templateId);
-    if(!original)return {error:'Este mapa não pertence ao atlas.'};
+    if(!original)return {error:'Este mapa n�o pertence ao atlas.'};
     ensureFloors(s);
     // Apply the same exception to preview and restore. The template is a private copy.
     if (s.env==='arca' && s.discovered) {
@@ -1740,7 +1740,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     if (id && !getSector(room, id)) return { error: 'No such sector.' };
     switchTo(room, id || null, { gather: gather !== false });
     const s = activeSector(room);
-    addLog(room, s ? { type: 'system', text: '🗺 The group enters: {sector}.', args: { sector: s.name } } : { type: 'system', text: '🗺 Back to the free map.' });
+    addLog(room, s ? { type: 'system', text: '?? The group enters: {sector}.', args: { sector: s.name } } : { type: 'system', text: '?? Back to the free map.' });
     broadcast(room);
   });
 
@@ -1801,7 +1801,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
         // the group arrives by the stairs and spreads to the nearest free squares
         gatherArk(room, s, s.floors[s.floor].start || s.start);
       } else for (const t of Object.values(room.tokens)) if (t.owner) explore(room,s,t,null);
-      addLog(room, s.env==='arca'?{type:'system',text:'O grupo mudou de andar.'}:{ type: 'system', text: '🪜 {from} → {to}.', args: { from, to: s.floors[idx].name } });
+      addLog(room, s.env==='arca'?{type:'system',text:'O grupo mudou de andar.'}:{ type: 'system', text: '?? {from}  {to}.', args: { from, to: s.floors[idx].name } });
     } else if ((s.templateId || s.env==='arca') && ['add','remove'].includes(o.op)) {
       return {error:'Este local possui andares permanentes.'};
     } else if (o.op === 'add') {
@@ -1849,7 +1849,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     s.tiles = s.tiles.slice(0, k) + 'r' + s.tiles.slice(k + 1);
     if (s.walls) delete s.walls[`${x},${y}`];
     for (const tok of Object.values(room.tokens)) if (tok.owner) explore(room, s, tok, null);
-    addLog(room, { type: 'system', text: '🔨 The wall gives way: there is a breach now.' });
+    addLog(room, { type: 'system', text: '?? The wall gives way: there is a breach now.' });
     ping(room, { x: x + 0.5, y: y + 0.5, color: '#c8743a' });
     broadcast(room);
     return { ok: true };
@@ -1900,7 +1900,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
         const was = it.found;
         it.found = !!o.found;
         if (it.found && !was) {
-          addLog(room, { type: 'system', text: '🔎 Found: {item}.', args: { item: it.name }, tr: ['item'] });
+          addLog(room, { type: 'system', text: '?? Found: {item}.', args: { item: it.name }, tr: ['item'] });
           ping(room, { x: it.x + 0.5, y: it.y + 0.5, color: '#f2c14e', name: it.name });
         }
       }
@@ -1908,7 +1908,13 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     broadcast(room);
   });
 
-  return { explore, switchTo, takeStairs, openEnv: (room, env) => { const r = openAtlas(room, null, { env }); return r?.id || null; } };
+  return {
+    explore,
+    switchTo,
+    takeStairs,
+    hasEnv: (room, env) => Object.values(room.sectors || {}).some((s) => s.templateId === env),
+    openEnv: (room, env) => { const r = openAtlas(room, null, { env }); return r?.id || null; },
+  };
 }
 
 export function tokenVisible(room, tok, p, light = currentLight(room,p)) {
@@ -1923,3 +1929,5 @@ export function tokenVisible(room, tok, p, light = currentLight(room,p)) {
     }
   return false;
 }
+
+
