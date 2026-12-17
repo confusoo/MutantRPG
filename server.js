@@ -29,6 +29,7 @@ import { SHOPS, sells } from './public/shops.js';
 import { registerVoice } from './voice.js';
 import { registerLore } from './lore.js';
 import { registerTrail } from './trail.js';
+import { registerJourney } from './journey.js';
 import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
 import { placePeople, registerArc } from './compendium.js';
 import { isVehicle, vehicleOf, moveVehicle, syncVehicles, travel } from './vehicles.js';
@@ -751,6 +752,7 @@ io.on('connection', (socket) => {
       // the headlights: everyone inside sees around the vehicle
       if (sector) for (const rid of tok.veh.riders) if (room.tokens[rid]) sectors.explore(room, sector, room.tokens[rid], p);
       for (const text of tokenOnMap(room, tok) ? afterMove(room, tok) : []) addLog(room, { type: 'system', text });
+      if (journey.arrived(room)) return;
       if (step) broadcastSoon(room);
       else broadcast(room);
       return;
@@ -810,6 +812,7 @@ io.on('connection', (socket) => {
     talk.onMove(room);
     // walked into roots, fire, a rot cloud…
     for (const text of tokenOnMap(room, tok) ? afterMove(room, tok) : []) addLog(room, { type: 'system', text });
+    if (journey.arrived(room)) return; // the end of the road: the group arrives
     // a plain step is sent a moment later with the next ones; a find or a deal goes out at once
     if (step && before === JSON.stringify([room.bj, room.talks, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length])) broadcastSoon(room);
     else broadcast(room);
@@ -851,6 +854,8 @@ io.on('connection', (socket) => {
     } else if (['grub', 'water', 'bullets'].includes(it.kind)) items.giveLoot(room, pid, 'scrap', it.kind);
   };
   const sectors = registerSectorHandlers(on, { broadcast, addLog, uid, str, int, ping, onFind, placePeople: (room, s) => placePeople(room, s, uid) });
+
+  const journey = registerJourney(on, { broadcast, addLog, uid, sectors });
 
   // ----- map -----
   on('map:bg', { gm: true }, (room, _p, { dataUrl, width, height }) => {

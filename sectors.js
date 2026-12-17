@@ -1354,7 +1354,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
     ensureFloors(s);
     out.sector = {
-      id: s.id, name: s.name, env: s.env, camp: campGround(s), tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), ambVol: s.ambVol ?? 100, items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [], ...(s.anim ? { anim: s.anim, arc: s.arc } : {}),
+      id: s.id, name: s.name, env: s.env, journey: s.journey, camp: campGround(s), tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), ambVol: s.ambVol ?? 100, items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [], ...(s.anim ? { anim: s.anim, arc: s.arc } : {}),
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
@@ -1908,7 +1908,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     broadcast(room);
   });
 
-  return { explore, switchTo, takeStairs };
+  return { explore, switchTo, takeStairs, openEnv: (room, env) => { const r = openAtlas(room, null, { env }); return r?.id || null; } };
 }
 
 export function tokenVisible(room, tok, p, light = currentLight(room,p)) {

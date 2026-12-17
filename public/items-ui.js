@@ -47,7 +47,7 @@ addPT({
   "Light out to Near range.": "Ilumina até o alcance Próximo.",
   "Light out to Short range. Needs a battery.": "Ilumina até o alcance Curto. Precisa de bateria.",
   "Lights up the sky for the whole sector.": "Ilumina o céu do setor inteiro.",
-  "Needs fuel and a Jury-rig roll to run. Carries five.": "Precisa de combustível e de uma rolagem de Gambiarra para andar. Leva cinco.",
+  "Needs fuel and a Jury-rig roll to run. Carries four.": "Precisa de combustível e de uma rolagem de Gambiarra para andar. Leva quatro.",
   "Needs fuel. Loud.": "Precisa de combustível. Barulhenta.",
   "Needs power. Holds pictures from the Old Age.": "Precisa de energia. Guarda imagens da Era Antiga.",
   "Needs power. Plays music from the Old Age.": "Precisa de energia. Toca música da Era Antiga.",

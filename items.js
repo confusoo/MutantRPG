@@ -89,7 +89,7 @@ export const ARTIFACTS = [
     teaser: 'A foil sheet of bubbles, each holding a little pastel moon.', teaserPt: 'Uma cartela de bolhas, cada uma com uma luazinha colorida.' }),
   A(123, 126, 'bow', 'Bow and arrows', 'Arco e flechas', { skill: 'shoot', bonus: 2, dmg: 1, range: 'long', dev: ['', 0], bonus_: { tech: '1', war: '1' },
     teaser: 'A curved stick of strange shiny wood with a humming string.', teaserPt: 'Uma vara curva de madeira brilhante, com uma corda que zumbe.' }),
-  A(131, 134, 'car', 'Automobile', 'Automóvel', { kind: 'vehicle', weight: 0, bonus: 3, prot: 3, dev: ['tech', 20], bonus_: { tech: 'D6' }, note: 'Needs fuel and a Jury-rig roll to run. Carries five.',
+  A(131, 134, 'car', 'Automobile', 'Automóvel', { kind: 'vehicle', weight: 0, bonus: 3, prot: 3, dev: ['tech', 20], bonus_: { tech: 'D6' }, note: 'Needs fuel and a Jury-rig roll to run. Carries four.',
     teaser: 'A rusted metal beetle the size of a shack, with round black feet.', teaserPt: 'Um besouro de metal enferrujado do tamanho de um barraco, com pés redondos e pretos.' }),
   A(135, 142, 'battery', 'Battery', 'Bateria', { dev: ['tech', 10], bonus_: { tech: 'D6' }, note: 'Powers other artifacts.',
     teaser: 'A heavy box with two metal nipples. It tingles on the tongue.', teaserPt: 'Uma caixa pesada com dois biquinhos de metal. Formiga na língua.' }),

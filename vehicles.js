@@ -270,7 +270,7 @@ export function travel(room, from, to, log) {
     pull(room, v);
     const d = VEHICLES[v.veh.kind],
       s = v.veh;
-    const why = s.bonus <= 0 ? 'quebrado' : s.dead ? 'motor morto' : d.motor && s.fuel < d.fuel ? 'sem combustível' : '';
+    const why = s.bonus <= 0 ? 'quebrado' : s.dead ? 'motor morto' : d.motor && !(to.journey || from?.journey) && s.fuel < d.fuel ? 'sem combustível' : '';
     const place = () => {
       const start = to.floors?.[to.floor]?.start || to.start || { x: 0, y: 0 };
       const ok = (x, y) => standsAt(room, v, x, y) && !blockedBy(others(room, v), v, x, y);
@@ -285,15 +285,17 @@ export function travel(room, from, to, log) {
       log(s.pt + ' ficou para trás (' + (why || (d.water ? 'sem água' : 'sem espaço') + ' no próximo setor') + ')');
       continue;
     }
+    // a journey (journey.js) already took its fuel; the road itself costs none
+    const road = to.journey || from?.journey;
     if (d.motor) {
-      s.fuel = Math.max(0, Math.round((s.fuel - d.fuel) * 2) / 2);
+      if (!road) s.fuel = Math.max(0, Math.round((s.fuel - d.fuel) * 2) / 2);
       s.engine = true;
     }
     v.sector = to.id;
     v.level = currentLevel(room);
     [v.x, v.y] = spot;
     seat(room, v);
-    log(s.pt + ' atravessou o setor' + (d.motor ? ' • combustível ' + s.fuel : '') + ' • metade do tempo');
+    log(s.pt + (road ? ' segue viagem' : ' atravessou o setor' + (d.motor ? ' • combustível ' + s.fuel : '') + ' • metade do tempo'));
   }
 }
 // half the time to cross a sector when the Stalker rides

@@ -25,3 +25,10 @@ Os quatro artefatos do livro (Toca-fitas, Câmera, Cartão e Diário): onde est�
 - Eventos D66 na Arca e na Zona com os nomes do livro e sugestões da mesa.
 
 Teste: `node --test test/trail.test.js`. Revisão no navegador: `node scripts/trail-review.cjs [pasta]`.
+
+## Viagem entre lugares (journey.js)
+No mapa da Zona (🧭) toque num lugar conhecido e em **🛣 Viajar**. O painel mostra o custo antes de partir:
+- **Veículo**: combustível do veículo, 1 dose por trecho (mobilete 0,5); bicicleta e outros de pedal custam 1 comida por pessoa por trecho. Barcos não viajam por terra.
+- **A pé**: 10 vezes mais, 5 comida + 5 água por pessoa por trecho (`FOOT_X`).
+- Lugares: mobilete leva 2, automóvel 4. Um trecho = um setor do mapa da Zona.
+O grupo cai numa estrada curta (cresce com os trechos). Quem dirige leva o veículo até o fim; ao chegar nas últimas casas todos aparecem no destino. O mestre tem os botões Chegar e Voltar (a faixa no topo do mapa) e pode partir sem custo.
