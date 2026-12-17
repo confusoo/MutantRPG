@@ -248,8 +248,21 @@ function publicSheets(room, p) {
   );
 }
 function campaignView(c, p) {
-  const { guideDone, guidePages, bookmarks, loot, ...shared } = c;
-  return p.isGM ? c : shared;
+  if (p.isGM) return c;
+  // Campaign state is also delivered through the regular room snapshot. Keep
+  // this allowlist deliberately small: Zone geography, future threats, guide
+  // progress and private notes belong to the GM until they are revealed.
+  return {
+    phase: c.phase,
+    sector: { name: c.sector?.name || '', rot: c.sector?.rot ?? 1, notes: '' },
+    ark: c.ark,
+    init: c.init,
+    hasBook: !!c.hasBook,
+    sounds: c.sounds || [],
+    journeyProposal: c.journeyProposal
+      ? { toName: c.journeyProposal.toName, byName: c.journeyProposal.byName, createdAt: c.journeyProposal.createdAt }
+      : null,
+  };
 }
 
 function emitTo(room, pid, event, data) {
@@ -443,25 +456,25 @@ io.on('connection', (socket) => {
             if (!m.tiger && event.startsWith('bj:') && event !== 'bj:leave') return cb?.({ error: 'El Tigre desativado.' });
             if (m.fight && ['talk:open', 'talk:choose'].includes(event)) return cb?.({ error: 'No time to talk in a fight.' });
             if (!admin && ['res:set', 'item:add', 'item:update'].includes(event))
-              return cb?.({ error: 'Peça ao Mestre ou use a Feira.' });
+              return cb?.({ error: 'Pe�a ao Mestre ou use a Feira.' });
             if (!m.customScrap && event.startsWith('loot:') && payload?.src === 'scrap')
-              return cb?.({ error: 'Use Ações → Sessão → Entregar sucata (D666).' });
+              return cb?.({ error: 'Use A��es  Sess�o  Entregar sucata (D666).' });
             if (!admin && (m.fight || m.jobs[c.p.id]) && ['roll:push', 'job:finish'].includes(event))
-              return cb?.({ error: 'Resolva a ação assistida primeiro.' });
+              return cb?.({ error: 'Resolva a a��o assistida primeiro.' });
             if (event === 'roll' && payload?.job && !(m.legacyUpgrade && payload.job.type === 'upgrade'))
-              return cb?.({ error: 'Use Ações → Bancada.' });
-            if (Object.keys(m.jobs).length && /^(sector:|player:remove|camp:ark)/.test(event))
+              return cb?.({ error: 'Use A��es  Bancada.' });
+            if (Object.keys(m.jobs).length && /^(sector:|journey:|player:remove|camp:ark)/.test(event))
               return cb?.({ error: 'Conclua os testes em andamento.' });
             if (
               m.fight &&
-              (/^(init:|sector:|token:remove|token:update|camp:phase|player:remove)/.test(event) ||
+              (/^(init:|sector:|journey:|token:remove|token:update|camp:phase|player:remove)/.test(event) ||
                 (!admin && ['item:use', 'item:give', 'item:drop', 'item:donate', 'item:equip', 'armor:roll'].includes(event)))
             )
               return cb?.({ error: 'Resolva pela janela do conflito.' });
             if (m.jobs[payload?.playerId] && /^(item:|sheet:update)/.test(event))
               return cb?.({ error: 'Resolva a rolagem em andamento.' });
           }
-          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close', 'spot:use', 'spot:leave'].includes(event)) cancelUndo(c.room);
+          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close', 'spot:use', 'spot:leave', 'journey:quote'].includes(event)) cancelUndo(c.room);
         }
         const res = fn(c.room, c.p, payload || {});
         if (typeof cb === 'function') cb(res || { ok: true });
@@ -538,7 +551,7 @@ io.on('connection', (socket) => {
     const item = d.itemId && room.sheets[p.id]?.items.find((i) => i.id === d.itemId);
     if (item) {
       if (room.table?.book && (!item.understood || item.spent || item.oneUse || room.table.fight))
-        return { error: 'Use Ações para resolver este item.' };
+        return { error: 'Use A��es para resolver este item.' };
       d = { ...d, gear: item.understood ? item.bonus : 0 };
       Object.assign(extra, { itemId: item.id, itemName: item.name });
     }
@@ -595,8 +608,8 @@ io.on('connection', (socket) => {
     if (playerId !== p.id && !p.isGM) return { error: 'Not your sheet.' };
     // items and resources change through their own events, never through a whole-sheet save
     const old = room.sheets[playerId];
-    if (room.table?.book && !sheet) return { error: 'Ficha inválida.' };
-    if (room.table?.book && !p.isGM && room.table.fight) return { error: 'Edição suspensa durante o conflito.' };
+    if (room.table?.book && !sheet) return { error: 'Ficha inv�lida.' };
+    if (room.table?.book && !p.isGM && room.table.fight) return { error: 'Edi��o suspensa durante o conflito.' };
     if (room.table?.book && seq !== undefined && seq !== room.table.seq) return { error: 'A mesa mudou. Reabra a ficha para editar.' };
     const changes = sanitizeSheet(sheet);
     if (room.table?.book) {
@@ -634,7 +647,7 @@ io.on('connection', (socket) => {
     if (p.isGM || typeof id !== 'string') return { error: 'Selecione o Mercante.' };
     socket.data.merchant = id;
     delete socket.data.spot;
-    if (!visiting(room, p, socket)) return { error: 'O Mercante só atende na Arca, fora de combate.' };
+    if (!visiting(room, p, socket)) return { error: 'O Mercante s� atende na Arca, fora de combate.' };
     sendState(room, p, socket);
   });
   on('merchant:close', {}, (room, p) => {
@@ -643,11 +656,11 @@ io.on('connection', (socket) => {
   });
 
   on('mesa', {}, (room, p, z) => {
-    if (z.op === 'clinic' && (!room.tokens[z.id] || !tokenVisible(room,room.tokens[z.id],p))) return {error:'Médico indisponível.'};
+    if (z.op === 'clinic' && (!room.tokens[z.id] || !tokenVisible(room,room.tokens[z.id],p))) return {error:'M�dico indispon�vel.'};
     const v = (z.op === 'order' || (z.op === 'check' && z.kind === 'deal')) && visit(room, p, socket);
     if ((z.op === 'order' || (z.op === 'check' && z.kind === 'deal')) && !v)
       return { error: 'Toque no Mercante no mapa para abrir a Feira.' };
-    if (z.op === 'order' && !sells(v.shop, z.key)) return { error: 'Este balcão não vende isso.' };
+    if (z.op === 'order' && !sells(v.shop, z.key)) return { error: 'Este balc�o n�o vende isso.' };
     try {
       const msg = dispatch(room, p, z);
       addLog(room, { type: 'system', text: msg });
@@ -663,7 +676,7 @@ io.on('connection', (socket) => {
   items.register(on);
   const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
   const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack });
-  registerArc(on); // the GM's guide to the Compêndio da Zona I places
+  registerArc(on); // the GM's guide to the Comp�ndio da Zona I places
   registerInteract(on, { socket, broadcast, addLog, sendState });
   registerVoice(io, socket, { live, room: (code) => rooms[code] });
   registerScene(on, { broadcast, addLog, uid, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
@@ -673,9 +686,9 @@ io.on('connection', (socket) => {
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {
     const dog = !p.isGM && t.icon === 'companion';
-    if (dog && room.sheets[p.id]?.role !== 'Dog Handler') return { error: 'Apenas o Adestrador pode colocar seu cão.' };
+    if (dog && room.sheets[p.id]?.role !== 'Dog Handler') return { error: 'Apenas o Adestrador pode colocar seu c�o.' };
     if (!p.isGM && Object.values(room.tokens).some((x) => dog ? x.handler === p.id : x.owner === p.id))
-      return { error: dog ? 'Seu cão já está no mapa.' : 'You already have a token.' };
+      return { error: dog ? 'Seu c�o j� est� no mapa.' : 'You already have a token.' };
     const size = dog ? 1 : int(t.size || 1, 1, 4);
     const tok = {
       id: uid(),
@@ -695,7 +708,7 @@ io.on('connection', (socket) => {
       tok.x = entry.x;
       tok.y = entry.y;
     }
-    if (dog) Object.assign(tok, { owner: null, handler: p.id, img: null, label: room.sheets[p.id].dogName || 'Cão' });
+    if (dog) Object.assign(tok, { owner: null, handler: p.id, img: null, label: room.sheets[p.id].dogName || 'C�o' });
     // GM tokens (NPCs, threats) live in the sector they were placed in
     if (!tok.owner && !tok.handler && room.map.sectorId) { tok.sector = room.map.sectorId; tok.level = currentLevel(room); }
     // don't stack on top of another token: walk outward to the nearest free cell
@@ -711,7 +724,7 @@ io.on('connection', (socket) => {
           tok.x = x; tok.y = y; placed = true;
           break search;
         }
-    if (sector && !placed) return { error: 'Não há espaço livre por perto.' };
+    if (sector && !placed) return { error: 'N�o h� espa�o livre por perto.' };
     if (isMerchant(tok) && !tok.icon && !tok.img) tok.icon = 'merchant';
     isDealer(tok); // a token named after the Dealer gets his look and his cards
     room.tokens[tok.id] = tok;
@@ -729,13 +742,13 @@ io.on('connection', (socket) => {
     if (car && canTouch(p, tok)) {
       if (car.veh.driver !== tok.id) {
         broadcast(room);
-        return { error: 'Você está de passageiro. Desça ou assuma o volante.' };
+        return { error: 'Voc� est� de passageiro. Des�a ou assuma o volante.' };
       }
       tok = car;
     }
     if (isVehicle(tok)) {
       const driver = room.tokens[tok.veh.driver];
-      if (!p.isGM && driver?.owner !== p.id) return { error: 'Só quem dirige move o veículo.' };
+      if (!p.isGM && driver?.owner !== p.id) return { error: 'S� quem dirige move o ve�culo.' };
       const nx = int(x, 0, room.map.cols - tok.size), ny = int(y, 0, room.map.rows - tok.size);
       if (step && Math.max(Math.abs(nx - tok.x), Math.abs(ny - tok.y)) > 1) {
         broadcast(room);
@@ -780,7 +793,7 @@ io.on('connection', (socket) => {
     // roots, a net, a grabbing tree: a stuck token frees itself first (scene:free)
     if (!p.isGM && isStuck(tok) && (nx !== tok.x || ny !== tok.y)) {
       broadcast(room);
-      return { error: 'Você está preso! Use "Soltar-se" (gasta uma ação).' };
+      return { error: 'Voc� est� preso! Use "Soltar-se" (gasta uma a��o).' };
     }
     if (!override && tokenOnMap(room, tok) && solidAt(room, tok, nx, ny)) {
       broadcast(room);
@@ -792,7 +805,7 @@ io.on('connection', (socket) => {
     }
     try {
       if (tok.handler && !p.isGM && room.table?.fight)
-        throw new Error('Em combate, peça ao mestre para mover o cão.');
+        throw new Error('Em combate, pe�a ao mestre para mover o c�o.');
       march(room, override ? p : { ...p, isGM: false }, tok, nx, ny, step);
     } catch (err) {
       broadcast(room);
@@ -806,11 +819,11 @@ io.on('connection', (socket) => {
     const climb = sector && sectors.takeStairs(room, sector, tok);
     if (climb) {
       sectors.explore(room, sector, tok, p);
-      if (climb.door) addLog(room, { type: 'system', text: '🚪 {name} passa por {door}: {floor}.', args: { name: tok.label || p.name, door: climb.door, floor: climb.to } });
-      else addLog(room, { type: 'system', text: climb.up ? '🪜 {name} sobe: {floor}.' : '🪜 {name} desce: {floor}.', args: { name: tok.label || p.name, floor: climb.to } });
+      if (climb.door) addLog(room, { type: 'system', text: '?? {name} passa por {door}: {floor}.', args: { name: tok.label || p.name, door: climb.door, floor: climb.to } });
+      else addLog(room, { type: 'system', text: climb.up ? '?? {name} sobe: {floor}.' : '?? {name} desce: {floor}.', args: { name: tok.label || p.name, floor: climb.to } });
     }
     talk.onMove(room);
-    // walked into roots, fire, a rot cloud…
+    // walked into roots, fire, a rot cloud.
     for (const text of tokenOnMap(room, tok) ? afterMove(room, tok) : []) addLog(room, { type: 'system', text });
     if (journey.arrived(room)) return; // the end of the road: the group arrives
     // a plain step is sent a moment later with the next ones; a find or a deal goes out at once
@@ -874,9 +887,9 @@ io.on('connection', (socket) => {
   });
 
   on('map:settings', { gm: true }, (room, _p, s) => {
-    if (s.arkNight !== undefined && typeof s.arkNight !== 'boolean') return {error:'Modo de noite inválido.'};
+    if (s.arkNight !== undefined && typeof s.arkNight !== 'boolean') return {error:'Modo de noite inv�lido.'};
     if (s.dynamicLight !== undefined && typeof s.dynamicLight !== 'boolean')
-      return { error: 'Modo de iluminação inválido.' };
+      return { error: 'Modo de ilumina��o inv�lido.' };
     if (s.lightRadius !== undefined && (!Number.isInteger(s.lightRadius) || s.lightRadius < 1 || s.lightRadius > 30))
       return { error: 'Escolha um alcance de 1 a 30 casas.' };
     if (s.arkNight !== undefined) room.map.arkNight = s.arkNight;
@@ -1036,7 +1049,7 @@ io.on('connection', (socket) => {
     const sheet = room.sheets[pid];
     if (!sheet) return { error: 'No sheet.' };
     if (room.table.book) {
-      addLog(room, { type: 'system', text: sheet.name + ' • ' + rot(sheet) });
+      addLog(room, { type: 'system', text: sheet.name + '  ' + rot(sheet) });
       broadcast(room);
       return;
     }
@@ -1127,3 +1140,5 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
     process.exit(0);
   });
 }
+
+
