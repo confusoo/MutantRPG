@@ -1,3 +1,4 @@
+import {finishGround,radio} from "./ark-atmosphere.js";
 import { drawArena, dressCamp } from './camp-life.js';
 import { camp, dimensions, propWidth, propShown } from './camp.js';
 export { propWidth };
@@ -542,6 +543,7 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
       }
     }
   dressCamp(ctx, tiles, cols, brush, seeded, hash);
+  finishGround(ctx,tiles,cols,rows);
   const stalls = camp.filter((p) => p.kind === 'stall' && tiles[p.y * cols + p.x] === p.tile);
   for (const [a, bx] of [
     [56, 64],
@@ -569,8 +571,11 @@ export function campLayer(tiles, cols, seeded, hash) {
     ctx.translate(56, 68);
     const p = brush(ctx, seeded(hash(x, y)));
     const draw = { tent: shelter, stall, bus: wreck, tower }[kind];
-    if (draw) draw(p, variant);
-    else if (kind === 'hulk' || kind === 'stack') ruins(p, kind);
+    if (draw) {
+      draw(p, variant);
+      if (kind === "stall" && x===64 && y===52) radio(p);
+    }
+    else if (kind === "hulk" || kind === 'stack') ruins(p, kind);
     else details(p, kind);
     const scale = propWidth(prop) / dimensions[kind][0];
     props.push({ sprite, left: x + 0.5 - 56 * scale, top: y + 13 / 16 - 68 * scale, scale });

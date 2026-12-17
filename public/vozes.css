@@ -1,0 +1,11 @@
+#vozes{position:absolute;z-index:4;bottom:14px;left:72px;width:min(305px,calc(100% - 150px));max-height:55%;overflow:auto;touch-action:pan-y;color:#f8ecd0;background:linear-gradient(112deg,#27251ffa,#141817f5);border:1px solid #867148;border-left:4px solid #efae42;border-radius:4px;box-shadow:0 5px 16px #100e0980;padding:5px 10px 9px;font:15px/1.35 system-ui}
+#vozes[hidden]{display:none}
+#vozes button{color:#ffe7b0;border:1px solid #746347;background:#383427;font:600 14px system-ui;cursor:pointer;min-height:38px;margin:6px 6px 0 0;padding:5px 9px;border-radius:4px}
+#vozes button:first-child{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0;padding:0;background:none;color:#ffc661;border:0;text-transform:uppercase;letter-spacing:1px;font:bold 13px monospace}
+#vozes button:first-child:after{content:'＋';font-size:18px}
+#vozes button[aria-expanded=true]:after{content:'−'}
+#vozes button:hover,#vozes button:focus-visible{color:white;background:#674729}
+#vozes strong,#vozes small{display:block}
+#vozes p{margin:8px 0}
+#vozes small{color:#bad7c3;margin:4px 0}
+@media(max-width:600px){#vozes{left:10px;bottom:10px;width:calc(100% - 92px);max-height:44%;font-size:14px}}

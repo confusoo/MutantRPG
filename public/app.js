@@ -1,3 +1,4 @@
+import { initVozes } from "./vozes-ui.js";
 import { dieFace } from './die-face.js';
 import { initNews } from './news.js';
 import { MapView } from './map.js';
@@ -117,6 +118,7 @@ const mapView = new MapView($('#map'), {
   paintFog: (cells, reveal) => send('fog:set', { cells, reveal }),
   notice: (msg, vars) => toast(msg, vars),
 });
+const updateVozes = initVozes({mapView,send,viewCenterCell});
 window.__mv = mapView; // for browser checks (scripts/*-review.cjs)
 socket.on('map:bg', ({ dataUrl }) => mapView.setBg(dataUrl));
 // screenshot scripts (scripts/menu-review.cjs) steer the camera through this
@@ -155,6 +157,7 @@ socket.on('state', (state) => {
   }
   document.body.classList.toggle('gm', S.isGM);
   mapView.setState(S);
+  updateVozes(S);
   renderWho();
   renderLog();
   renderSheetPicker(first);

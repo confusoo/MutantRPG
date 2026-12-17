@@ -1,3 +1,4 @@
+import {assembly} from "./ark-atmosphere.js";
 import { arena, campDetails } from './camp.js';
 
 const ink = '#281e21',
@@ -134,6 +135,7 @@ export function drawArena(brush, seeded) {
   plank(-17, -114, 34, 8);
   line(9, -114, 14, -127, ink, 2);
   rect(10, -129, 6, 4, iron);
+  assembly({line,rect,oval});
   return (target, cell) =>
     target.drawImage(canvas, (arena.x + 0.5 - 9) * cell, (arena.y + 0.5 - 8.5) * cell, 18 * cell, 16 * cell);
 }

@@ -1,3 +1,4 @@
+import { paintTrail } from "./vozes-ui.js";
 import { drawRoofs } from './world-art.js';
 import { Perspective } from './perspective.js';
 import { animLayer } from './world-anim.js';
@@ -813,6 +814,7 @@ export class MapView {
       }
     }
 
+    paintTrail(ctx,g,this.cam.z,this.voices);
     this.tactics?.draw(ctx, g);
     // the GM's scene: roots, fire, rubble… under the tokens
     this.scene?.under?.(ctx, g, view);

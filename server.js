@@ -1,6 +1,7 @@
 // Zone Table: real-time virtual table server (Express + Socket.IO).
 // All game state lives in memory and is saved to a JSON file so a campaign
 // survives restarts. The server is authoritative for dice and permissions.
+import { changeVoice, voiceView, voiceActor } from './vozes.js';
 import { hatch } from './ark-map.js';
 import { releaseInfo } from './release.js';
 import { ensureTable, rot } from './mesa-core.js';
@@ -23,7 +24,7 @@ import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
 import { createAdmin } from './admin.js';
 import { registerBlackjack, bjView, isDealer } from './blackjack.js';
-import { registerTalk, talkView } from './talk.js';
+import { registerTalk, talkView, sanitizeTalk } from './talk.js';
 import { registerInteract, shopVisit, publicDetails, rumourFor } from './interact.js';
 import { SHOPS, sells } from './public/shops.js';
 import { registerVoice } from './voice.js';
@@ -249,7 +250,7 @@ function publicSheets(room, p) {
 }
 function campaignView(c, p) {
   const { guideDone, guidePages, bookmarks, loot, ...shared } = c;
-  return p.isGM ? c : shared;
+  return { ...(p.isGM ? c : shared), vozes: voiceView(c.vozes, p.isGM) };
 }
 
 function emitTo(room, pid, event, data) {
@@ -941,6 +942,35 @@ io.on('connection', (socket) => {
 
   // ----- campaign: phase, sector, Ark, initiative, GM guide -----
   const PHASES = ['ark', 'journey', 'sector', 'encounter', 'combat', 'home'];
+  on('camp:voiceActor', { gm:true }, (room, _p, { rev, x, y }) => {
+    const v = ensureCampaign(room).campaign.vozes, sector = activeSector(room);
+    if (!v || v.end || v.rev !== rev || room.table.fight) return { error:'Confira a missão e o conflito.' };
+    const scene = voiceView(v, true);
+    if (sector?.env !== scene.env || currentLevel(room) !== 0) return { error:'Abra a superfície do cenário da missão.' };
+    if (scene.env === 'arca' && sector.cols === 176 && sector.rows === 144)
+      [x,y] = scene.place === 'Feira' ? [62,53] : [63,43];
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x<0 || y<0 || x>=sector.cols || y>=sector.rows)
+      return {error:'Centralize o mapa numa casa livre.'};
+    const here = Object.values(room.tokens).filter(t=>tokenOnMap(room,t));
+    const old = here.find(t=>!t.owner && !t.handler && t.label===scene.npc);
+    if (old && (!old.voiceActor || old.voiceActor===scene.place)) return {error:'Esse personagem já está aqui. Mova a peça existente.'};
+    const actor = voiceActor(v);
+    const t = { id:old?.id || uid(), label:scene.npc, owner:null, size:1, color:'#eeb052',
+      sector:sector.id, level:0, icon:actor.icon, hidden:false, img:null, voiceActor:scene.place,
+      talk:sanitizeTalk(actor.talk), x,y };
+    if (sectorMove(sector,t,x,y,false).error || here.some(o=>o!==old && x>=o.x && x<o.x+o.size && y>=o.y && y<o.y+o.size))
+      return {error:'Casa ocupada ou bloqueada. Libere o destino ou ajuste o centro do mapa.'};
+    room.tokens[t.id]=t;
+    broadcast(room);
+  });
+  on('camp:vozes', { gm: true }, (room, _p, payload) => {
+    if (room.table?.fight) return { error: 'Encerre o conflito antes de mudar a missão.' };
+    const c = ensureCampaign(room).campaign;
+    const failure = changeVoice(c, payload, activeSector(room)?.env);
+    if (failure) return failure;
+    if (c.vozes.end) addLog(room, { type:'system', text:'Vozes da Arca · ' + c.vozes.end });
+    broadcast(room);
+  });
   on('camp:phase', { gm: true }, (room, _p, { phase }) => {
     if (!PHASES.includes(phase)) return { error: 'Unknown phase.' };
     const c = ensureCampaign(room).campaign;
