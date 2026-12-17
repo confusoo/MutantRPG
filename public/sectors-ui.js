@@ -17,6 +17,8 @@ const PT = {
   'Sector name': 'Nome do setor', 'Rot level': 'Nível de Podridão',
   'Reveal fog as player tokens walk': 'Revelar a névoa conforme os tokens dos jogadores andam', 'Sight (cells)': 'Visão (casas)',
   'Clear sight (cells)': 'Visão nítida (casas)', 'Dim sight (cells)': 'Visão fraca (casas)', 'Move per drag (0 = free)': 'Movimento por arrasto (0 = livre)',
+  'Ambient sound of this map': 'Som ambiente deste mapa', Mute: 'Silenciar', 'Sound on': 'Ligar som',
+  "Volume of this map's ambient sound for everyone (wind, water, machines, animals). 100% = as made, 0% = silent. Each map keeps its own.": 'Volume do som ambiente deste mapa para todos (vento, água, máquinas, bichos). 100% = original, 0% = mudo. Cada mapa guarda o seu.',
   'Walls, fences and bedrock block both walking and sight. Players only see past a wall once they go through a door or gap.': 'Paredes, cercas e rocha bloqueiam o movimento e a visão. Os jogadores só veem além de uma parede depois de passar por uma porta ou brecha.',
   'Too far: up to {n} squares per move.': 'Longe demais: até {n} casas por movimento.',
   'A wall is in the way: going around it takes more than {n} squares.': 'Uma parede está no caminho: contornar leva mais de {n} casas.',
@@ -234,6 +236,10 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
       const c = mapView.c, g = S().map.grid;
       const x = Math.floor((c.clientWidth / 2 - mapView.cam.x) / mapView.cam.z / g), y = Math.floor((c.clientHeight / 2 - mapView.cam.y) / mapView.cam.z / g);
       send('sector:update', { id: S().sector.id, start: { x, y } }).then(() => toast(t('Entry set.')));
+    } else if (act === 'amb-mute') {
+      const sec = S().sector, now = sec.ambVol ?? 100;
+      if (now > 0) localStorage.setItem('zt:ambVol:' + sec.id, String(now));
+      send('sector:update', { id: sec.id, ambVol: now > 0 ? 0 : Number(localStorage.getItem('zt:ambVol:' + sec.id)) || 100 });
     } else if (act === 'walls-clear') {
       const cells = Object.keys(S().sector.walls || {}).map((k) => k.split(',').map(Number));
       send('sector:walls', { cells, mode: 'clear' });
@@ -265,7 +271,13 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     const f = e.target.dataset.sf;
     if (!f || !S().sector) return;
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-    send('sector:update', { id: S().sector.id, [f]: ['rot', 'sight', 'glimpse', 'moveLimit'].includes(f) ? Number(v) : v });
+    send('sector:update', { id: S().sector.id, [f]: ['rot', 'sight', 'glimpse', 'moveLimit', 'ambVol'].includes(f) ? Number(v) : v });
+  });
+  // the ambience slider: the number follows the hand, the table hears it on release
+  card.addEventListener('input', (e) => {
+    if (e.target.dataset.sf !== 'ambVol') return;
+    const o = e.target.parentElement.querySelector('output');
+    if (o) o.textContent = e.target.value + '%';
   });
 
   function centerOn(x, y) {
@@ -344,6 +356,9 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
         <label>${t('Clear sight (cells)')}<input data-sf="sight" ${persistent} type="number" min="1" max="12" value="${sec.sight || 5}" style="width:60px" /></label>
         <label>${t('Dim sight (cells)')}<input data-sf="glimpse" ${persistent} type="number" min="0" max="20" value="${sec.glimpse ?? 10}" style="width:60px" /></label>
         <label>${t('Move per drag (0 = free)')}<input data-sf="moveLimit" type="number" min="0" max="30" value="${sec.moveLimit ?? 4}" style="width:60px" /></label>
+        <div class="amb-vol" title="${t('Volume of this map\'s ambient sound for everyone (wind, water, machines, animals). 100% = as made, 0% = silent. Each map keeps its own.')}"><span>🔊 ${t('Ambient sound of this map')}</span>
+          <input data-sf="ambVol" type="range" min="0" max="200" step="5" value="${sec.ambVol ?? 100}" /><output>${sec.ambVol ?? 100}%</output>
+          <button type="button" class="btn" data-sg="amb-mute">${(sec.ambVol ?? 100) === 0 ? t('Sound on') : t('Mute')}</button></div>
         <p class="muted">${t('Walls, fences and bedrock block both walking and sight. Players only see past a wall once they go through a door or gap.')}</p>
         <p class="muted">${t('Use 🔨 on a wall block when a player breaks through it (e.g. a Force roll). It turns into rubble that can be walked and seen through.')}</p>
         <p class="muted">${t('Use 🧱 to decide what counts as a wall: click a wall to make it walkable, or anything else to make it a wall (drag to mark many). Red ✕ = wall, green square = walkable. Only you see the marks.')}</p>

@@ -404,6 +404,22 @@ export function sfx(name, ...args) {
     /* an audio hiccup must never break the table */
   }
 }
+// the same, louder or softer (0..2): the map's ambient sounds use it so the
+// GM can turn each map's ambience up or down (sectors-ui.js)
+export function sfxAt(scale, name, ...args) {
+  if (!ready() || !FX[name] || !(scale > 0)) return;
+  const real = master, g = ctx.createGain();
+  g.gain.value = Math.min(2, scale);
+  g.connect(real);
+  master = g; // tone() and noise() send to master by default
+  try {
+    FX[name](...args);
+  } catch {
+    /* an audio hiccup must never break the table */
+  } finally {
+    master = real;
+  }
+}
 // steps are throttled: a burst of fast keyboard steps plays one sound per stride
 let lastStep = 0,
   foot = 0;

@@ -6,7 +6,8 @@
 //   the people, the events, the Éden trail and the place's moments;
 // - each place has its own ambient sound (ambience.js); the GM's moments play
 //   for everyone.
-import { setPlace, playMoment } from './ambience.js';
+import { setPlace, setPlaceVolume, playMoment } from './ambience.js';
+import { setArcVolume } from './compendium-anim.js';
 
 const PLACE_NAMES = {
   arca: 'Arca do Povo', esp_estacao: 'A Estação Pura', esp_outra_arca: 'A Outra Arca', esp_culto_nova: 'O Culto Nova', esp_helldrivers: 'Os Helldrivers', esp_castelo: 'Castelo da Ferrugem',
@@ -88,6 +89,8 @@ export function initLore({ $, esc, send, toast, getState, socket, getCode }) {
     update() {
       const s = getState().sector;
       const next = s?.env || null;
+      setPlaceVolume(s?.ambVol ?? 100);
+      setArcVolume(s?.ambVol ?? 100);
       if (next !== env) { env = next; setPlace(env); panel.hidden = true; }
       if (s?.id && s.id !== sector) {
         sector = s.id;

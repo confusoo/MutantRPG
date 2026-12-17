@@ -628,3 +628,8 @@ img.px { image-rendering: pixelated; width: 22px; height: 22px; vertical-align: 
 
 /* GM floor buttons: how many players stand on that floor */
 .floor-bar .floor-crowd { font-size: 0.65em; margin-left: 2px; color: #f2c14e; }
+/* the GM's ambience volume for the map on the table (sectors-ui.js) */
+.amb-vol { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; margin: 4px 0; }
+.amb-vol > span { flex-basis: 100%; }
+.amb-vol input[type='range'] { flex: 1; min-width: 120px; accent-color: #f2c14e; }
+.amb-vol output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }

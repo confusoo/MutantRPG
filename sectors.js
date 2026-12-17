@@ -1326,7 +1326,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
     ensureFloors(s);
     out.sector = {
-      id: s.id, name: s.name, env: s.env, camp: campGround(s), tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [], ...(s.anim ? { anim: s.anim, arc: s.arc } : {}),
+      id: s.id, name: s.name, env: s.env, camp: campGround(s), tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), ambVol: s.ambVol ?? 100, items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [], ...(s.anim ? { anim: s.anim, arc: s.arc } : {}),
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
@@ -1664,6 +1664,8 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     if (o.sight !== undefined) s.sight = int(o.sight, 1, 12);
     if (o.glimpse !== undefined) s.glimpse = int(o.glimpse, 0, 20);
     if (o.moveLimit !== undefined) s.moveLimit = int(o.moveLimit, 0, 30);
+    // the volume of this map's ambient sound for everyone, in % (100 = as made)
+    if (o.ambVol !== undefined) s.ambVol = int(o.ambVol, 0, 200);
     if (o.start) s.start = { x: int(o.start.x, 0, s.cols - 1), y: int(o.start.y, 0, s.rows - 1) };
     if (room.map.sectorId === s.id && room.campaign?.sector) { room.campaign.sector.name = s.name; room.campaign.sector.rot = s.rot; }
     broadcast(room);

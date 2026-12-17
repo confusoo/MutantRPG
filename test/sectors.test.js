@@ -161,6 +161,16 @@ test('GM switches sectors; players only see finds they walk up to', async () => 
   await emit(gm, 'sector:walls', { cells: [[wk2 % 160, (wk2 / 160) | 0]], mode: 'p' });
   await wait;
 
+  // each map keeps its own ambient sound volume, sent to everyone; only the GM sets it
+  assert.equal(broken.sector.ambVol, 100);
+  assert.match((await emit(pl, 'sector:update', { id: a.id, ambVol: 0 })).error, /Only the GM/);
+  wait = nextState(pl, (s) => s.sector.ambVol === 200);
+  await emit(gm, 'sector:update', { id: a.id, ambVol: 999 });
+  await wait;
+  wait = nextState(pl, (s) => s.sector.ambVol === 35);
+  await emit(gm, 'sector:update', { id: a.id, ambVol: 35 });
+  await wait;
+
   // walk next to a find (the GM lifts the limit for the test)
   await emit(gm, 'sector:update', { id: a.id, moveLimit: 0 });
   wait=nextState(gm,s=>s.sector.items.some(i=>i.name==='Manual find'));

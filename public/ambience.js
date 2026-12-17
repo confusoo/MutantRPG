@@ -9,6 +9,7 @@ import { sfxMuted, sfxVolume } from './sfx.js';
 let ctx = null, out = null, noiseBuf = null;
 let current = null; // { env, stop() }
 let wanted = null;
+let placeVol = 1; // the GM's volume for the map the table is in (0..2)
 
 function init() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -25,7 +26,7 @@ function init() {
 }
 for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, init, { capture: true, passive: true });
 // the bed sits well under the table's effects
-const level = () => (sfxMuted() ? 0 : sfxVolume() * 0.35);
+const level = () => (sfxMuted() ? 0 : sfxVolume() * 0.35 * placeVol);
 setInterval(() => { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.3); }, 1000);
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -132,6 +133,16 @@ export function setPlace(env, force = false) {
   current = env ? start(env) : null;
 }
 
+// the volume the GM set for this map, in % (100 = as made, 0 = silent)
+export function setPlaceVolume(pct) {
+  const v = Math.max(0, Math.min(2, (Number(pct) || 0) / 100));
+  if (v === placeVol) return;
+  placeVol = v;
+  if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.15);
+}
+
+export const placeVolume = () => Math.round(placeVol * 100);
+
 // the GM's signature moments (lore.js MOMENTS), louder than the bed
 const MOMENT = {
   silo() { tone({ type: 'sawtooth', f: 60, f2: 45, a: 0.3, d: 2.5, v: 0.12 }); burst({ a: 0.2, d: 2.6, v: 0.12, type: 'lowpass', f: 400, f2: 150 }); burst({ t: 1.6, a: 0.3, d: 2, v: 0.1, type: 'highpass', f: 2200 }); SOUND.chant(); },
@@ -147,6 +158,6 @@ const MOMENT = {
 };
 export function playMoment(id) {
   init();
-  if (!ctx || level() === 0 || !MOMENT[id]) return;
+  if (!ctx || sfxMuted() || !MOMENT[id]) return;
   try { MOMENT[id](); } catch { /* sound never breaks the table */ }
 }
