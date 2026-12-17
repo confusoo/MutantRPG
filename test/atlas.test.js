@@ -16,11 +16,13 @@ test('all atlas templates are fixed, independent and contain no loot', () => {
 });
 
 import { reachable, effective, campGround } from '../sector-rules.js';
+// the Estação's island is reached by boat: there the deep lake counts as a way
+const ways = (s, tiles) => (s.templateId === 'esp_estacao' ? tiles.replace(/w/g, '~') : tiles);
 import { WORLD_PROPS, PROP_INFO } from '../public/world-art.js';
 test('all authored landmarks and floor landings are reachable and within bounds',()=>{
  for(const env of Object.keys(ENVIRONMENTS)){
   const s=loadAtlasSector(env);
-  const walk=reachable(effective(s.tiles,s.cols,{},campGround(s)),s.cols,s.rows,s.start,0);
+  const walk=reachable(effective(ways(s,s.tiles),s.cols,{},campGround(s)),s.cols,s.rows,s.start,0);
   // every building with a door can be walked into (a roof sunk in the ash has none)
   for(const b of s.buildings.filter(b=>b.door))assert.ok(walk.has(`${b.door.x},${b.door.y}`),`${env}: ${b.name||b.id}`);
   for(const f of s.floors){
@@ -73,7 +75,7 @@ test('atlas floors: matching stairs, clear landings, reachable clues', () => {
     const at = (tiles, p) => tiles[p.y * s.cols + p.x];
     for (let i = 0; i < s.floors.length; i++) {
       const f = s.floors[i], start = i === 0 ? s.start : f.start;
-      const walk = reachable(effective(f.tiles, s.cols, {}, false), s.cols, s.rows, start, 0);
+      const walk = reachable(effective(ways(s, f.tiles), s.cols, {}, false), s.cols, s.rows, start, 0);
       if (i > 0) {
         // the stairs you arrive on are under (or over) stairs on the floor above
         assert.equal(at(f.tiles, f.start), 'L', `${env} ${f.name} landing`);
@@ -183,4 +185,11 @@ test('no overlapping props, and none in walls, water, stairs or landings', () =>
       if (start) assert.ok(!seen.has(`${start.x},${start.y}`), `${env} floor ${fi}: a prop on the landing`);
     });
   }
+});
+
+test('A Estação Pura: past the reeds the lake is deep, the island needs a boat', () => {
+  const s = loadAtlasSector('esp_estacao');
+  const feet = reachable(effective(s.tiles, s.cols, {}, false), s.cols, s.rows, s.start, 0);
+  for (const b of s.buildings.filter((b) => b.door)) assert.ok(!feet.has(`${b.door.x},${b.door.y}`), `${b.name} reached on foot`);
+  assert.ok(feet.size > 2000, 'the west shore is still walkable');
 });

@@ -21,6 +21,7 @@ export function slotFits(item, slot) {
       item.kind === 'weapon' ||
       (item.kind === 'armor' && ['shield', 'signshield'].includes(item.key)) ||
       item.kind === 'gadget' ||
+      item.key === 'flashlight' ||
       !!item.skill
     );
   return item.kind !== 'scrap' && item.kind !== 'vehicle';

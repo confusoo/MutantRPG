@@ -11,7 +11,7 @@ import { arena } from './public/camp.js';
 import { arkMap, residents, hatch } from './ark-map.js';
 import { blankSheet } from './sheet.js';
 import { LORE } from './zone-lore.js';
-import { beamCells } from './public/vehicles-data.js';
+import { beamCells, handBeam } from './public/vehicles-data.js';
 import { checkMove, sight, lineOfSight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
 
 // The sector environments of the Zone (names as in the Brazilian edition's
@@ -1179,6 +1179,12 @@ export function currentLight(room, player) {
       lit.add(car.id);
       const see = (x0, y0, x1, y1) => lineOfSight(tiles, cols, rows, x0, y0, x1, y1);
       for (const key of beamCells(car, lightRadius, cols, rows, see)) cells[key] = 1;
+    }
+    // a flashlight in hand: the cone the mutant faces is lit further
+    const hand = handBeam(token, room.sheets?.[token.owner], lightRadius);
+    if (hand) {
+      const see = (x0, y0, x1, y1) => lineOfSight(tiles, cols, rows, x0, y0, x1, y1);
+      for (const key of beamCells(token, lightRadius, cols, rows, see, hand)) cells[key] = 1;
     }
   }
   return cells;

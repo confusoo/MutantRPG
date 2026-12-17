@@ -10,8 +10,8 @@ import { softSight, guardedAlpha } from './soft-light.js';
 import { renderSector, itemIcon } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
-import { Walker, STEP_MS, VEH_STEP_MS } from './walk.js';
-import { beam } from './vehicles-data.js';
+import { Walker, STEP_MS, stepMs } from './walk.js';
+import { beam, handBeam } from './vehicles-data.js';
 import { CombatFx } from './combat-fx.js';
 import { isSaurian, saurianFrame, saurianSeed, saurianSig } from './saurian-art.js';
 import { step as stepSound } from './sfx.js';
@@ -198,7 +198,7 @@ export class MapView {
     this.strides.set(id, n);
     const tk = this.state?.tokens.find((x) => x.id === id);
     // vehicles (and whoever rides in them) cover a square faster than feet
-    const ms = tk?.veh || tk?.ride ? VEH_STEP_MS : STEP_MS;
+    const ms = stepMs(tk, this.state?.tokens);
     this.glides.set(id, { fx, fy, start: now, n, ms });
     this.dirty = true;
     if (tk?.veh) this.vehicles?.moved(tk);
@@ -766,7 +766,10 @@ export class MapView {
         // riding with the headlights on: the shade opens along the beam
         const car = eye.ride && tokens.find(t => t.id === eye.ride);
         const b = car && beam(car, map.lightRadius || 5);
+        // a flashlight in hand opens a cone the way the mutant faces
+        const hand = !b && handBeam(eye, this.state.sheets?.[this.state.me], map.lightRadius || 5);
         if (b) this.beamShade(ctx, shade, b, car, dark, g, W, H);
+        else if (hand) this.beamShade(ctx, shade, hand, eye, dark, g, W, H);
         else {
           ctx.fillStyle=shade;
           ctx.fillRect(0,0,W,H);

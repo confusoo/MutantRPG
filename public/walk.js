@@ -6,8 +6,15 @@
 import { fits, effective, campGround, blockedBy } from '/shared/sector-rules.js';
 import { VEHICLES, floats } from './vehicles-data.js';
 
-export const STEP_MS = 170; // per square: about six squares a second
+export const STEP_MS = 250; // per square on foot: four squares a second
 export const VEH_STEP_MS = 95; // at the wheel: about ten squares a second
+// how long one square takes for this token (and whoever rides along);
+// boats set their own pace in vehicles-data.js (step)
+export function stepMs(tok, tokens = []) {
+  const v = tok?.veh ? tok : tok?.ride && tokens.find((t) => t.id === tok.ride);
+  if (!v?.veh) return STEP_MS;
+  return VEHICLES[v.veh.kind]?.step || VEH_STEP_MS;
+}
 const KEYS = {
   ArrowUp: 'up', KeyW: 'up',
   ArrowDown: 'down', KeyS: 'down',
@@ -128,7 +135,7 @@ export class Walker {
     tok.x = nx;
     tok.y = ny;
     this.cell = { id: tok.id, x: nx, y: ny, dir: d };
-    this.next = at + (tok.veh ? VEH_STEP_MS : STEP_MS);
+    this.next = at + stepMs(tok, this.view.state?.tokens);
     this.send(tok, nx, ny, d);
   }
 
