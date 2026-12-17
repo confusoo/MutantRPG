@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
 import { createAuth } from './auth.js';
-import { ensureSectors, activeSector, tokenOnMap, currentLevel, currentLight, tokenVisible, sectorView, sectorMove, registerSectorHandlers } from './sectors.js';
+import { ensureSectors, activeSector, tokenOnMap, currentLevel, currentLight, tokenVisible, sectorView, sectorMove, registerSectorHandlers, viewLevel, tokLevel, fogOf } from './sectors.js';
 import { blockedBy } from './sector-rules.js';
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
@@ -165,6 +165,7 @@ function view(room, p, socket) {
   ensureCampaign(room);
   const table = mesaView(room, p);
   const light = currentLight(room, p);
+  const level = viewLevel(room, p); // the floor this person looks at
   if (light && table.path?.hint && !light[table.path.hint.join(',')])
     table.path = { ...table.path, hint: undefined };
   if (!p.isGM) {
@@ -174,7 +175,7 @@ function view(room, p, socket) {
     if (!table.merchant) table.stock = {};
     for (const id of Object.keys(table.npc)) {
       const t = room.tokens[id];
-      if (!t || !tokenOnMap(room,t) || !tokenVisible(room,t,p,light)) delete table.npc[id];
+      if (!t || !tokenOnMap(room,t,level) || !tokenVisible(room,t,p,light)) delete table.npc[id];
     }
   }
   const sectorData = sectorView(room, p, light);
@@ -189,7 +190,7 @@ function view(room, p, socket) {
   if (light) {
     map.fog = true;
     map.revealed = light;
-  }
+  } else if (room.map.sectorId) map.revealed = fogOf(room, activeSector(room), level);
   return {
     code: room.code,
     me: p.id,
@@ -199,7 +200,7 @@ function view(room, p, socket) {
     sheets: table.book && !p.isGM ? publicSheets(room, p) : room.sheets,
     hasDog: Object.values(room.tokens).some(t => t.handler === p.id),
     tokens: Object.values(room.tokens)
-      .filter((t) => tokenOnMap(room, t) && tokenVisible(room, t, p, light))
+      .filter((t) => tokenOnMap(room, t, level) && tokenVisible(room, t, p, light))
       // players only learn that an NPC has something to say, never the script itself
       .map((t) => (p.isGM || (!t.talk && !t.talkDone) ? t : (({ talk, talkDone, ...rest }) => ({ ...rest, talks: !!talk }))(t)))
       // an effect marked secret (the voices) shows only to its player and the GM
@@ -210,7 +211,7 @@ function view(room, p, socket) {
     campaign: camp,
     ...sectorData,
     bj: bjView(room, p),
-    talk: talkView(room, p, (t) => tokenOnMap(room, t) && tokenVisible(room, t, p, light)),
+    talk: talkView(room, p, (t) => tokenOnMap(room, t, level) && tokenVisible(room, t, p, light)),
     scene: sceneView(room, p, light),
   };
 }
@@ -270,7 +271,7 @@ function broadcastSoon(room) {
 // opted in (atlas:cache) gets the terrain only when it differs from the last
 // copy sent to it. The comparison uses the same strings and arrays the room
 // holds, so it costs a few reference checks rather than a serialization.
-const TERRAIN = ['tiles', 'below', 'details', 'buildings'];
+const TERRAIN = ['tiles', 'below', 'details', 'buildings', 'volumes'];
 function sendState(room, p, s) {
   const state = view(room, p, s), sec = state.sector;
   if (s.data.atlasCache && sec?.templateId) {
@@ -764,7 +765,10 @@ io.on('connection', (socket) => {
     if (step && nx === tok.x && ny === tok.y) return broadcastSoon(room);
     const sector = activeSector(room);
     // on a sector map players walk a few squares at a time and never through walls
-    const rule = sector && tokenOnMap(room, tok) ? sectorMove(sector, tok, nx, ny, override) : { ok: true };
+    // the floor the token stands on (players take the stairs on their own)
+    const floorOf = sector ? tokLevel(sector, tok) : undefined;
+    const onFloor = (o) => tokenOnMap(room, o, floorOf);
+    const rule = sector && onFloor(tok) ? sectorMove(sector, tok, nx, ny, override) : { ok: true };
     if (rule.error) {
       broadcast(room); // put the token back where it was on every screen
       return rule;
@@ -778,7 +782,7 @@ io.on('connection', (socket) => {
       broadcast(room);
       return { error: 'Entulho bloqueia a passagem.' };
     }
-    if (!override && tokenOnMap(room, tok) && blockedBy(Object.values(room.tokens).filter((o) => tokenOnMap(room, o)), tok, nx, ny)) {
+    if (!override && onFloor(tok) && blockedBy(Object.values(room.tokens).filter(onFloor), tok, nx, ny)) {
       broadcast(room);
       return { error: 'That square is taken.' };
     }
@@ -794,6 +798,12 @@ io.on('connection', (socket) => {
     tok.y = ny;
     const before = JSON.stringify([room.bj, room.talks, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length]);
     if (sector) sectors.explore(room, sector, tok, p);
+    // stopped on a stair: up or down to the floor it leads to
+    const climb = sector && sectors.takeStairs(room, sector, tok);
+    if (climb) {
+      sectors.explore(room, sector, tok, p);
+      addLog(room, { type: 'system', text: climb.up ? '🪜 {name} sobe: {floor}.' : '🪜 {name} desce: {floor}.', args: { name: tok.label || p.name, floor: climb.to } });
+    }
     talk.onMove(room);
     // walked into roots, fire, a rot cloud…
     for (const text of tokenOnMap(room, tok) ? afterMove(room, tok) : []) addLog(room, { type: 'system', text });

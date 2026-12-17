@@ -625,3 +625,6 @@ img.px { image-rendering: pixelated; width: 22px; height: 22px; vertical-align: 
 .floor-thumb{width:56px;height:42px;object-fit:cover;image-rendering:pixelated;border:1px solid #4d4638;border-radius:4px;margin-right:8px}
 .find-list li{flex-wrap:wrap}.kinds{flex-wrap:wrap}
 @media (max-width:600px){.atlas-cards{grid-template-columns:repeat(2,1fr)}.find-list li .btn{min-width:40px;min-height:40px}}
+
+/* GM floor buttons: how many players stand on that floor */
+.floor-bar .floor-crowd { font-size: 0.65em; margin-left: 2px; color: #f2c14e; }

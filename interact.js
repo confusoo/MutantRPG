@@ -6,7 +6,7 @@
 // shop) is decided here, never on the client.
 import { spotList, spotGap, REACH } from './public/spots.js';
 import { SHOPS } from './public/shops.js';
-import { activeSector, tokenOnMap, currentLevel } from './sectors.js';
+import { activeSector, tokenOnMap, layer, viewLevel } from './sectors.js';
 import { placeRumours } from './zone-lore.js';
 
 export const DEFAULT_RUMOURS = [
@@ -84,20 +84,22 @@ const sample = (list, n) => [...list].sort(() => Math.random() - 0.5).slice(0, n
 const clean = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 // the spots of the map on screen, as the server sees them
-export function spotsOf(room) {
-  const s = activeSector(room);
-  if (!s) return [];
-  return spotList(s.details, { camp: !!s.camp && currentLevel(room) === 0, tiles: s.tiles, cols: s.cols });
+// `p`: the spots of the floor that person stands on (the GM's: the live one)
+export function spotsOf(room, p) {
+  const live = activeSector(room);
+  if (!live) return [];
+  const s = layer(live, viewLevel(room, p));
+  return spotList(s.details, { camp: !!s.camp && (s.floors?.[s.floor]?.level ?? 0) === 0, tiles: s.tiles, cols: s.cols });
 }
-export function findSpot(room, id) {
-  return typeof id === 'string' ? spotsOf(room).find((x) => x.id === id) || null : null;
+export function findSpot(room, id, p) {
+  return typeof id === 'string' ? spotsOf(room, p).find((x) => x.id === id) || null : null;
 }
 
 // squares from the player's nearest token to the spot (Infinity: no token)
 export function reach(room, p, spot) {
   let best = Infinity;
   for (const t of Object.values(room.tokens))
-    if (t.owner === p.id && tokenOnMap(room, t)) best = Math.min(best, spotGap(t, spot));
+    if (t.owner === p.id && tokenOnMap(room, t, viewLevel(room, p))) best = Math.min(best, spotGap(t, spot));
   return best;
 }
 export const near = (room, p, spot) => !!spot && (p.isGM || reach(room, p, spot) <= REACH);
@@ -107,7 +109,7 @@ export function shopVisit(room, p, socket) {
   const at = socket.data.spot;
   if (!at) return null;
   const s = activeSector(room);
-  const spot = s && s.id === at.sec && s.floor === at.floor ? findSpot(room, at.id) : null;
+  const spot = s && s.id === at.sec && viewLevel(room, p) === at.level ? findSpot(room, at.id, p) : null;
   if (!spot?.shop || !SHOPS[spot.shop] || !near(room, p, spot)) {
     delete socket.data.spot;
     return null;
@@ -128,7 +130,7 @@ export function publicDetails(details) {
 
 export function registerInteract(on, { socket, broadcast, addLog, sendState }) {
   on('spot:use', {}, (room, p, { id }) => {
-    const spot = findSpot(room, id);
+    const spot = findSpot(room, id, p);
     if (!spot) return { error: 'Nada para ver aí.' };
     if (!p.isGM) {
       const d = reach(room, p, spot);
@@ -142,7 +144,7 @@ export function registerInteract(on, { socket, broadcast, addLog, sendState }) {
       if (!SHOPS[spot.shop]) return { error: 'Loja desconhecida.' };
       if (!p.isGM) {
         const s = activeSector(room);
-        socket.data.spot = { sec: s.id, floor: s.floor, id: spot.id };
+        socket.data.spot = { sec: s.id, level: viewLevel(room, p), id: spot.id };
         delete socket.data.merchant;
         sendState(room, p, socket);
       }

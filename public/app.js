@@ -132,12 +132,17 @@ const blackjack = initBlackjack({ $, send, toast, getState: () => S });
 const talk = initTalk({ $, esc, send, toast, getState: () => S, mapView });
 const voice = initVoice({ $, esc, socket, toast, getState: () => S });
 $('#fit').onclick = () => mapView.fit();
+// buildings standing up (perspective.js) or flat roofs, kept on this device
+const persp = $('#persp');
+const perspShow = () => persp?.classList.toggle('on', mapView.perspective?.on !== false);
+if (persp) persp.onclick = () => { mapView.perspective?.toggle(); mapView.dirty = true; perspShow(); };
+setTimeout(perspShow);
 
 // ---------- state ----------
 socket.on('state', (state) => {
   if(state.sector?.cachedTerrain){
     if(!S?.sector || S.sector.id!==state.sector.id || S.sector.floor!==state.sector.floor){socket.emit('atlas:cache');return;}
-    for(const key of ['tiles','below','details','buildings'])state.sector[key]=S.sector[key];
+    for(const key of ['tiles','below','details','buildings','volumes'])state.sector[key]=S.sector[key];
   }
   const first = !S;
   S = state;

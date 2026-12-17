@@ -154,7 +154,8 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
   $('#map-controls').appendChild(floorBar);
   floorBar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-floor]');
-    if (b) send('sector:floor', { op: 'switch', index: Number(b.dataset.floor) });
+    // only the GM's view changes: the players walk the stairs themselves
+    if (b) send('sector:floor', { op: 'switch', index: Number(b.dataset.floor), peek: true });
   });
 
   // the GM card, at the top of the Zone tab
@@ -303,7 +304,12 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     const floorName = floors.length > 1 ? ` · ${floors[sec.floor]?.name || ''}` : '';
     if (sec) badge.textContent = `${sec.name}${floorName} · ${t('Rot level')} ${sec.rot}`;
     floorBar.classList.toggle('hidden', !sec || floors.length < 2);
-    floorBar.innerHTML = floors.map((f, i) => `<button class="tool ${i === sec.floor ? 'on' : ''}" data-floor="${i}" title="${esc(f.name)}">${f.level > 0 ? '+' : ''}${f.level}</button>`).join('');
+    // the GM's floor buttons only change what the GM looks at; a dot counts the players up there
+    const crowd = (lv) => (sec.people || []).filter((p) => p.level === lv);
+    floorBar.innerHTML = floors.map((f, i) => {
+      const here = crowd(f.level);
+      return `<button class="tool ${i === sec.floor ? 'on' : ''}" data-floor="${i}" title="${esc(f.name)}${here.length ? ' · ' + esc(here.map((p) => p.name).join(', ')) : ''}">${f.level > 0 ? '+' : ''}${f.level}${here.length ? `<sup class="floor-crowd">${here.length}</sup>` : ''}</button>`;
+    }).join('');
     if (!st.isGM) return;
 
     const list = st.sectors || [];
@@ -349,7 +355,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
       <ul class="sector-list">${(sec.floors || []).map((f, i) => `<li class="${i === sec.floor ? 'on' : ''}">
           ${plan?.[i] ? `<img class="floor-thumb" src="${esc(plan[i].preview)}" alt="" />` : ''}
           <span class="grow"><b>${f.level > 0 ? '+' : ''}${f.level}</b> ${esc(f.name)}</span>
-          ${i === sec.floor ? `<span class="pill">${t('On the table')}</span>` : `<button class="btn primary" data-sg="fl-go" data-i="${i}">${t('Go')}</button>`}
+          ${i === sec.floor ? `<span class="pill">${t('On the table')}</span>` : `<button class="btn primary" data-sg="fl-go" data-i="${i}" title="Leva o grupo todo para este andar">${t('Go')}</button>`}
           <button class="btn" data-sg="fl-ren" data-i="${i}" title="${t('Rename')}">✎</button>
           ${!sec.templateId && f.level !== 0 ? `<button class="btn" data-sg="fl-del" data-i="${i}" title="${t('Delete')}">✕</button>` : ''}</li>`).join('')}</ul>
       ${!sec.templateId?`<div class="row"><button class="btn" data-sg="fl-up">${t('+ Floor above')}</button><button class="btn" data-sg="fl-down">${t('+ Basement')}</button></div>`:''}
