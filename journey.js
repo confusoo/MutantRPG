@@ -241,10 +241,14 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors }) {
   // after anybody moves: has someone reached the far end of the road?
   const arrived = (room) => {
     const s = activeSector(room);
-    if (!s?.journey) return false;
-    const at = (t) => t.x >= s.cols - 3;
-    const ids = new Set(s.journey.manifest?.map((t) => t.id) || []);
-    const hit = Object.values(room.tokens).some((t) => ids.has(t.id) && !t.ride && tokenOnMap(room, t) && at(t));
+    if (!s?.journey || room.table?.fight || Object.keys(room.table?.jobs || {}).length) return false;
+    const ids = new Set((s.journey.manifest ?? pcs(room)).map(t => t.id));
+    const hit = Object.values(room.tokens).some(t => {
+      if (t.ride || t.x < s.cols - 3 || !tokenOnMap(room, t)) return false;
+      if (!t.veh) return !!t.owner && ids.has(t.id);
+      const driver = t.veh.driver;
+      return ids.has(driver) && t.veh.riders.includes(driver) && room.tokens[driver]?.ride === t.id;
+    });
     return hit ? !!finish(room, s.journey.to).ok : false;
   };
 
