@@ -1,0 +1,45 @@
+/* The campaign panel (trail-ui.js): Zone map grid, Éden trail, clocks, threats.
+   Same paper-and-rust look as the place journal (lore.css). */
+.trail-panel {
+  position: absolute; top: 8px; right: 8px; bottom: 8px; z-index: 36; width: min(560px, calc(100% - 16px));
+  display: flex; flex-direction: column; background: #1b1712; color: #eadfc6;
+  border: 3px solid #8a5a2b; box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.6);
+  font: 14px/1.4 'Special Elite', 'Courier New', monospace;
+}
+.trail-panel[hidden] { display: none; }
+.trail-panel header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #2a2118; border-bottom: 3px solid #8a5a2b; flex-wrap: wrap; }
+.trail-panel h2 { margin: 0; font-size: 17px; color: #f2d58a; }
+.trail-tabs { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+.trail-panel .btn { background: #2a2118; color: #f2d58a; border: 2px solid #5a4a34; padding: 4px 9px; font: 13px 'Special Elite', monospace; cursor: pointer; }
+.trail-panel .btn.on { background: #8a5a2b; color: #fff4d6; border-color: #5a3a1b; }
+.trail-panel .btn:disabled { opacity: 0.7; cursor: default; }
+.trail-panel header > button { background: none; border: 2px solid #8a5a2b; color: #eadfc6; cursor: pointer; padding: 2px 8px; font: inherit; }
+.trail-body { overflow: auto; padding: 10px 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.trail-box { background: #262019; border: 2px solid #4a3a28; padding: 8px 10px; }
+.trail-box h3 { margin: 0 0 6px; font-size: 15px; color: #ffb347; }
+.trail-box p { margin: 0 0 6px; }
+.trail-box.st-found { border-color: #3c6e5a; background: #16241e; }
+.trail-box.st-heard { border-color: #7a6a30; }
+.trail-hint { font-size: 12px; color: #b8a88a; margin: 0; }
+.trail-row, .trail-ends { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.trail-panel label { display: flex; flex-direction: column; gap: 2px; margin: 6px 0; font-size: 12px; color: #b8a88a; }
+.trail-panel select, .trail-panel input { background: #120f0b; color: #eadfc6; border: 2px solid #4a3a28; padding: 4px; font: 13px 'Special Elite', monospace; }
+.tc-done { color: #ff8f7a; } .tc-off { color: #8a7a62; }
+.trail-ev { margin-top: 8px; color: #f2d58a; }
+
+.trail-map { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 10px; }
+@media (max-width: 560px) { .trail-map { grid-template-columns: 1fr; } }
+.tz-grid { display: grid; gap: 2px; background: #0e0b08; padding: 2px; border: 2px solid #4a3a28; }
+.tz { aspect-ratio: 1; min-width: 0; border: 1px solid #2e261c; background: #191510; color: #f2d58a; font: 15px monospace; cursor: pointer; padding: 0; }
+.tz.empty, .tz.hid { background: #14110d; color: #6a5a44; }
+.tz.rumor { background: #3a3220; }
+.tz.seen { background: #5a4a30; }
+.tz.ark { background: #8a5a2b; color: #fff4d6; }
+.tz.centre { box-shadow: inset 0 0 0 2px #6fa0c8; }
+.tz.here { outline: 3px solid #9fd4a0; outline-offset: -3px; }
+.tz.sel { outline: 3px solid #ffb347; outline-offset: -3px; }
+.tz.rot0 { border-color: #3c6e5a; } .tz.rot2 { border-color: #a0702a; } .tz.rot3 { border-color: #b03030; }
+.tz.hid.rot0, .tz.hid.rot1, .tz.hid.rot2, .tz.hid.rot3, .tz.empty { opacity: 0.85; }
+.tz-side h3 { margin: 0 0 6px; color: #ffb347; font-size: 15px; }
+.trail-centre { color: #9fc4e0; }
+.trail-legend { font-size: 12px; color: #b8a88a; margin: 6px 0 0; }

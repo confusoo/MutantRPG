@@ -320,6 +320,16 @@ export const LORE = {
 // the Compêndio da Zona I places (compendium-lore.js) share the same shape
 Object.assign(LORE, ARC_LORE);
 
+// bridges from the atlas into the Compêndio, so its places are found the same
+// way as the others: by rumours heard elsewhere
+const BRIDGES = {
+  esp_castelo: { text: 'A Elwith diz que, rio abaixo, lagartos de pé vivem dentro de um barco de ferro encalhado numa ilha.', points: 'cz_saurios' },
+  cratera: { text: 'Na borda da cratera, peregrinos passam em fila rumo a um ovo de prata que responde perguntas.', points: 'cz_oraculo' },
+  pantano: { text: 'Uma jardineira da Arca levou daqui uma semente quente como um ovo. Ninguém viu de onde ela veio.', points: 'cz_semente' },
+  povoado: { text: 'Uma família de cerca branca convida qualquer um para jantar. Quem aceitou não voltou para contar.', points: 'cz_fazenda' },
+};
+for (const [env, r] of Object.entries(BRIDGES)) if (LORE[env] && !LORE[env].rumors.some((x) => x.points === r.points)) LORE[env].rumors.push(r);
+
 // the public part for players; everything for the GM
 export function loreFor(env, isGM) {
   const l = LORE[env];

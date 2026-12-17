@@ -28,6 +28,7 @@ import { registerInteract, shopVisit, publicDetails, rumourFor } from './interac
 import { SHOPS, sells } from './public/shops.js';
 import { registerVoice } from './voice.js';
 import { registerLore } from './lore.js';
+import { registerTrail } from './trail.js';
 import { registerScene, sceneView, tokenForView, isStuck, solidAt, afterMove } from './scene.js';
 import { placePeople, registerArc } from './compendium.js';
 import { isVehicle, vehicleOf, moveVehicle, syncVehicles, travel } from './vehicles.js';
@@ -666,6 +667,7 @@ io.on('connection', (socket) => {
   registerVoice(io, socket, { live, room: (code) => rooms[code] });
   registerScene(on, { broadcast, addLog, uid, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
   registerLore(on, { broadcast, addLog, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
+  registerTrail(on, { broadcast, addLog, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
 
   // ----- tokens -----
   on('token:add', {}, (room, p, t) => {
