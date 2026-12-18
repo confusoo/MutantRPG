@@ -328,6 +328,7 @@ function beginFight(r, entries, scale) {
 // Validate before exchanging dialogue items. Only commit after the exchange succeeds.
 export function prepareDuel(room, player, npc) {
   const m = room.table;
+  if (m.npc[npc.id] && down(m.npc[npc.id])) return { error: 'Adversário derrotado.' };
   if (m.siege) return { error: 'Conclua a defesa da Arca.' };
   if (Object.keys(m.jobs).length) return { error: 'Conclua os testes em andamento.' };
   if (!room.sheets[player.owner] || [player, npc].some(t => t.hidden || !tokenOnMap(room, t)))
@@ -394,7 +395,7 @@ export function conflict(r, p, z) {
     fail(!f);
     const entries = Object.values(t).filter(
       (x) =>
-        tokenOnMap(r, x) && !x.hidden && z.ids?.includes(x.id) && (x.owner ? r.sheets[x.owner] : m.npc[x.id]),
+        tokenOnMap(r, x) && !x.hidden && z.ids?.includes(x.id) && (x.owner ? r.sheets[x.owner] : m.npc[x.id] && !down(m.npc[x.id])),
     );
     fail(
       new Set(entries.map((t) => t.owner || t.id)).size === entries.length,

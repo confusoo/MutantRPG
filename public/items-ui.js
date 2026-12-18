@@ -207,6 +207,7 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
   }
 
   function renderInventory() {
+    $('#it-catalog').hidden = !S().isGM || !S().sheets[who];
     const sheet = S().sheets[who];
     if (!sheet) { $('#it-list').innerHTML = `<li class="muted">${t('Players need a sheet first.')}</li>`; $('#it-res').innerHTML = ''; $('#it-load').textContent = ''; return; }
     const ed = canEdit();
@@ -242,6 +243,7 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     return `<option value="">—</option>` + g('Weapons and armor', GEAR, 'gear') + g('Scrap', SCRAP, 'scrap') + (withArtifacts ? g('Artifacts', ARTIFACTS, 'artifact') : '');
   }
 
+  $('#it-catalog').onclick = () => document.dispatchEvent(new CustomEvent('cm:open', { detail: { who, add: true } }));
   $('#it-who').onchange = (e) => { who = e.target.value; renderAll(); };
   $('#it-res').addEventListener('click', (e) => {
     const k = e.target.dataset.res;
@@ -297,7 +299,9 @@ export function initItems({ $, $$, esc, send, toast, showTab, getState, socket, 
     const r = RECIPES.find((x) => x.key === sel.value) || RECIPES[0];
     const scrap = sheet ? sheet.items.filter((i) => i.kind === 'scrap').length : 0;
     const isGear = sheet?.role === 'Gearhead';
-    $('#bench-who').textContent = !sheet ? '' : isGear ? t('{name} is at the bench.', { name: sheet.name }) : t('Only the Gearhead can jury-rig. Pick the Gearhead role on the sheet.');
+    $('.bench').classList.toggle('hidden', !isGear);
+    $('#mv-bench').textContent = isGear ? 'Bancada e artefatos' : 'Equipamentos e artefatos';
+    $('#bench-who').textContent = isGear ? t('{name} is at the bench.', { name: sheet.name }) : '';
     $('#bench-info').innerHTML = `<div class="chips">${chips({ ...r.item, doses: r.item.doses ?? null }, true)}</div>
       <p class="${scrap < r.cost ? 'bad' : 'muted'}">${esc(t('Scrap: you have {n}, it takes {c}.', { n: scrap, c: r.cost }))}</p>
       ${r.gadget ? `<p class="muted">${t('Gadget: one use unless you get a stunt.')}</p>` : ''}

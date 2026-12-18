@@ -244,7 +244,9 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
           ['fight', 'shield', 'Conflito', 'Turnos e façanhas'],
           ['checks', 'map', 'Testes', 'Ações e exploração'],
           ['trade', 'hubcap', 'Trocas', 'Entre jogadores'],
-          ['bench', 'toolbox', 'Bancada', 'Evoluções, gambiarras e reparos'],
+          s?.role === 'Gearhead'
+            ? ['bench', 'toolbox', 'Bancada', 'Evoluções, gambiarras e reparos']
+            : ['rest', 'grub', 'Descanso', 'Recuperar atributos'],
           ['cards', 'diary', 'Mutante', 'Poderes e talentos'],
         ];
     const fresh = canCreate(s, m);
@@ -675,7 +677,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
           input('name', 'Nome') + input('note', 'Peças, prazo e efeito') + b('Enviar ao Mestre', 'design'),
           appr ? (appr.accepted ? 'Autorizado • selecione a invenção acima.' : 'Aguardando decisão.') : 'p. 61',
         )
-      : note('Para fabricar e reparar, selecione Engenhoqueiro na ficha.');
+      : '';
     return (
       workshop(parts) +
       craft +
@@ -938,7 +940,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       mechanic: [
         'Oficina',
         'Traga sucata para a bancada. O Engenhoqueiro pode criar, reparar ou melhorar itens.',
-        go('Abrir bancada', 'bench', 'hot'),
+        go(s?.role === 'Gearhead' ? 'Abrir bancada' : 'Equipamentos', 'bench', 'hot'),
       ],
       chief: [
         'Assembleia',
@@ -1305,6 +1307,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
           focus === x,
         ]);
     const latest = m.history[0];
+    nav.bench = s?.role === 'Gearhead' ? 'Bancada' : 'Equipamentos';
     $('#mv-label').textContent = m.book
       ? gm && screen === 'shop'
         ? 'Estoque do Mercante'

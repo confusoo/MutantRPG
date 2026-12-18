@@ -3,7 +3,9 @@
 // skill tree, mutations, the workbench and the sheet. Every change goes
 // through the same server events and Ações operations as the rest of the
 // table, so the rules stay in one place.
-import { RES, RECIPES, SLOTS, slotFits, load } from '/shared/items.js';
+import { GEAR, SCRAP, ARTIFACTS, RES, RECIPES, SLOTS, slotFits, load } from '/shared/items.js';
+import { salvageList } from '/shared/salvage.js';
+import { relics } from './relics.js';
 import { ATTRS, SKILLS, CONDITIONS } from '/shared/sheet.js';
 import { itemIconSvg } from './item-icons.js';
 import { avatarHtml } from './portraits.js';
@@ -11,7 +13,7 @@ import { ROLE_ICON } from './tokens.js';
 import { frameCanvas, walks, DIRS } from './walkers.js';
 import { mutationGlyph, mutationColor } from './mutation-art.js';
 import { protectionLayers, weapon } from './combat-stats.js';
-import { mutations, split, talentList, has, skillLabels, specialist, names, resources, mishaps } from './livro.js';
+import { goods, mutations, split, talentList, has, skillLabels, specialist, names, resources, mishaps } from './livro.js';
 import { sfx, sfxMuted, setSfxMuted } from './sfx.js';
 
 const TABS = [
@@ -19,6 +21,7 @@ const TABS = [
   ['tree', 'Atributos', 'M12 21V9M12 13l-5-4M12 11l5-4M7 9V5M17 7V3M12 9V4'],
   ['mut', 'Mutações', 'M12 12h.01M12 3a3 3 0 0 1 3 4l-3 5-3-5a3 3 0 0 1 3-4zM4 18a3 3 0 0 1 2-5l6-1-3 5a3 3 0 0 1-5 1zM20 18a3 3 0 0 1-5 1l-3-5 6 1a3 3 0 0 1 2 3z'],
   ['craft', 'Bancada', 'M4 20l8-8M14 4l6 6-3 3-6-6zM3 21l3-3'],
+  ['rest', 'Descanso', 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z'],
   ['sheet', 'Ficha', 'M6 3h9l4 4v14H6zM9 9h6M9 13h6M9 17h4'],
 ];
 const ICO = (d, n = 18) => `<svg viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -58,7 +61,7 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
   root.dataset.noi18n = '';
   root.innerHTML = `<div class="cm-win" role="dialog" aria-modal="true" aria-label="Menu do mutante">
       <header class="cm-top">
-        <nav class="cm-tabs">${TABS.map(([k, n, d], i) => `<button type="button" data-cm-tab="${k}" title="${n} (${i + 1})">${ICO(d)}<span>${n}</span></button>`).join('')}</nav>
+        <nav class="cm-tabs"></nav>
         <div class="cm-right"><button type="button" class="cm-ico" data-cm="sound" title="Som"></button><button type="button" class="cm-ico" data-cm="close" title="Fechar (Esc)">✕</button></div>
       </header>
       <div class="cm-who"></div>
@@ -109,10 +112,14 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
   });
 
   // ---------- top: tabs and the mutant's banner ----------
+  const tabs = () => TABS.filter(([key]) => key !== 'craft' || sheet().role === 'Gearhead');
+  const canAdd = () => canEdit() && (S().isGM || !book());
   function head() {
     const s = sheet();
     const st = S();
-    for (const b of root.querySelectorAll('[data-cm-tab]')) b.classList.toggle('on', b.dataset.cmTab === tab);
+    const nav = root.querySelector('.cm-tabs');
+    nav.innerHTML = tabs().map(([k, n, d], i) => `<button type="button" data-cm-tab="${k}" class="${tab === k ? 'on' : ''}" aria-label="${n}" title="${n} (${i + 1})">${ICO(d)}<span>${n}</span></button>`).join('');
+    nav.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     root.querySelector('[data-cm="sound"]').innerHTML = sfxMuted() ? '🔇' : '🔊';
     const pcs = st.players.filter((p) => !p.isGM && st.sheets[p.id]);
     const picker =
@@ -145,6 +152,104 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
         : i.protMax
           ? `<i class="cm-badge">⛨${i.prot}</i>`
           : '';
+  function recovery() {
+    const s = sheet();
+    const food = Number(!!s.cond.starving), drink = Number(!!s.cond.dehydrated);
+    const blocked = owner !== S().me ? 'O jogador confirma o próprio descanso.'
+      : fight() ? 'Aguarde o fim do conflito.'
+      : s.cond.hypothermic ? 'Aqueça-se primeiro.'
+      : food > s.res.grub || drink > s.res.water ? 'Faltam provisões para matar a fome ou a sede.' : '';
+    const ration = (attr, key, extra) => {
+      const max = Math.max(0, Math.min(s.dmg[attr], s.res[key] - extra));
+      return `<label><span style="color:${ATTR_COLOR[attr]}">${names[attr]} · ${s.attrs[attr]-s.dmg[attr]}/${s.attrs[attr]}</span>
+        <select name="${key}" ${max ? '' : 'disabled'}>${Array.from({ length: max + 1 }, (_, n) =>
+          `<option value="${n}">+${n} · ${n + extra} ${resources[key]}</option>`).join('')}</select></label>`;
+    };
+    const uses = s.items.filter(i => i.understood && (i.heal || (i.doses !== null && i.kind !== 'weapon')));
+    return `<div class="cm-camp">
+      <section><h4>Descanso · 4 horas</h4>
+        <p class="cm-hint">Cada ponto custa uma ração. O Mestre avança o relógio.</p>
+        ${food ? '<p>Fome · 1 Grude extra incluído</p>' : ''}
+        ${drink ? '<p>Sede · 1 Água extra incluída</p>' : ''}
+        <fieldset ${blocked ? 'disabled' : ''}>
+          ${ration('str','grub',food)}${ration('agi','water',drink)}
+          <label><span style="color:${ATTR_COLOR.wit}">${names.wit} · ${s.attrs.wit-s.dmg.wit}/${s.attrs.wit}</span>
+            <span><input type="checkbox" name="sleep"> Dormir · ${s.cond.sleepless ? 'curar insônia' : '+' + s.dmg.wit}</span></label>
+          <label><span style="color:${ATTR_COLOR.emp}">${names.emp} · ${s.attrs.emp-s.dmg.emp}/${s.attrs.emp}</span>
+            <span>${has(s,'Solitário') ? 'Solitário' : '<input type="checkbox" name="bond"> Conexão'} · +${s.dmg.emp}</span></label>
+          <button class="btn primary" data-cm="rest">Confirmar descanso</button>
+        </fieldset><p class="bad">${blocked}</p>
+      </section>
+      <section><h4>Provisões</h4>
+        ${RES.map(key => `<div class="cm-stock">${itemIconSvg({ key, kind:'scrap', understood:true }, 28)}
+          <b>${resources[key]}</b><span class="cm-step">
+          ${canAdd() ? `<button data-stock="${key}" data-d="-1" aria-label="Remover ${resources[key]}" ${s.res[key] ? '' : 'disabled'}>−</button>` : ''}
+          <b>${s.res[key]}</b>
+          ${canAdd() ? `<button data-stock="${key}" data-d="1" aria-label="Adicionar ${resources[key]}">+</button>` : ''}</span></div>`).join('')}
+        <h4>Consumíveis</h4>
+        ${uses.map(i => `<div class="cm-stock">${itemIconSvg(i,36)}<div><b>${e(items.nm(i))}</b><div class="chips">${items.chips(i)}</div>
+          <small>${i.heal ? 'Recupera ' + (names[i.heal] || (i.heal === 'all' ? 'todos os atributos' : '3 de Força')) : e(items.note(i) || '')}</small></div>
+          <button class="btn" data-use="${e(i.id)}" ${!canEdit() || i.doses === 0 || (book() && fight() && !S().isGM) ? 'disabled' : ''}>Usar</button></div>`).join('') || '<p class="cm-hint">Nenhum consumível disponível.</p>'}
+      </section></div>`;
+  }
+
+  function addItem() {
+    const playerId = owner;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'cm-picker';
+    const catalog = [];
+    function group(label, list, payload) {
+      for (const x of list) catalog.push({ label, name: items.nm(x), payload: payload(x) });
+    }
+    group('Equipamento', GEAR, x => ({ src:'gear', key:x.key }));
+    group('Feira', goods({ food:0, projects:[] }).filter(x => !RES.includes(x.key) && !x.note?.startsWith('serviço') && !GEAR.some(g => g.key === x.key)),
+      x => ({ item:{ ...x, pt:x.name, notePt:x.note, prot:x.key === 'suit' ? 3 : x.prot, oneUse:x.key === 'torch' } }));
+    group('Engenhoca', RECIPES.filter(x => !GEAR.some(g => g.key === x.key)), x => ({ item:{ ...x.item, key:x.key, name:x.name, pt:x.pt } }));
+    group('Sucata', SCRAP, x => ({ src:'scrap', key:x.key }));
+    if (S().isGM) {
+      group('Artefato', ARTIFACTS, x => ({ src:'artifact', key:x.key }));
+      group('Relíquia', relics.filter(x => x.tier), x => ({ src:'relic', key:x.key }));
+      if (book()) group('D666', salvageList, x => ({ roll:x.roll }));
+    }
+    dialog.innerHTML = `<h4><button class="btn cm-add" data-close>Fechar</button>${e(sheet().name)} · Adicionar</h4>
+      <input type="search" maxlength="40" placeholder="Buscar ou criar item…" aria-label="Buscar ou criar item" autofocus>
+      <div class="cm-results"></div>`;
+    root.append(dialog);
+    const input = dialog.querySelector('input'), list = dialog.querySelector('.cm-results');
+    const fold = value => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+    input.oninput = () => {
+      const name = input.value.trim();
+      list.innerHTML = (name ? `<div class="cm-custom"><select aria-label="Tipo do item personalizado">
+        <option value="">Equipamento</option>
+        ${Object.entries(names).map(([k,v]) => `<option value="${k}">Curar ${v} · 1 dose</option>`).join('')}
+        <option value="all">Curar tudo · 1 dose</option>
+      </select><button class="btn primary" data-custom>Criar “${e(name)}”</button></div>` : '') + catalog.map(({label, name: title}, index) =>
+        fold(label + ' ' + title).includes(fold(name)) ? `<button class="btn" data-index="${index}">${e(title)} <small>${label} ＋</small></button>` : '').join('');
+      list.scrollTop = 0;
+    };
+    dialog.onclick = async ev => {
+      const btn = ev.target.closest('button');
+      if (!btn) return;
+      if (btn.hasAttribute('data-close')) return dialog.close();
+      const heal = list.querySelector('select')?.value;
+      const payload = catalog[btn.dataset.index]?.payload || {
+        item:{ name:input.value.trim(), kind:heal ? 'consumable' : 'gear', heal, doses:heal ? 1 : null }
+      };
+      btn.disabled = true;
+      const res = payload.roll
+        ? await mesa({ op:'scrap', who:playerId, roll:payload.roll })
+        : await send('item:add', { playerId, ...payload });
+      btn.disabled = false;
+      if (res?.ok) {
+        dialog.close();
+        sfx('equip');
+      }
+    };
+    dialog.onclose = () => dialog.remove();
+    input.oninput();
+    dialog.showModal();
+  }
+
   function inventory() {
     const s = sheet();
     const { used, max } = load(s);
@@ -172,7 +277,7 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
         <div class="cm-load ${used > max ? 'bad' : ''}"><span>Carga ${used}/${max}</span><i><i style="width:${Math.min(100, max ? (used / max) * 100 : 100)}%"></i></i></div>
       </section>
       <section class="cm-bag">
-        <h4>Mochila <small>${loose.length} ${loose.length === 1 ? 'item' : 'itens'}</small></h4>
+        <h4>${canAdd() ? '<button class="btn primary cm-add" data-cm="add">+ Adicionar</button>' : ''}Mochila <small>${loose.length} ${loose.length === 1 ? 'item' : 'itens'}</small></h4>
         <div class="cm-grid" style="--cols:${cols}" data-grid>${cells.join('')}</div>
         <div class="cm-detail">${detail()}</div>
       </section>
@@ -388,15 +493,16 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
     const st = S();
     const s = sheet();
     if (!s) return close();
+    if (tab === 'craft' && s.role !== 'Gearhead') tab = 'rest';
     // skip repainting while the player types in the sheet or the state did not touch this sheet
     const sig = JSON.stringify([tab, sel, recipe, s, st.table?.aura?.[token()?.id], !!fight(), st.table?.book, innerWidth < 640]);
     if (!force && sig === lastSig) return;
-    if (!force && body.contains(document.activeElement) && document.activeElement.matches('textarea,input')) return;
+    if (tab === 'sheet' && !force && body.contains(document.activeElement) && document.activeElement.matches('textarea,input')) return;
     lastSig = sig;
     head();
     const scroll = body.scrollTop;
     root.dataset.tab = tab;
-    body.innerHTML = tab === 'inv' ? inventory() : tab === 'tree' ? tree() : tab === 'mut' ? mutationsTab() : tab === 'craft' ? craft() : sheetTabHtml();
+    body.innerHTML = tab === 'inv' ? inventory() : tab === 'tree' ? tree() : tab === 'mut' ? mutationsTab() : tab === 'rest' ? recovery() : tab === 'craft' ? craft() : sheetTabHtml();
     body.scrollTop = force ? 0 : scroll;
     if (tab === 'inv') startSpin();
     else stopSpin();
@@ -497,9 +603,27 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
       if (act.dataset.act === 'drop') sel = null;
       return;
     }
+    const use = ev.target.closest('[data-use]');
+    if (use) return items.doAction('use', owner, use.dataset.use);
+    const stock = ev.target.closest('[data-stock]');
+    if (stock && canAdd()) {
+      const key = stock.dataset.stock;
+      return send('res:set', { playerId: owner, res: { [key]: sheet().res[key] + Number(stock.dataset.d) } });
+    }
     const b = ev.target.closest('[data-cm]');
     if (!b || b.tagName === 'SELECT') return;
     const k = b.dataset.cm;
+    if (k === 'add' && canAdd()) return addItem();
+    if (k === 'rest' && owner === S().me) {
+      const fields = body.querySelector('fieldset').elements;
+      const res = await mesa({ op:'rest', grub:Number(fields.grub.value), water:Number(fields.water.value),
+        sleep:fields.sleep.checked, bond:!!fields.bond?.checked });
+      if (res?.ok) {
+        toast(res.msg);
+        render(true);
+      }
+      return;
+    }
     if (k === 'close') return close();
     if (k === 'sound') {
       setSfxMuted(!sfxMuted());
@@ -609,8 +733,9 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
     if (res?.ok) sfx('equip');
   });
 
-  // ---------- keys: C opens, 1-5 switch tabs, Esc closes ----------
+  // ---------- keys: C opens, numbers switch tabs, Esc closes ----------
   document.addEventListener('keydown', (ev) => {
+    if (root.querySelector('dialog[open]')) return;
     if (ev.target.closest?.('input, textarea, select, [contenteditable]') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const k = ev.key.toLowerCase();
     if (isOpen()) {
@@ -619,19 +744,20 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
         ev.stopImmediatePropagation();
         return pop.classList.contains('hidden') ? close() : closePop();
       }
+      const available = tabs();
       const n = Number(k);
-      if (n >= 1 && n <= TABS.length) {
+      if (n >= 1 && n <= available.length) {
         ev.preventDefault();
         ev.stopImmediatePropagation();
-        tab = TABS[n - 1][0];
+        tab = available[n - 1][0];
         sel = null;
         sfx('tab');
         return render(true);
       }
       if (k === 'tab') {
         ev.preventDefault();
-        const i = TABS.findIndex((x) => x[0] === tab);
-        tab = TABS[(i + (ev.shiftKey ? TABS.length - 1 : 1)) % TABS.length][0];
+        const i = available.findIndex((x) => x[0] === tab);
+        tab = available[(i + (ev.shiftKey ? available.length - 1 : 1)) % available.length][0];
         sfx('tab');
         return render(true);
       }
@@ -643,7 +769,7 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
       ev.stopImmediatePropagation();
       return;
     }
-    if (!S() || S().isGM) return;
+    if (!S()) return;
     if (k === 'c') {
       ev.preventDefault();
       open('inv');
@@ -653,6 +779,7 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
   document.addEventListener('cm:open', (ev) => {
     if (ev.detail?.target) mutTarget = ev.detail.target;
     open(ev.detail?.tab || 'inv', ev.detail?.who || null);
+    if (ev.detail?.add && isOpen() && canAdd()) addItem();
   });
 
   return { open, close, render: () => render(false), isOpen };

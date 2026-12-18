@@ -353,7 +353,7 @@ createAdmin({
   },
 }).routes(app, express);
 app.use(express.static(path.join(__dirname, 'public')));
-for (const f of ['sheet.js', 'items.js', 'sector-rules.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
+for (const f of ['sheet.js', 'items.js', 'sector-rules.js', 'salvage.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
 // sector-rules.js imports the camp's props from ./public/camp.js
 app.get('/shared/public/relics.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/relics.js')));
 app.get('/shared/public/camp.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/camp.js')));

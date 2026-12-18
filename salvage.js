@@ -36,6 +36,10 @@ Snorkel|Sofá|Suspensórios|Taças|Taco de hóquei|Tacho
 Taco de beisebol|Taco de golfe|Talheres|Tapete|Teclado|Telefone
 Termômetro|Tiara|Trator de brinquedo|Trem|TV|Urso de pelúcia
 Varão|Vaso|Ventilador|Vestido|Vibrador|Walkman`.split(/[|\n]/);
+export const salvageList = rows.map((name, i) => {
+  const roll = 111 + Math.floor(i / 36) * 100 + (Math.floor(i / 6) % 6) * 10 + i % 6;
+  return { name: roll + ' · ' + name, roll };
+});
 export function salvage(n, d, id) {
   if (!/^[1-6]{3}$/.test(n)) return null;
   const pt = rows[(Math.floor(n / 100) - 1) * 36 + ((Math.floor(n / 10) % 10) - 1) * 6 + (n % 10) - 1];

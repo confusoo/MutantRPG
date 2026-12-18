@@ -713,6 +713,9 @@ test('skip fallen allies and finish when the last NPC falls', () => {
   }
   r.table.npc.c.dmg.str = r.table.npc.c.attrs.str;
   gm('next');
+  for (const isGM of [false, true]) assert.equal(mesaView(r, { id: 'a', isGM }).npc.c.defeated, true);
+  r.table.npc.c.dmg.str = 0;
+  assert.equal(mesaView(r, { id: 'a' }).npc.c.defeated, false);
   assert.equal(r.table.outcome.title, 'Vitória');
   assert.equal(r.table.fight, null);
 });
@@ -779,4 +782,21 @@ test('combat boundary prompts without spending, then resolves flight and reentry
   exit(a, r.table.seq);
   assert.equal(r.table.fight, null);
   assert.deepEqual(r.campaign.init.list, []);
+});
+
+for (const book of [false, true]) test('rest spends provisions and applies sleep and connection (book=' + book + ')', () => {
+  const { r, send } = game();
+  r.table.book = book;
+  const s = r.sheets.a;
+  s.dmg = { str: 1, agi: 1, wit: 1, emp: 1 };
+  s.cond.starving = true;
+  s.res.grub = 1;
+  const plan = { grub: 1, water: 1, sleep: true, bond: true };
+  assert.throws(() => send('a', 'rest', plan));
+  assert.equal(r.sheets.a.res.grub, 1);
+  s.res.grub++;
+  send('a', 'rest', plan);
+  assert.deepEqual(r.sheets.a.dmg, { str: 0, agi: 0, wit: 0, emp: 0 });
+  assert.equal(r.sheets.a.res.grub, 0);
+  assert.equal(r.sheets.a.res.water, 0);
 });

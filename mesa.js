@@ -170,7 +170,7 @@ function command(r, p, z) {
       if (typeof z[k] === 'boolean') m[k] = z[k];
     return 'Opções da mesa atualizadas';
   }
-  fail(m.book, 'Ative o modo Livro.');
+  fail(m.book || z.op === 'rest', 'Ative o modo Livro.');
   if (
     [
       'arenaStart',
@@ -579,7 +579,7 @@ export function mesaView(r, p) {
       .filter(([k]) => r.tokens[k] && !r.tokens[k].hidden)
       .map(([k, v]) => [
         k,
-        p.isGM ? v : { name: v.name, status: down(v) ? 'Acabado' : v.dmg.str ? 'Ferido' : 'Ativo' },
+        { ...(p.isGM ? v : { name: v.name, status: down(v) ? 'Acabado' : v.dmg.str ? 'Ferido' : 'Ativo' }), defeated: down(v) },
       ]),
   );
   const conceal = (i) =>

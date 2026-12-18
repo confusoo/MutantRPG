@@ -1373,7 +1373,16 @@ export class MapView {
     ctx.save();
     if (t.hidden) ctx.globalAlpha = 0.5;
     if (o?.alpha !== undefined && o.alpha !== 1) ctx.globalAlpha *= o.alpha;
-    const lift = (o?.lift || 0) * s;
+    const defeated = !t.owner && this.state.table?.npc?.[t.id]?.defeated;
+    const lift = defeated ? 0 : (o?.lift || 0) * s;
+    const layDown = () => {
+      ctx.save();
+      ctx.translate(cx, y + s * 0.68);
+      ctx.scale(0.9, 0.62);
+      ctx.rotate(Math.PI / 2);
+      ctx.translate(-cx, -cy);
+      ctx.globalAlpha *= 0.78;
+    };
     if (!t.img && iconById[t.icon]) {
       const im = iconImage(t.icon, redraw);
       const active = this.state.table?.fight?.active === t.id;
@@ -1394,19 +1403,24 @@ export class MapView {
       ctx.lineWidth = Math.max(2, s * 0.035);
       ctx.stroke();
       ctx.imageSmoothingEnabled = false;
-      if (o?.wings) this.drawWings(cx, cy - lift, s, o.wings);
-      if (o?.tilt) {
+      if (defeated) {
+        layDown();
+        foot = 0;
+      }
+      if (!defeated && o?.wings) this.drawWings(cx, cy - lift, s, o.wings);
+      if (!defeated && o?.tilt) {
         ctx.translate(cx, y + s * 0.85);
         ctx.rotate(o.tilt * Math.PI);
         ctx.translate(-cx, -(y + s * 0.85));
       }
       if (o?.flash) ctx.filter = 'brightness(1.6) sepia(1) saturate(6) hue-rotate(-40deg)';
-      const saur = isSaurian(t.icon) && !this.reducedMotion.matches ? saurianFrame(t.icon, saurianSeed(t.id), performance.now()) : null;
+      const saur = !defeated && isSaurian(t.icon) && !this.reducedMotion.matches ? saurianFrame(t.icon, saurianSeed(t.id), performance.now()) : null;
       if (walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', lift ? 1 + (Math.floor(performance.now() / 120) % 2) : foot), x, y - s * 0.05 - lift, s, s);
       else if (saur) ctx.drawImage(saur, x, y - s * 0.05 - lift, s, s);
       else if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05 - lift, s, s);
       ctx.filter = 'none';
     } else {
+      if (defeated) layDown();
       ctx.shadowColor = 'rgba(0,0,0,0.7)';
       ctx.shadowBlur = 8;
       ctx.beginPath();
@@ -1459,18 +1473,19 @@ export class MapView {
         ctx.stroke();
       }
     }
-    if (!t.label) { ctx.restore(); return; }
+    if (defeated) ctx.restore();
+    if (!t.label && !defeated) { ctx.restore(); return; }
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     // one of a pack shows just its number
-    const label = t.scale && /\d+$/.test(t.label) ? t.label.match(/\d+$/)[0] : t.label;
+    const label = defeated ? 'Derrotado' : t.scale && /\d+$/.test(t.label) ? t.label.match(/\d+$/)[0] : t.label;
     // big monsters keep a name tag the size of a person's
     ctx.font = `600 ${Math.max(12, Math.round(Math.min(s, this.g * 1.2) * 0.18))}px "Barlow Condensed", sans-serif`;
     const tw = ctx.measureText(label).width + 8;
     const th = Math.max(Math.min(s, this.g * 1.2) * 0.22, 15);
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
     ctx.fillRect(cx - tw / 2, y + s - 6, tw, th);
-    ctx.fillStyle = '#e8dcc4';
+    ctx.fillStyle = defeated ? '#ff9878' : '#e8dcc4';
     ctx.fillText(label, cx, y + s - 6 + th / 2);
     ctx.restore();
   }

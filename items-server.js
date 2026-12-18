@@ -1,4 +1,5 @@
 // Server side of items, loot, the workbench and artifacts.
+import { relics } from './public/relics.js';
 import { salvage } from './salvage.js';
 import { teachable } from './mesa-core.js';
 import { rollD666 } from './items.js';
@@ -197,7 +198,9 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
       if (!owns(p, playerId) || !room.sheets[playerId]) return { error: 'Not your sheet.' };
       const sheet = room.sheets[playerId];
       if (sheet.items.length >= MAX_ITEMS) return { error: 'Inventory is full.' };
-      const made = src && key ? itemFrom(src, key, d6, uid()) : sanitizeItem({ ...item, src: 'custom' }, uid());
+      const relic = p.isGM && src === 'relic' && relics.find(x => x.key === key);
+      const made = relic ? sanitizeItem({ ...relic, upgrades: relic.tier }, uid())
+        : src && key ? itemFrom(src, key, d6, uid()) : sanitizeItem({ ...item, src: 'custom' }, uid());
       if (!made) return { error: 'Unknown item.' };
       if (made.src === 'artifact' && !p.isGM) return { error: 'Only the GM hands out artifacts.' };
       if (made.src === 'artifact') made.understood = arkUnderstands(ensureCampaign(room).campaign, made);
