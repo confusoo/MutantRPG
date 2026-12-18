@@ -1157,3 +1157,6 @@ export function arkMasks(tiles,cols) {
   }
   return masks;
 }
+
+// Shared salvage palette and props for pitched roofs on the atlas.
+export { SHEETS, sheet, streaks, windowLit, vent, solar, antenna, sandbags, waterDrum };

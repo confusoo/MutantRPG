@@ -13,10 +13,10 @@ test('diagonal movement slides along walls but cannot cross a closed corner', ()
   assert.deepEqual(intent(keys,null,false),{dx:0,dy:-1,dir:'up'});
 });
 
-test('camera stops at map edges and courtyards stay outside', () => {
-  assert.equal(cameraAxis(30,500,1200),0);
-  assert.equal(cameraAxis(1190,500,1200),-700);
-  assert.equal(cameraAxis(10,500,400),50);
+test('camera keeps the player centered at both edges and courtyards stay outside', () => {
+  assert.equal(cameraAxis(30,500),220);
+  assert.equal(cameraAxis(1190,500),-940);
+  assert.equal(cameraAxis(10,500),240);
   const house = {x:4,y:3,w:5,h:5,door:{x:6,y:7},name:'Oficina'};
   assert.equal(interiorAt([house],6,7),house);
   assert.equal(interiorAt([house],6,8),undefined);
@@ -40,4 +40,36 @@ test('travel changes finds without moving the road, entry or sign', () => {
     assert.notDeepEqual(a.items.map(i=>i.x),b.items.map(i=>i.x));
     assert.equal(new Set(a.items.map(i=>i.y*a.cols+i.x)).size,5);
   }
+});
+
+import { ENVIRONMENTS, loadAtlasSector, volumes } from '../sectors.js';
+import { enclosed } from '../public/exploration.js';
+
+test('each enclosed atlas house has its own complete roof, even where buildings touch', () => {
+  for (const env of Object.keys(ENVIRONMENTS)) {
+    const sector = loadAtlasSector(env);
+    const {blobs} = volumes(sector,0);
+    for (const house of sector.buildings.filter(enclosed)) {
+      const roof = blobs.find(b => b.id===house.id);
+      assert.ok(roof,house.id);
+      for (const k of ['x','y','w','h']) assert.equal(roof[k],house[k],house.id);
+      assert.ok(!roof.hs.includes('0'),house.id);
+    }
+  }
+});
+
+test('the eastern entrance of the pilgrim camp only opens for its occupant', () => {
+  const {buildings} = loadAtlasSector('cz_oraculo');
+  const camp = buildings.find(b=>b.name==='Acampamento dos Peregrinos');
+  assert.equal(interiorAt(buildings,25.5,34.5),undefined);
+  assert.equal(interiorAt(buildings,24,34.5),undefined);
+  assert.equal(interiorAt(buildings,23.5,34.5),camp);
+});
+
+test('older saves recover missing roof data without changing the saved layout', () => {
+  const s = loadAtlasSector('cz_oraculo');
+  const original = volumes(s,0);
+  s.buildings = [];
+  assert.deepEqual(volumes(s,0),original);
+  assert.deepEqual(s.buildings,[]);
 });

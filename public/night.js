@@ -118,9 +118,9 @@ export function gridAlpha(editing, dragging, fighting) {
 
 // Cache moonlight and occluded pools in world coordinates. Only the small
 // highlights and flame sprites flicker. No full-size screen buffer is needed.
-export function nightLayer(tiles, cols, rows, visible, place = null) {
+export function nightLayer(tiles, cols, rows, visible, place = null, include = () => true) {
  // the Ark's ground has its own posts and districts; any other map, its props
- const lights = place ? placeLights(tiles, cols, place.details, place.anim, place.level) : campLights(tiles, cols);
+ const lights = (place ? placeLights(tiles, cols, place.details, place.anim, place.level) : campLights(tiles, cols)).filter(include);
  const texture = document.createElement('canvas'), k = 6;
  texture.width = cols*k;
  texture.height = rows*k;

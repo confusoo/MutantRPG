@@ -10,7 +10,7 @@
 // A character behind a roof leaves a faint silhouette without revealing
 // the interior. Entering the building fades the roof away.
 import { enclosed } from './exploration.js';
-import { arkRoof } from './ark-art.js';
+import { rooftop } from './rooftops.js';
 
 const P = 16; // art pixels per square (the ground art uses the same)
 
@@ -36,8 +36,8 @@ const shade = (hex, k) => {
 
 // one building: its heights, its art (drawn once) and its outline
 class Blob {
-  constructor(b, env, buildings, open = true) {
-    Object.assign(this, { id: b.id, x: b.x, y: b.y, w: b.w, h: b.h, roof: b.roof || 0, door: b.door || null });
+  constructor(b, open = true) {
+    Object.assign(this, { id: b.id, name: b.name || "", x: b.x, y: b.y, w: b.w, h: b.h, roof: b.roof || 0, door: b.door || null });
     this.full = [...b.hs].map((c) => c.charCodeAt(0) - 48);
     // open: only the outer walls stand up (the roof is left off), so the
     // building keeps its height but covers far less of the map
@@ -54,8 +54,6 @@ class Blob {
     this.top = Math.max(0, ...this.n);
     this.lift = rise(this.top);
     this.up = Math.ceil(this.lift); // squares the art reaches above the footprint
-    this.env = env;
-    this.house = env === 'arca' ? (buildings || []).find((x) => x.id === b.id) : null;
     this.alpha = 1;
   }
   at(x, y) {
@@ -163,7 +161,7 @@ class Blob {
     e.lineWidth = 2.5;
     const roofCol = ROOFS[this.roof % 3];
     const wall = shade(roofCol, -0.28), wallDark = shade(roofCol, -0.5), ledge = shade(roofCol, -0.62);
-    const ark = !this.open && this.house && this.n.every((v) => v === this.top) && arkRoof(this.house);
+    const pitched = this.n.every(v => v === this.top);
     // north to south: a block further south hides the ones behind it
     for (let y = 0; y < this.h; y++)
       for (let x = 0; x < this.w; x++) {
@@ -204,7 +202,7 @@ class Blob {
         if (east < n) { c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(px + P - 1, top, 1, L * P); }
         // the roof, lifted by the height
         const ry = top - P;
-        if (!ark) {
+        if (!pitched) {
           c.fillStyle = roofCol;
           c.fillRect(px, ry, P, P);
           const r = hash(gx, gy, 1);
@@ -217,7 +215,7 @@ class Blob {
         // parapet and outline where the roof meets a lower neighbour
         const north = y ? this.n[(y - 1) * this.w + x] : 0, south = y < this.h - 1 ? this.n[(y + 1) * this.w + x] : 0;
         c.fillStyle = shade(roofCol, 0.12);
-        if (!ark) {
+        if (!pitched) {
           if (north < n) c.fillRect(px, ry, P, 2);
           if (west < n) c.fillRect(px, ry, 2, P);
           if (east < n) c.fillRect(px + P - 2, ry, 2, P);
@@ -231,39 +229,24 @@ class Blob {
         if (!south) { e.moveTo(px, base); e.lineTo(px + P, base); }
         e.stroke();
       }
-    // the Arca's sheet roofs keep their own art, lifted like the rest
-    if (ark) c.drawImage(ark, 0, (oy - this.lift) * P, W, this.h * P);
-    if (!ark && this.top === 1 && this.n.every(v => v === 1)) {
-      // Salvaged sheet metal, with overlapping panels, seams and a raised ridge.
-      const start = Math.round((oy-this.lift)*P), ridge = Math.floor(this.h*P*.43);
-      c.save();
-      c.translate(0,start);
-      c.beginPath(); c.rect(1,1,W-2,this.h*P-2); c.clip();
-      const colors = ['#904c35','#455e60','#77644c'];
-      const base = colors[this.roof%3];
-      for (let y=0;y<this.h*P;y+=28) for (let x=0;x<W;x+=12) {
-        const r = hash(this.x+x,this.y+y);
-        c.fillStyle = shade(base,(r-.5)*.24);
-        c.fillRect(x,y,12,28);
-        c.fillStyle = '#211b1955';
-        c.fillRect(x,y,1,28); c.fillRect(x,y,12,1);
-        c.fillStyle = '#f6d5aa38';
-        c.fillRect(x+1,y+1,1,27); c.fillRect(x+7,y+1,1,27);
-        c.fillStyle = '#26191199'; c.fillRect(x+4,y+3,1,1);
-        if (r<.2) { c.fillStyle='#45281d55'; c.fillRect(x+3,y+1,2,Math.ceil(r*75)); }
+    if (pitched) rooftop(c,this,P,hash);
+    else if (this.door && this.n.every((n,i) => n && n===this.n[i%this.w])) {
+      // The castle has adjacent wings of different heights. Keep their
+      // separate pitches, with the original entrance on its own wing.
+      for (let x=0; x<this.w;) {
+        const top=this.n[x];
+        let end=x+1;
+        while (end<this.w && this.n[end]===top) end++;
+        const door=this.door.x>=this.x+x && this.door.x<this.x+end ? this.door : null;
+        c.save();
+        c.translate(x*P,0);
+        c.beginPath();
+        c.rect(0,0,(end-x)*P,H);
+        c.clip();
+        rooftop(c,{...this,x:this.x+x,w:end-x,door,top,lift:rise(top)},P,hash);
+        c.restore();
+        x=end;
       }
-      c.fillStyle='#150e1255'; c.fillRect(0,0,W,ridge);
-      c.fillStyle='#231917'; c.fillRect(0,ridge,W,5);
-      c.fillStyle=shade(base,.32); c.fillRect(0,ridge,W,2);
-      c.fillStyle='#291e1b'; c.fillRect(0,this.h*P-4,W,4);
-      c.fillStyle=shade(base,.2); c.fillRect(0,this.h*P-5,W,1);
-      const vent = Math.floor(W*.72);
-      c.fillStyle='#21191855'; c.fillRect(vent+4,ridge-16,14,15);
-      c.fillStyle='#302723'; c.fillRect(vent,ridge-22,13,16);
-      c.fillStyle='#857663'; c.fillRect(vent+1,ridge-21,11,13);
-      c.fillStyle='#302723';
-      for (let i=0;i<4;i++) c.fillRect(vent+2,ridge-19+i*3,9,2);
-      c.restore();
     }
     this.canvas = cv;
     this.edge = edge;
@@ -295,7 +278,7 @@ export class Perspective {
       // Roof only a known house, never the rectangle around several ruins.
       const closed = !open && house && enclosed(house) && house.w === b.w && house.h === b.h &&
         house.x === b.x && house.y === b.y && !v.base;
-      const blob = new Blob({ ...b, door: house?.door }, sector.env, sector.buildings, !closed);
+      const blob = new Blob({ ...b, door: house?.door, name: house?.name }, !closed);
       if (prev) blob.alpha = prev.alpha;
       return blob;
     });
@@ -327,7 +310,9 @@ export class Perspective {
         if (r) rel = r;
       }
       const want = rel === 'in' ? 0 : gmAlpha;
-      if (Math.abs(b.alpha - want) > 0.01) { b.alpha += (want - b.alpha) * 0.25; moving = true; }
+      // A closed house must never show its contents, even on the first frame after leaving.
+      if (!b.open && want === 1) b.alpha = 1;
+      else if (Math.abs(b.alpha - want) > 0.01) { b.alpha += (want - b.alpha) * 0.25; moving = true; }
       else b.alpha = want;
       const art = b.art(), x = b.x * g, y = (b.y - b.up) * g, w = b.w * g, h = (b.h + b.up) * g;
       const a0 = ctx.globalAlpha;

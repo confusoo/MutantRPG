@@ -1277,13 +1277,32 @@ const VOID_UP = new Set(['X', 'Z']);
 // storey this floor stands at (base). Floors below are not looked at.
 // Cached per sector while no floor's tiles change, so the same object goes out
 // on every update (sendState skips terrain that did not change).
+// Older saves can have the house bounds but no entrance metadata. Use the
+// atlas only on matching footprints and never change terrain or saved edits.
+const recoveredHouses = new WeakMap();
+function housesOf(ground) {
+  const saved = ground.buildings;
+  const source = atlas.get(ground.templateId);
+  if (!source || ground.cols!==source.cols || ground.rows!==source.rows) return saved;
+  if (!saved?.length) return source.tiles===ground.tiles ? source.buildings : saved;
+  if (recoveredHouses.has(saved)) return recoveredHouses.get(saved);
+  const houses = saved.map(b => {
+    if (b.door) return b;
+    const match = source.buildings?.find(h => h.x===b.x && h.y===b.y && h.w===b.w && h.h===b.h);
+    return match?.door ? {...match,...b,door:match.door} : b;
+  });
+  recoveredHouses.set(saved,houses);
+  return houses;
+}
+
 const volumeCache = new WeakMap();
 export function volumes(s, level) {
   ensureFloors(s);
   const ups = s.floors.filter((f) => f.level >= 0).sort((a, b) => a.level - b.level);
   const tiles = ups.map((f) => layer(s, f.level).tiles);
   const ground = layer(s, 0);
-  const key = [level, ground.buildings, ...tiles];
+  const buildings = housesOf(ground);
+  const key = [level, buildings, ...tiles];
   const byLevel = volumeCache.get(s) || new Map();
   volumeCache.set(s, byLevel);
   const hit = byLevel.get(level);
@@ -1292,7 +1311,7 @@ export function volumes(s, level) {
   const top = new Uint8Array(n);
   // the ground storey: the houses the map knows, or (generated sectors) wall groups
   const g0 = ground.tiles || '';
-  const rects = (ground.buildings || []).length ? ground.buildings : buildingGroups(g0, cols, rows).map((cells) => {
+  const rects = buildings?.length ? buildings : buildingGroups(g0, cols, rows).map((cells) => {
     const xs = cells.map((k) => k % cols), ys = cells.map((k) => (k / cols) | 0);
     const x = Math.min(...xs), y = Math.min(...ys);
     return { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1, cells };
@@ -1322,6 +1341,8 @@ export function volumes(s, level) {
       cells.push(k);
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, ny = y + dy, m = ny * cols + nx;
+        // Adjacent houses have independent roofs. Upper floors retain their own connected volumes.
+        if (level === 0 && owner[m] !== owner[k]) continue;
         if (nx >= 0 && ny >= 0 && nx < cols && ny < rows && !seen[m] && top[m] > base) { seen[m] = 1; stack.push(m); }
       }
     }
@@ -1354,7 +1375,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
     const items = p.isGM ? s.items : s.items.filter((it) => it.found);
     ensureFloors(s);
     out.sector = {
-      id: s.id, name: s.name, env: s.env, journey: s.journey, camp: campGround(s), tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), ambVol: s.ambVol ?? 100, items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:s.buildings || [], ...(s.anim ? { anim: s.anim, arc: s.arc } : {}),
+      id: s.id, name: s.name, env: s.env, journey: s.journey, camp: campGround(s), tiles: s.tiles, walls: s.walls || {}, rot: s.rot, autoReveal: s.autoReveal, sight: s.sight, glimpse: radii(s)[1], moveLimit: moveLimit(s), ambVol: s.ambVol ?? 100, items, templateId:s.templateId, templateVersion:s.templateVersion, details:s.details || [], buildings:(level===0 ? housesOf(s) : s.buildings) || [], ...(s.anim ? { anim: s.anim, arc: s.arc } : {}),
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };

@@ -34,9 +34,9 @@ export function stride(input, free) {
   return null;
 }
 
-export function cameraAxis(focus, size, extent, anchor=.5) {
-  if (extent <= size) return (size-extent)/2;
-  return Math.max(size-extent, Math.min(0, size*anchor-focus));
+// Allow the backdrop to extend beyond the map at an edge.
+export function cameraAxis(focus, size) {
+  return size/2 - focus;
 }
 
 // Courtyards and open landmarks keep their skyline and sky visible.

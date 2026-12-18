@@ -91,7 +91,7 @@ export class MapView {
         frameStart = now;
         const idle = this.night && !this.mood?.mist && !this.dirty && !this.pings.length;
         this.ctx.save();
-        this.draw(idle);
+        this.draw(idle, now);
         this.ctx.restore();
         this.lastLight = now;
       }
@@ -133,7 +133,7 @@ export class MapView {
     if (prevState && !state.isGM && state.sector && prevState.sector?.id === state.sector.id && lvl(prevState) !== lvl(state))
       this.scenery = { t: performance.now(), name: state.sector.floors?.[state.sector.floor]?.name || state.sector.name };
     this.state = state;
-    (this.perspective ||= new Perspective()).set(state.sector, state.isGM || !!state.table?.fight);
+    (this.perspective ||= new Perspective()).set(state.sector, state.isGM);
     this.fx.observe(prevState, state);
     const sec = state.sector;
     // props are compared by identity: a cached update reuses the same array,
@@ -147,18 +147,26 @@ export class MapView {
     // night: the Ark's ground, or any other map's surface and upper floors
     // (an underground floor is dark by day and by night alike)
     const level = sec?.floors?.[sec.floor]?.level ?? 0;
+    const ownToken = !state.isGM && state.tokens.find(t => t.owner===state.me);
+    const houses = !state.isGM && level===0 ? sec?.buildings : null;
+    const litRoom = ownToken && interiorAt(houses,ownToken.x+.5,ownToken.y+.5);
     const nightHere = sec && (campGround(sec) || (!sec.camp && level >= 0));
     if (!nightHere || !state.map.arkNight) this.night = null;
     else {
       const walls = JSON.stringify(sec.walls || {});
-      if (!this.night || key !== this.groundKey || walls !== this.nightWalls) {
+      if (!this.night || key !== this.groundKey || walls !== this.nightWalls || this.litRoom !== litRoom?.id) {
+        this.litRoom = litRoom?.id;
         const { cols, rows } = state.map;
         const camp = campGround(sec);
         const terrain = effective(sec.tiles, cols, sec.walls, camp);
         const owners = sightObjects({ ...sec, cols, rows });
         this.night = nightLayer(sec.tiles, cols, rows,
           (x,y,u,v) => lineOfSight(terrain, cols, rows, x,y,u,v, owners),
-          camp ? null : { details: sec.details, anim: sec.anim, level });
+          camp ? null : { details: sec.details, anim: sec.anim, level },
+          source => {
+            const house = interiorAt(houses,source.x,source.y);
+            return !house || house===litRoom;
+          });
         this.nightWalls = walls;
       }
     }
@@ -203,7 +211,7 @@ export class MapView {
     }
     if ((floorChange || lightStarted) && !state.isGM) this.focusPending = true;
     if (!this.fitted && this.c.clientWidth) { this.fit(); this.fitted = true; }
-    const eye = light && state.tokens.find(t => t.owner === state.me);
+    const eye = !state.isGM && state.tokens.find(t => t.owner === state.me);
     const position = eye && [eye.id, eye.x, eye.y].join(':');
     if (this.focusPending && this.focusOwn()) this.focusPending = false;
     // the pool of light moved: the camera glides after it (see chaseCam)
@@ -245,8 +253,7 @@ export class MapView {
     return { x: g.fx + (t.x - g.fx) * k, y: g.fy + (t.y - g.fy) * k, k, n: g.n };
   }
 
-  // The camera follows the token being walked (and, with dynamic light, the
-  // player's own token) every frame, easing in so it never jumps a square.
+  // Follow the moving sprite every frame, leaving manual panning available at rest.
   chaseCam(now) {
     const dt = Math.min(64, now - (this.lastChase || now));
     this.lastChase = now;
@@ -255,7 +262,8 @@ export class MapView {
     const walking = this.walker.cell && this.walker.token();
     const explore = s.sector && !s.isGM && !s.table?.fight && !this.tactics?.moving;
     const player = !s.isGM && s.tokens.find(x => x.owner === s.me);
-    const t = walking || ((explore || s.map.dynamicLight) && player);
+    const vehicle = player?.ride && s.tokens.find(t => t.id === player.ride);
+    const t = walking || vehicle || player;
     const p = t && (this.glidePos(t.id, now) || t);
     const level = s.sector?.floors?.[s.sector.floor]?.level ?? 0;
     const eye = player && (this.glidePos(player.id,now) || player);
@@ -272,7 +280,7 @@ export class MapView {
       // Relative scaling preserves wheel/pinch zoom through a doorway.
       const scale = 1 + (this.reducedMotion.matches ? 0 : .14*this.roomFade);
       const ratio = scale/(this.roomScale || 1);
-      const ax = this.c.clientWidth*.5, ay = this.c.clientHeight*.42;
+      const ax = this.c.clientWidth*.5, ay = this.c.clientHeight*.5;
       this.cam.x = ax + (this.cam.x-ax)*ratio;
       this.cam.y = ay + (this.cam.y-ay)*ratio;
       this.cam.z *= ratio;
@@ -285,12 +293,15 @@ export class MapView {
     const cx = (p.x+t.size/2)*unit, cy = (p.y+t.size/2)*unit;
     const x = cx + this.cam.x, y = cy + this.cam.y;
     let dx, dy;
-    if (explore) {
-      dx = cameraAxis(cx,w,s.map.cols*unit)-this.cam.x;
-      dy = cameraAxis(cy,h,s.map.rows*unit,.42)-this.cam.y;
-      this.chasing = true;
-    } else if (!s.isGM && s.map.dynamicLight) [dx, dy] = [w * 0.5 - x, h * 0.43 - y];
-    else {
+    if (!s.isGM) {
+      // The token already interpolates each step. A second easing pass adds drift.
+      const tx = cameraAxis(cx,w), ty = cameraAxis(cy,h);
+      if (tx !== this.cam.x || ty !== this.cam.y) this.dirty = true;
+      this.cam.x = tx;
+      this.cam.y = ty;
+      this.chasing = false;
+      return;
+    } else {
       // no light to centre: only keep the walker inside the middle of the screen
       const [x0, x1, y0, y1] = [w * 0.3, w * 0.7, h * 0.3, h * 0.62];
       dx = x < x0 ? x0 - x : x > x1 ? x1 - x : 0;
@@ -300,7 +311,7 @@ export class MapView {
       if (!walking && !this.glides.size) this.chasing = false;
       return;
     }
-    const k = this.reducedMotion.matches ? 1 : 1 - Math.exp(-dt / (explore ? 66 : 120));
+    const k = this.reducedMotion.matches ? 1 : 1 - Math.exp(-dt / 120);
     this.cam.x += dx * k;
     this.cam.y += dy * k;
     this.dirty = true;
@@ -314,8 +325,8 @@ export class MapView {
     const span = this.state.map.dynamicLight ? Math.min(22,Math.max(9,(this.state.map.lightRadius || 5)*2+2)) : 11;
     const z = Math.max(0.2, Math.min(1.2, Math.min(cw, ch) / (span * this.g)));
     const u = this.g*z;
-    this.cam = { z, x: cameraAxis((t.x+t.size/2)*u,cw,this.state.map.cols*u),
-      y: cameraAxis((t.y+t.size/2)*u,ch,this.state.map.rows*u,.42) };
+    this.cam = { z, x: cameraAxis((t.x+t.size/2)*u,cw),
+      y: cameraAxis((t.y+t.size/2)*u,ch) };
     this.dirty = true;
     return true;
   }
@@ -374,9 +385,22 @@ export class MapView {
     return { x: (p.x - this.cam.x) / this.cam.z, y: (p.y - this.cam.y) / this.cam.z };
   }
 
+  underRoof(x,y) {
+    const { sector, isGM, tokens, me } = this.state;
+    if (isGM || !sector || sector.floors?.[sector.floor]?.level) return false;
+    const house = interiorAt(sector.buildings,x,y);
+    if (!house) return false;
+    return !tokens.some(t => {
+      if (t.owner!==me) return false;
+      const at = this.glidePos(t.id) || t;
+      return interiorAt(sector.buildings,at.x+t.size/2,at.y+t.size/2)===house;
+    });
+  }
+
   tokenAt(w) {
     const toks = this.state?.tokens || [], g = this.g;
     // riders are inside their vehicle: tapping there picks the vehicle
+    if (this.underRoof(w.x/g,w.y/g)) return null;
     const under = toks.filter((t) => !t.ride && w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
     // if a stack sits here, grab the token you can move rather than the one drawn on top
     for (let i = under.length - 1; i >= 0; i--) if (this.canMove(under[i])) return under[i];
@@ -392,6 +416,7 @@ export class MapView {
   }
   spotSeen(s) {
     const { map, isGM } = this.state;
+    if (this.underRoof(s.x,s.y)) return false;
     if (isGM || !(map.fog || map.dynamicLight)) return true;
     const b = cellBox(s);
     for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) if (map.revealed?.[x + ',' + y]) return true;
@@ -426,6 +451,7 @@ export class MapView {
     const z = this.cam.z;
     ctx.save();
     for (const [s, k, label] of marks) {
+      if (this.underRoof(s.x,s.y)) continue;
       const pad = 0.12 * g, x = s.x * g - pad, y = s.y * g - pad, w = s.w * g + pad * 2, h = s.h * g + pad * 2;
       const pulse = label ? 1 : 1 - k;
       ctx.globalAlpha = k;
@@ -673,7 +699,7 @@ export class MapView {
     this.cam.y = this.c.clientHeight/2-(y+.5)*this.g*this.cam.z;
     this.chasing=false;this.dirty=true;
   }
-  draw(idle = false) {
+  draw(idle = false, clock = performance.now()) {
     this.dirty = false;
     const { ctx, c } = this;
     const dpr = window.devicePixelRatio || 1;
@@ -711,7 +737,7 @@ export class MapView {
       // buildings standing up (perspective.js); the old flat roofs when it is off
       if (this.perspective?.active) {
         const eyes = tokens.filter((t) => isGM ? t.owner : t.owner === this.state.me).map((t) => {
-          const at = this.glidePos(t.id) || t;
+          const at = this.glidePos(t.id,clock) || t;
           return { x: at.x + t.size / 2, y: at.y + t.size / 2 };
         });
         if (this.perspective.draw(ctx, g, { eyes, isGM, unit: g * this.cam.z, view })) this.dirty = true;
@@ -799,7 +825,7 @@ export class MapView {
     // anchored to the authoritative cells even during predicted steps.
     const eyes = light ? tokens.filter(t => t.owner === this.state.me) : [];
     const eye = eyes.length === 1 ? eyes[0] : null;
-    const eyeAt = eye && (this.glidePos(eye.id) || eye);
+    const eyeAt = eye && (this.glidePos(eye.id,clock) || eye);
     let mask;
     if (light || (!map.dynamicLight && map.fog)) {
       ctx.save();
@@ -911,12 +937,12 @@ export class MapView {
     }
 
     // tokens
-    const clock = performance.now();
     // lower on the screen = in front
     const order = tokens.map((t) => ({ t, p: this.glidePos(t.id, clock) })).sort((a, b) => (a.p?.y ?? a.t.y) + a.t.size - ((b.p?.y ?? b.t.y) + b.t.size));
     const masks = this.sceneryMasks || [];
     this.fx.drawUnder(ctx, g, clock);
     for (const { t, p } of order) {
+      if (t.owner !== this.state.me && this.underRoof((p?.x??t.x)+t.size/2,(p?.y??t.y)+t.size/2)) continue;
       if (t.ride && this.vehicles) continue; // drawn inside the vehicle
       const dragging = this.drag?.type === 'token' && this.drag.t.id === t.id;
       const o = dragging ? null : this.fx.offset(t.id, clock);
@@ -990,6 +1016,7 @@ export class MapView {
     const t = this.reducedMotion.matches ? 0 : performance.now();
     ctx.save();
     for (const d of sec.doors || []) {
+      if (this.underRoof(d.x,d.y)) continue;
       const x = d.x * g, y = d.y * g, pulse = 0.55 + 0.25 * Math.sin(t / 420 + d.x);
       ctx.fillStyle = `rgba(242,193,78,${0.16 * pulse})`;
       ctx.fillRect(x + 1, y + 1, g - 2, g - 2);
@@ -1141,6 +1168,7 @@ export class MapView {
     ctx.imageSmoothingEnabled = false;
     const s = g * 0.62, o = (g - s) / 2;
     for (const it of items) {
+      if (this.underRoof(it.x,it.y)) continue;
       const x = it.x * g, y = it.y * g;
       ctx.globalAlpha = it.found ? 1 : 0.55;
       if (it.found) { ctx.fillStyle = 'rgba(242,193,78,0.22)'; ctx.fillRect(x + 2, y + 2, g - 4, g - 4); }
@@ -1162,6 +1190,7 @@ export class MapView {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       for (const l of this.state.sector.labels) {
+        if (this.underRoof(l.x,l.y)) continue;
         if (this.state.sector.env === 'arca' && g * this.cam.z < 7 && !l.secret) continue;
         const w = ctx.measureText(l.text).width + fs * 0.6;
         const x = l.x * g, y = l.y * g + g / 2;
