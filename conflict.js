@@ -87,6 +87,7 @@ function startRound(r, entries) {
     const b = f.turn[x.id] || {};
     x.value += b.next || 0;
     f.turn[x.id] = {
+      guarding: !!b.guarding,
       action: !b.debt,
       moves: 1,
       cover: b.cover || 0,
@@ -211,6 +212,50 @@ function release(r, all = false) {
     delete b.holds;
   }
 }
+function closeFight(r) {
+  const m = r.table, c = r.campaign, i = c.init, f = m.fight;
+  release(r, true);
+  c.phase = f.before === 'combat' ? 'encounter' : f.before;
+  m.fight = null;
+  m.aura = {};
+  i.list = [];
+  i.round = i.turn = 0;
+  for (const u of Object.values(m.used)) u.blocked = false;
+}
+
+function advance(r) {
+  const f = r.table.fight, i = r.campaign.init, b = f.turn[f.active];
+  b.action = false;
+  b.moves = 0;
+  b.acted = true;
+  b.aim = 0;
+  if (++i.turn >= i.list.length) {
+    i.round++;
+    startRound(r, i.list);
+  } else f.active = i.list[i.turn].id;
+  delete f.turn[f.active].guarding;
+}
+
+// Finish only after the whole exchange, including counters and pushed dice.
+export function settleFight(r) {
+  const m = r.table, f = m?.fight;
+  if (!f || f.pending || Object.keys(m.jobs).length) return;
+  const ids = Object.keys(f.turn);
+  const player = k => !!r.tokens[k]?.owner;
+  const standing = ids.filter(k => !down(fightActor(r, k)));
+  const mixed = ids.some(player) && ids.some(k => !player(k));
+  const party = standing.some(player), enemies = standing.some(k => !player(k));
+  if (mixed ? !party || !enemies : standing.length < 2) {
+    const title = !standing.length ? 'Empate' : !mixed ? 'Fim do conflito' : party ? 'Vitória' : 'Derrota';
+    const names = standing.map(k => fightActor(r, k).name).join(', ');
+    const detail = names ? 'De pé • ' + names : 'Todos fora de combate';
+    m.outcome = { id: id(), title, detail, round: r.campaign.init.round };
+    closeFight(r);
+    return title + ' • ' + detail;
+  }
+  while (!standing.includes(f.active)) advance(r);
+}
+
 export function conflict(r, p, z) {
   const m = r.table,
     c = r.campaign,
@@ -275,6 +320,7 @@ export function conflict(r, p, z) {
     );
     fail(entries.length >= 2 && entries.length <= 30, 'Selecione ao menos dois participantes.');
     fail(!Object.keys(m.jobs).length, 'Conclua os testes em andamento.');
+    delete m.outcome;
     m.fight = { turn: {}, scale: num(z.scale || 2, 2, 20), before: c.phase };
     c.phase = 'combat';
     i.list = initiative(
@@ -289,12 +335,7 @@ export function conflict(r, p, z) {
   fail(!Object.keys(m.jobs).length, 'Conclua o teste em andamento.');
   if (z.op === 'end') {
     gm();
-    release(r, true);
-    c.phase = f.before === 'combat' ? 'encounter' : f.before;
-    m.fight = null;
-    m.aura = {};
-    i.list = [];
-    i.round = i.turn = 0;
+    closeFight(r);
     return 'Conflito encerrado';
   }
   const k = f.active,
@@ -344,15 +385,14 @@ export function conflict(r, p, z) {
     return result(r, q);
   }
   fail(can(k), 'Aguarde seu turno.');
+  if (z.op === 'guard') {
+    fail(b.action && !down(s) && !b.heldBy && !b.holds, 'Defesa indisponível.');
+    b.guarding = true;
+    advance(r);
+    return s.name + ' em defesa • −2 dados nos ataques até seu próximo turno';
+  }
   if (z.op === 'next') {
-    b.action = false;
-    b.moves = 0;
-    b.acted = true;
-    b.aim = 0;
-    if (++i.turn >= i.list.length) {
-      i.round++;
-      startRound(r, i.list);
-    } else f.active = i.list[i.turn].id;
+    advance(r);
     return 'Vez de ' + actor(f.active).name;
   }
   if (z.op === 'escapeNPC') {
@@ -441,7 +481,7 @@ export function conflict(r, p, z) {
     fail(T && f.turn[to] && !down(T) && tokenVisible(r, t[to], p), 'Selecione um alvo ativo.');
     fail(!t[to].ride, 'Quem está dentro de um veículo: bata no veículo.');
     b.action = false;
-    const q = (f.pending = { id: id(), from: k, to, kind: 'ram', armed: true, hold: false, step: 'react', mod: 0, veh: v.id });
+    const q = (f.pending = { id: id(), from: k, to, kind: 'ram', armed: true, hold: false, step: 'react', mod: f.turn[to].guarding ? -2 : 0, veh: v.id });
     if (f.turn[to].defended || f.turn[to].heldBy || f.turn[to].holds) {
       q.attack = attackRoll(s, q, false, r);
       q.step = 'attack';
@@ -519,7 +559,7 @@ export function conflict(r, p, z) {
     armed: !!tool,
     hold: !!b.holds,
     step: 'react',
-    mod: modifier(b, kind, d),
+    mod: modifier(b, kind, d) - (f.turn[to].guarding ? 2 : 0),
   });
   b.aim = 0;
   if (shot || b.holds || f.turn[to].defended || f.turn[to].heldBy || f.turn[to].holds) {

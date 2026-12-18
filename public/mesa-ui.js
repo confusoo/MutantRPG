@@ -1404,8 +1404,22 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       paint(true);
     }
     tactical.render(S);
-    if (f && q && mine && (q.id !== was?.pending?.id || q.step !== was?.pending?.step)) show('fight');
+    if (f && q && open && (q.id !== was?.pending?.id || q.step !== was?.pending?.step)) close();
     else if (f && !q && open && screen === 'fight' && (!was || was.pending || was.active !== f.active)) close();
+    else if (!f && m.outcome && (was || (first && !localStorage.getItem('result-' + m.outcome.id)))) {
+      close();
+      const { id, title, detail, round } = m.outcome;
+      const dialog = document.createElement('dialog');
+      dialog.className = 'tx-result';
+      dialog.innerHTML = '<small>RODADA ' + round + '</small><h2>' + e(title) + '</h2><p>' + e(detail) +
+        '</p><form method="dialog"><button>Voltar ao mapa</button></form>';
+      document.body.append(dialog);
+      dialog.onclose = () => {
+        dialog.remove();
+        localStorage.setItem('result-' + id, '1');
+      };
+      dialog.showModal();
+    }
     else if (first && m.book && !mobile() && !f) show();
     else if (!f && was) show('start');
     else if (sig !== stamp) paint();

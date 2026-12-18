@@ -34,7 +34,7 @@ const button = (id, label, { off = false, style = '', key = id, hint = '', kbd =
     kbd ? `<kbd>${kbd}</kbd>` : ''
   }</button>`;
 // keys for the command row; arrows and WASD stay with walking
-const KEYS = { 1: 'move', 2: 'target', 3: 'aim', 4: 'cover', 5: 'more', 6: 'next', 7: 'mutate', m: 'mutate', q: 'fight', e: 'shoot', tab: 'target' };
+const KEYS = { 1: 'move', 2: 'target', 3: 'aim', 4: 'cover', 5: 'more', 6: 'next', 7: 'mutate', g: 'guard', m: 'mutate', q: 'fight', e: 'shoot', tab: 'target' };
 const STEPS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
 // A row of blank Mutant dice: yellow base, green skill (red when negative), black gear.
@@ -52,11 +52,11 @@ function pool(base, skill, gear) {
 }
 
 // One attack: why it is unavailable, or its chance and the dice that would be rolled.
-function forecast(s, b, d, kind, clear) {
+function forecast(s, b, d, kind, clear, guarding) {
   const shot = kind === 'shoot',
     tool = b.holds ? null : weapon(s, kind);
   const base = Math.max(0, s.attrs[shot ? 'agi' : 'str'] - s.dmg[shot ? 'agi' : 'str']),
-    skill = (s.skills[kind] || 0) + modifier(b, kind, d),
+    skill = (s.skills[kind] || 0) + modifier(b, kind, d) - (guarding ? 2 : 0),
     gear = tool?.bonus || 0;
   const why = !clear
     ? 'Sem linha de visão'
@@ -153,7 +153,39 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   const sheetOf = (t) => (t.owner ? state.sheets[t.owner] : state.table.npc[t.id]);
   const title = (t) => e(t.label || sheetOf(t)?.name || 'Mutante');
 
+  let quick = {};
+  function duel(S, q, find) {
+    const react = q.step === 'react', guard = q.step === 'guard';
+    const from = find(q.from), to = find(q.to);
+    const unit = react || guard ? to : from;
+    const name = t => t ? title(t) : 'Oponente';
+    const pair = '<header><b>' + name(from) + ' → ' + name(to) + '</b></header>';
+    if (!S.isGM && unit?.owner !== S.me) return pair + '<div class="tx-hint">Aguardando ' + name(unit) + '…</div>';
+    let hint, actions;
+    if (react) {
+      hint = 'Defender usa uma ação. Você mantém a manobra.';
+      quick.block = { op: 'respond', defend: true };
+      quick.allow = { op: 'respond', defend: false };
+      actions = button('block', 'Defender', { key: 'cover', style: 'on wide' }) +
+        button('allow', 'Não defender', { key: 'next', style: 'wide' });
+    } else {
+      const roll = guard ? q.defense : q.attack;
+      const blocks = (q.dChoices || []).filter(x => x === 'cancel').length;
+      const n = guard ? roll.successes : Math.max(0, roll.successes - 1 - blocks);
+      hint = 'Ataque • ' + q.attack.successes + ' sucesso(s)' +
+        (guard ? ' · Defesa • ' + roll.successes : ' · Bloqueios • ' + blocks);
+      quick.apply = { op: 'resolve', list: Array(n).fill(guard ? 'cancel' : 'damage') };
+      quick.push = { op: 'press' };
+      const label = guard ? 'Bloquear ×' + n : roll.successes > blocks ? 'Dano ' + (roll.damage + n) + ' antes da proteção' : 'Sem acerto';
+      actions = button('apply', label, { key: guard ? 'cover' : 'fight', style: 'on wide' }) +
+        (roll.pushed ? '' : button('push', 'Forçar', { key: 'ready' }));
+    }
+    return pair + '<div class="tx-hint">' + hint + '</div><footer>' + actions +
+      button('more', 'Detalhes', { style: 'ghost' }) + '</footer>';
+  }
+
   function render(S) {
+    quick = {};
     state = S;
     const f = S.table.fight,
       sec = S.sector,
@@ -178,8 +210,9 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     }
     // a pending attack or defence is still the same turn: no new banner when it resolves
     turn = actor ? who : f ? turn : null;
-    dock.hidden = !actor;
-    wrap.classList.toggle('tactical', !!actor);
+    dock.hidden = !actor && !f?.pending;
+    wrap.classList.toggle('tactical', !dock.hidden);
+    if (f?.pending) dock.innerHTML = duel(S, f.pending, find);
     choices = [];
     reach.clear();
     chances = new Map();
@@ -245,10 +278,10 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     for (const t of choices) {
       const d = range(gap(actor, t), f.scale);
       const clear = !sec || lineOfSight(terrain, cols, rows, actor.x, actor.y, t.x, t.y);
-      const both = [forecast(s, b, d, 'fight', clear), forecast(s, b, d, 'shoot', clear)];
+      const both = ['fight', 'shoot'].map(kind => forecast(s, b, d, kind, clear, f.turn[t.id].guarding));
       chances.set(t.id, { d, clear, both, best: Math.max(...both.map((x) => x.pct)) });
     }
-    target = choices.find((t) => t.id === target?.id) || null;
+    target = choices.find((t) => t.id === target?.id) || (!moving && choices.length === 1 ? choices[0] : null);
     const cost = !b.moves && b.action && !out(s);
     const locked = !!held || (!b.moves && !cost);
     const shot = weapon(s, 'shoot');
@@ -280,7 +313,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       card =
         `<div class="tx-target"><span class="tx-target-name">${title(target)}<small>${n} ${
           n === 1 ? 'casa' : 'casas'
-        } · ${BANDS[o.d]}${cover ? ' · abrigo ' + cover : ''}</small></span>` +
+        } · ${BANDS[o.d]}${f.turn[target.id].guarding ? ' · Defesa −2' : ''}${cover ? ' · abrigo ' + cover : ''}</small></span>` +
         o.both.map(strike).join('') +
         '</div>';
     }
@@ -311,6 +344,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         : ready
           ? button('ready', 'Recarregar', { off: locked, key: 'ready', kbd: '3' })
           : button('aim', b.aim ? 'Mira +' + b.aim : 'Mirar', { off: locked || !!b.aim || !shot, kbd: '3' })) +
+      button('guard', 'Defender', { key: 'cover', style: 'guard', off: !b.action || !!held || out(s),
+        hint: 'Encerrar turno • −2 dados nos ataques até sua próxima vez', kbd: 'G' }) +
       button('cover', rating ? 'Abrigo ' + rating : 'Abrigo', {
         off: locked || (!rating && !!sec) || !!b.cover,
         hint: rating ? 'Abrigar-se atrás do obstáculo' : 'Fique colado a um obstáculo',
@@ -370,8 +405,12 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   }
   dock.onclick = (ev) => {
     const cmd = ev.target.closest('button')?.dataset.order;
-    if (!cmd || !actor || busy) return;
-    if (cmd === 'more' || (cmd === 'cover' && !rating && state.sector)) return details();
+    if (!cmd || busy) return;
+    if (cmd === 'more') return details();
+    if (quick[cmd]) return submit('mesa', { ...quick[cmd], id: state.table.fight.pending.id, seq: state.table.seq });
+    if (!actor) return;
+    if (cmd === 'guard') return submit('mesa', { op: 'guard', seq: state.table.seq });
+    if (cmd === 'cover' && !rating && state.sector) return details();
     if (cmd === 'focus') return focus(actor);
     if (cmd === 'mutate')
       return document.dispatchEvent(

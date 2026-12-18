@@ -666,3 +666,53 @@ test('cover sides name each solid edge so the map can draw a shield there', asyn
   assert.deepEqual(coverSides(tiles, 3, { x: 1, y: 1, size: 1 }), [[-1, 0, 6], [0, 1, 3]]);
   assert.deepEqual(coverSides(tiles, 3, { x: 2, y: 0, size: 1 }), []);
 });
+
+test('Zelador knocks out the last player and releases the map after resolution', () => {
+  const { r, gm } = game();
+  delete r.tokens.b.owner;
+  r.table.npc.b = blankSheet('Zelador');
+  gm('begin', { ids: ['a', 'b'] });
+  if (r.table.fight.active === 'a') gm('next');
+  gm('attack', { kind: 'fight', to: 'a' });
+  const id = r.table.fight.pending.id;
+  gm('respond', { id });
+  Object.assign(r.table.fight.pending.attack, { successes: 1, damage: 9 });
+  gm('resolve', { id, list: [] });
+  assert.equal(r.table.outcome.title, 'Derrota');
+  assert.equal(r.table.fight, null);
+  assert.equal(r.campaign.phase, 'ark');
+  assert.deepEqual(r.campaign.init.list, []);
+  assert.equal(r.sheets.a.dmg.str, r.sheets.a.attrs.str);
+});
+
+test('guard costs the turn and reduces attacks until the next turn', () => {
+  const { r, start, send, gm } = game();
+  const [a, b] = start();
+  send(a, 'guard');
+  assert.equal(r.table.fight.active, b);
+  send(b, 'attack', { kind: 'fight', to: a });
+  const { id, mod } = r.table.fight.pending;
+  assert.equal(mod, -2);
+  gm('respond', { id });
+  r.table.fight.pending.attack.successes = 0;
+  gm('resolve', { id, list: [] });
+  gm('next');
+  if (r.table.fight.active === b) gm('next');
+  assert.ok(!r.table.fight.turn[a].guarding);
+});
+
+test('skip fallen allies and finish when the last NPC falls', () => {
+  const { r, gm } = game();
+  r.tokens.c = { ...r.tokens.b, owner: null, id: 'c', x: 5 };
+  r.table.npc.c = blankSheet('Zelador');
+  gm('begin', { ids: ['a', 'b', 'c'] });
+  r.sheets.a.dmg.str = r.sheets.a.attrs.str;
+  for (let i = 0; i < 6; i++) {
+    gm('next');
+    assert.notEqual(r.table.fight.active, 'a');
+  }
+  r.table.npc.c.dmg.str = r.table.npc.c.attrs.str;
+  gm('next');
+  assert.equal(r.table.outcome.title, 'Vitória');
+  assert.equal(r.table.fight, null);
+});

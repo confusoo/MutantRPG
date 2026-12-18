@@ -6,7 +6,7 @@ import { hatch } from './ark-map.js';
 import { releaseInfo } from './release.js';
 import { ensureTable, rot } from './mesa-core.js';
 import { dispatch, mesaView, cancelUndo } from './mesa.js';
-import { initiative, march } from './conflict.js';
+import { initiative, march, settleFight } from './conflict.js';
 import { specialist, isMerchant } from './public/livro.js';
 import express from 'express';
 import { createServer } from 'node:http';
@@ -54,6 +54,16 @@ const settings = { locked: false }; // admin switches, kept in storage
 const ready = createStore({ dataDir: DATA_DIR }).then(async (s) => {
   store = s;
   rooms = await s.loadRooms();
+  for (const room of Object.values(rooms)) {
+    if (!room.table?.fight) continue;
+    ensureTable(room);
+    const outcome = settleFight(room);
+    if (outcome) {
+      room.table.seq++;
+      addLog(room, { type: 'system', text: outcome });
+      save();
+    }
+  }
   Object.assign(settings, await s.loadSettings());
   console.log(`Storage: ${store.kind}, ${Object.keys(rooms).length} room(s) loaded.`);
 });

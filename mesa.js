@@ -18,7 +18,7 @@ import {
 } from './mesa-core.js';
 import { check } from './checks.js';
 import { commerce } from './trading.js';
-import { conflict } from './conflict.js';
+import { conflict, settleFight } from './conflict.js';
 import {
   origins,
   startingBuild,
@@ -42,6 +42,7 @@ import { rollArtifact, itemFrom, RES } from './items.js';
 import { salvage } from './salvage.js';
 import { rollD666 } from './items.js';
 const conflictOps = [
+  'guard',
   'escapeNPC',
   'release',
   'begin',
@@ -187,7 +188,7 @@ function command(r, p, z) {
   if (m.siege) fail(!['begin', 'endSession', 'clock'].includes(z.op), 'Conclua a defesa da Arca.');
   if (conflictOps.includes(z.op)) {
     const msg = conflict(r, p, z);
-    if (z.op === 'next' || z.op === 'end') for (const u of Object.values(m.used)) u.blocked = false;
+    if (z.op === 'next' || z.op === 'guard') for (const u of Object.values(m.used)) u.blocked = false;
     return msg;
   }
   if (['check', 'push', 'finish'].includes(z.op)) return check(r, p, z);
@@ -554,7 +555,9 @@ export function dispatch(room, p, z) {
   }
   const old = Object.fromEntries(keys.map((k) => [k, room[k]]));
   const draft = { ...room, ...structuredClone(old) };
-  const message = command(draft, p, z);
+  const action = command(draft, p, z);
+  const outcome = settleFight(draft);
+  const message = outcome ? action + ' · ' + outcome : action;
   for (const sheet of Object.values(draft.sheets)) if (!down(sheet)) delete sheet.doctorTried;
   const m = ensureTable(draft);
   m.seq++;

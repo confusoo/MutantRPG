@@ -335,3 +335,16 @@ header .tx-btn svg { width: 16px; height: 16px; }
   .tx-strike:active, .tx-ico { transform: none !important; transition: none; }
   #tx-banner.show { animation-duration: 2.2s; animation-timing-function: steps(1); }
 }
+
+.tx-btn.guard .tx-ico { background: linear-gradient(#35637a, #163448); border-color: #8cd8ff; color: #cef0ff; }
+.tx-result {
+  width: min(360px, 85vw); box-sizing: border-box; text-align: center;
+  background: linear-gradient(#32291d, #171411); border: 2px solid #aa8049;
+  color: #fff1d3; padding: 26px; border-radius: 8px; overflow-wrap: anywhere;
+}
+.tx-result::backdrop { background: #100e0b99; }
+.tx-result h2 { color: #ffce58; margin: 10px 0; font-size: 30px; }
+.tx-result button { padding: 10px 20px; background: #963f1b; border: 1px solid #ffa868; color: white; }
+@media (max-width: 520px) {
+  #tactics footer:has(> :nth-child(7)) { display: grid; grid-template-columns: repeat(4, 1fr); }
+}
