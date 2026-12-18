@@ -130,6 +130,25 @@ test('a player taps an NPC next to them, picks replies, and trades items', async
   // the dialogue is kept with the room
   st = await sync(gm);
   assert.equal(st.tokens.find((t) => t.id === npc.id).talk.lines.length, 2);
+  for (const action of ['vanish', 'run', 'fight']) {
+    if (action !== 'vanish') await emit(gm, 'token:add', { label: 'Velha Mira', x: 10, y: 5 });
+    const { id } = (await sync(gm)).tokens.find(t => t.label === 'Velha Mira');
+    const talk = { lines: [{ text: 'E agora?', options: [{ id: 'go', label: 'Vai!', action }] }] };
+    assert.ok((await emit(gm, 'talk:set', { id, talk })).ok);
+    assert.ok((await emit(pl, 'talk:open', { id })).ok);
+    const events = [];
+    pl.once('talk:depart', e => events.push(e));
+    assert.deepEqual(await emit(pl, 'talk:choose', { option: 'go' }), { ok: true, ended: true });
+    st = await sync(pl);
+    assert.equal(st.talk.mine, null);
+    if (action === 'fight') {
+      assert.deepEqual(st.campaign.init.list.map(t => t.id).sort(), [id, mine.id].sort());
+      assert.equal(st.campaign.phase, 'combat');
+    } else {
+      assert.deepEqual(events, [{ id, action }]);
+      assert.ok(!st.tokens.some(t => t.id === id));
+    }
+  }
   gm.close(); pl.close(); other.close();
   void them;
 });

@@ -27,6 +27,7 @@ addPT({
   '🗣 {name} gave {a} to {npc}.': '🗣 {name} entregou {a} para {npc}.',
   'Dialogue: {npc}': 'Diálogo: {npc}', Dialogue: 'Diálogo', 'Line {n}': 'Fala {n}',
   'What the NPC says': 'O que o NPC diz', 'Player answer': 'Resposta do jogador',
+  'Conflict': 'Conflito', 'Vanish': 'Sumir', 'Run away': 'Correr',
   'Then': 'Depois', 'End the talk': 'Encerra a conversa', 'Go to line {n}': 'Vai para a fala {n}',
   'Gives the player': 'Dá ao jogador', 'Asks the player for': 'Pede ao jogador', Nothing: 'Nada',
   'Once per player': 'Uma vez por jogador', '+ Answer': '+ Resposta', '+ Line': '+ Fala',
@@ -190,7 +191,7 @@ export function initTalk({ $, esc, send, toast, getState, mapView }) {
               <div class="talk-ed-row"><input data-f="label" maxlength="80" placeholder="${esc(t('Player answer'))}" value="${esc(o.label)}">
                 <button type="button" class="btn tiny" data-act="del-opt" title="✕">✕</button></div>
               <div class="talk-ed-grid">
-                <label>${t('Then')}<select data-f="next"><option value="">${t('End the talk')}</option>${lines.map((x, k) => `<option value="${esc(x.id)}" ${o.next === x.id ? 'selected' : ''}>${t('Go to line {n}', { n: k + 1 })}</option>`).join('')}</select></label>
+                <label>${t('Then')}<select data-f="next"><option value="">${t('End the talk')}</option>${[['fight','Conflict'], ['vanish','Vanish'], ['run','Run away']].map(([key, label]) => `<option value="@${key}" ${o.action === key ? 'selected' : ''}>${t(label)}</option>`).join('')}${lines.map((x, k) => `<option value="${esc(x.id)}" ${o.next === x.id ? 'selected' : ''}>${t('Go to line {n}', { n: k + 1 })}</option>`).join('')}</select></label>
                 <label>${t('Gives the player')}<select data-f="give">${options(ref(o.give))}</select></label>
                 <label>${t('Asks the player for')}<select data-f="take">${options(ref(o.take))}</select></label>
                 <label class="talk-ed-check"><input type="checkbox" data-f="once" ${o.once ? 'checked' : ''}> ${t('Once per player')}</label>
@@ -218,7 +219,11 @@ export function initTalk({ $, esc, send, toast, getState, mapView }) {
     if (f === 'text') return (line.text = e.target.value);
     const o = line.options[oi.dataset.opt];
     if (f === 'label') o.label = e.target.value;
-    if (f === 'next') o.next = e.target.value || null;
+    if (f === 'next') {
+      const value = e.target.value;
+      o.action = value.startsWith('@') ? value.slice(1) : null;
+      o.next = o.action ? null : value || null;
+    }
     if (f === 'once') o.once = e.target.checked;
     if (f === 'give' || f === 'take') {
       const [src, key] = e.target.value.split(':');

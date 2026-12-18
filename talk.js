@@ -4,6 +4,7 @@
 // both (a trade). A player starts a talk only by tapping the NPC while their own
 // token stands next to it (one square, diagonals count); walking away ends it.
 // Items move here on the server, through the same giveLoot the rest of the table uses.
+import { prepareDuel } from './conflict.js';
 import { GEAR, ARTIFACTS, SCRAP } from './items.js';
 import { tokenOnMap, sameFloor, activeSector, tokLevel, viewLevel } from './sectors.js';
 import { gap, isDealer } from './blackjack.js';
@@ -49,6 +50,7 @@ export function sanitizeTalk(raw) {
       return {
         id: optionId(o?.id, i, j),
         label: clean(o?.label, LABEL) || '…',
+        action: ['fight', 'vanish', 'run'].includes(o?.action) ? o.action : null,
         next: typeof o?.next === 'string' && o.next ? o.next : null,
         give,
         take,
@@ -60,7 +62,7 @@ export function sanitizeTalk(raw) {
   // unique line ids, then drop links to lines that are gone
   const seen = new Set();
   for (const l of lines) { while (seen.has(l.id)) l.id += 'x'; seen.add(l.id); }
-  for (const l of lines) for (const o of l.options) if (o.next && !seen.has(o.next)) o.next = null;
+  for (const l of lines) for (const o of l.options) if (o.action || (o.next && !seen.has(o.next))) o.next = null;
   const kept = lines.filter((l) => l.text || l.options.length);
   return kept.length ? { lines: kept } : null;
 }
@@ -78,11 +80,11 @@ const matches = (i, ref) => (i.src === ref.src && i.key === ref.key) || (!i.key 
 
 const said = (ref) => ref.pt || ref.name;
 
-export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, blackjack }) {
+export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, blackjack, depart }) {
   const mineOn = (room, pid) =>
     Object.values(room.tokens).filter((t) => t.owner === pid && tokenOnMap(room, t, activeSector(room) ? tokLevel(activeSector(room), t) : undefined));
   // next to the NPC, on the same floor
-  const near = (room, pid, npc) => tokenOnMap(room, npc, activeSector(room) ? tokLevel(activeSector(room), npc) : undefined) && mineOn(room, pid).some((t) => sameFloor(room, t, npc) && gap(t, npc) <= 1);
+  const neighbor = (room, pid, npc) => tokenOnMap(room, npc, activeSector(room) ? tokLevel(activeSector(room), npc) : undefined) && mineOn(room, pid).find((t) => sameFloor(room, t, npc) && gap(t, npc) <= 1);
   const end = (room, pid) => { if (room.talks) delete room.talks[pid]; };
   const log = (room, p, npc, text, args = {}) =>
     addLog(room, { type: 'system', text, args: { name: p.name, npc: npc.label, ...args } });
@@ -94,7 +96,7 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
     if (!isNpc(npc) || !tokenOnMap(room, npc, viewLevel(room, p)) || !tokenVisible(room, npc, p)) return { error: 'Nobody to talk to there.' };
     if (room.table?.fight) return { error: 'No time to talk in a fight.' };
     if (!mineOn(room, p.id).length) return { error: 'Put your token on the map first.' };
-    if (!near(room, p.id, npc)) return { error: 'Walk up next to {npc} to talk.', args: { npc: npc.label } };
+    if (!neighbor(room, p.id, npc)) return { error: 'Walk up next to {npc} to talk.', args: { npc: npc.label } };
     // El Tigre keeps his own table: the tap is what sits you down now
     if (isDealer(npc) && !npc.talk) {
       if (!room.table?.tiger) return { error: 'El Tigre desativado.' };
@@ -111,13 +113,17 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
   });
 
   on('talk:choose', {}, (room, p, { option }) => {
+    if (room.table?.fight) return { error: 'No time to talk in a fight.' };
     const c = room.talks?.[p.id];
     const npc = c && room.tokens[c.npc];
     const line = isNpc(npc) && lineOf(npc, c.line);
     if (!line) { end(room, p.id); broadcast(room); return { error: 'The talk is over.' }; }
-    if (!near(room, p.id, npc)) { end(room, p.id); broadcast(room); return { error: 'You walked away.' }; }
+    const player = neighbor(room, p.id, npc);
+    if (!player || !tokenVisible(room, npc, p)) { end(room, p.id); broadcast(room); return { error: 'You walked away.' }; }
     const o = line.options.find((x) => x.id === option);
     if (!o) return { error: 'Pick one of the answers.' };
+    const duel = o.action === 'fight' && prepareDuel(room, player, npc);
+    if (duel.error) return duel;
     const done = (npc.talkDone ||= {});
     if (o.once && done[o.id]?.includes(p.id)) {
       c.note = 'Already done.';
@@ -154,7 +160,13 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
     if (o.take && o.give) log(room, p, npc, '🗣 {name} traded {a} for {b} with {npc}.', { a: said(o.take), b: said(o.give) });
     else if (o.give) log(room, p, npc, '🗣 {npc} gave {b} to {name}.', { b: said(o.give) });
     else if (o.take) log(room, p, npc, '🗣 {name} gave {a} to {npc}.', { a: said(o.take) });
-    const next = o.next && lineOf(npc, o.next);
+    if (duel) {
+      addLog(room, { type: 'system', text: duel.start() });
+      room.talks = {};
+    } else if (o.action === 'vanish' || o.action === 'run') {
+      depart(room, npc, o.action);
+    }
+    const next = !o.action && o.next && lineOf(npc, o.next);
     if (next) Object.assign(c, { line: next.id, note: null, noteArgs: null, reply: o.label, replyAt: Date.now() });
     else end(room, p.id);
     broadcast(room);
@@ -185,7 +197,7 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
   function onMove(room) {
     for (const [pid, c] of Object.entries(room.talks || {})) {
       const npc = room.tokens[c.npc];
-      if (!isNpc(npc) || !near(room, pid, npc)) end(room, pid);
+      if (!isNpc(npc) || !neighbor(room, pid, npc)) end(room, pid);
     }
   }
 

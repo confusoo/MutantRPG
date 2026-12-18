@@ -108,6 +108,7 @@ export class MapView {
     const lightStarted = light && !this.state?.map.dynamicLight;
     const floorChange = !!state.sector && !!this.state?.sector &&
       this.state.sector.floors[this.state.sector.floor]?.level !== state.sector.floors[state.sector.floor]?.level;
+    if (floorChange || prevSector !== state.sector?.id || this.state?.code !== state.code) this.departures = [];
     const prevState = this.state;
     if (floorChange || state.sector?.id !== prevState?.sector?.id) {
       this.walker.cell = null;
@@ -336,6 +337,60 @@ export class MapView {
     const img = new Image();
     img.onload = () => { this.bg = img; this.fit(); };
     img.src = dataUrl;
+  }
+
+  // The server removes the NPC immediately. Keep a visual copy with no hitbox.
+  departures = [];
+  depart({ id, action }) {
+    const t = this.state?.tokens.find(t => t.id === id);
+    if (!t) return;
+    const { cols, rows } = this.state.map;
+    const exits = [
+      ['left', -t.size - 1 - t.x, 0], ['right', cols + 1 - t.x, 0],
+      ['up', 0, -t.size - 1 - t.y], ['down', 0, rows + 1 - t.y],
+    ];
+    const distance = ([, x, y]) => Math.hypot(x, y);
+    const exit = exits.sort((a, b) => distance(a) - distance(b))[0];
+    const [dir, dx, dy] = exit;
+    const run = action === 'run';
+    const duration = run ? Math.max(550, distance(exit) * 105) : 1500;
+    this.departures.push({ t: run ? { ...t, dir } : t, run, dx, dy, duration, start: performance.now() });
+    this.dirty = true;
+  }
+
+  drawDepartures(now) {
+    if (!this.departures.length) return;
+    const { ctx, g } = this;
+    this.departures = this.departures.filter(({ t, run, dx, dy, duration, start }) => {
+      const elapsed = now - start, k = elapsed / duration;
+      if (k >= 1) return false;
+      const s = t.size * g;
+      ctx.save();
+      if (run) {
+        const step = elapsed / 85;
+        const hop = Math.abs(Math.sin(step * Math.PI)) * s * 0.1;
+        this.drawToken(t, (t.x + dx * k) * g, (t.y + dy * k) * g - hop, s, 1 + Math.floor(step) % 2);
+      } else {
+        const x = t.x * g, y = t.y * g;
+        ctx.globalAlpha = Math.min(1, Math.max(0, 2 - k * 4));
+        this.drawToken(t, x, y, s);
+        ctx.globalAlpha = Math.sin(Math.PI * k);
+        for (let i = 0; i < 16; i++) {
+          const angle = i * 2.4 + k * 2;
+          const cx = x + s * (0.5 + Math.cos(angle) * (0.15 + k * 0.6));
+          const cy = y + s * (0.95 - k + Math.sin(angle) * 0.35);
+          const radius = s * (0.32 + k * 0.4);
+          const mist = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+          mist.addColorStop(0, i % 2 ? '#dfecffcf' : '#9970dcaa');
+          mist.addColorStop(1, '#7760ac00');
+          ctx.fillStyle = mist;
+          ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+        }
+      }
+      ctx.restore();
+      return true;
+    });
+    this.dirty = this.departures.length > 0 || this.dirty;
   }
 
   addPing(x, y, color) {
@@ -959,6 +1014,7 @@ export class MapView {
         else this.drawToken(t,x,y,g*t.size,foot,o);
       }
     }
+    this.drawDepartures(clock);
     this.vehicles?.over(ctx, g);
     this.tactics?.drawOver?.(ctx, g, this.cam.z);
     this.fx.drawOver(ctx, g, this.cam.z, clock);

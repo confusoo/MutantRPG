@@ -305,6 +305,39 @@ export function settleFight(r) {
   while (!standing.includes(f.active)) advance(r);
 }
 
+function beginFight(r, entries, scale) {
+  const m = r.table, c = r.campaign, i = c.init;
+  delete m.outcome;
+  const area = {
+    left: Math.max(0, Math.min(...entries.map(t => t.x)) - 4),
+    top: Math.max(0, Math.min(...entries.map(t => t.y)) - 4),
+    right: Math.min(r.map.cols, Math.max(...entries.map(t => t.x + (t.size || 1))) + 4),
+    bottom: Math.min(r.map.rows, Math.max(...entries.map(t => t.y + (t.size || 1))) + 4),
+  };
+  m.fight = { area, fled: [], turn: {}, scale: num(scale || 2, 2, 20), before: c.phase };
+  c.phase = 'combat';
+  i.list = initiative(
+    r,
+    entries.map((x) => ({ name: x.label, color: x.color, id: x.id })),
+  );
+  i.round = 1;
+  startRound(r, i.list);
+  return 'Iniciativa • ' + i.list.map((x) => x.name + ' ' + x.value).join(' → ');
+}
+
+// Validate before exchanging dialogue items. Only commit after the exchange succeeds.
+export function prepareDuel(room, player, npc) {
+  const m = room.table;
+  if (m.siege) return { error: 'Conclua a defesa da Arca.' };
+  if (Object.keys(m.jobs).length) return { error: 'Conclua os testes em andamento.' };
+  if (!room.sheets[player.owner] || [player, npc].some(t => t.hidden || !tokenOnMap(room, t)))
+    return { error: 'Os participantes precisam estar visíveis no andar ativo.' };
+  return { start() {
+    m.npc[npc.id] ||= blankSheet(npc.label);
+    return beginFight(room, [player, npc]);
+  } };
+}
+
 export function conflict(r, p, z) {
   const m = r.table,
     c = r.campaign,
@@ -369,22 +402,7 @@ export function conflict(r, p, z) {
     );
     fail(entries.length >= 2 && entries.length <= 30, 'Selecione ao menos dois participantes.');
     fail(!Object.keys(m.jobs).length, 'Conclua os testes em andamento.');
-    delete m.outcome;
-    const area = {
-      left: Math.max(0, Math.min(...entries.map(t => t.x)) - 4),
-      top: Math.max(0, Math.min(...entries.map(t => t.y)) - 4),
-      right: Math.min(r.map.cols, Math.max(...entries.map(t => t.x + (t.size || 1))) + 4),
-      bottom: Math.min(r.map.rows, Math.max(...entries.map(t => t.y + (t.size || 1))) + 4),
-    };
-    m.fight = { area, fled: [], turn: {}, scale: num(z.scale || 2, 2, 20), before: c.phase };
-    c.phase = 'combat';
-    i.list = initiative(
-      r,
-      entries.map((x) => ({ name: x.label, color: x.color, id: x.id })),
-    );
-    i.round = 1;
-    startRound(r, i.list);
-    return 'Iniciativa • ' + i.list.map((x) => x.name + ' ' + x.value).join(' → ');
+    return beginFight(r, entries, z.scale);
   }
   fail(f, 'Conflito encerrado.');
   fail(!Object.keys(m.jobs).length, 'Conclua o teste em andamento.');
