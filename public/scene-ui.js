@@ -124,6 +124,16 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
     }
   });
 
+  mapView.api.dropScene = (data, x, y) => {
+    if (data.preset) {
+      if (preset !== data.preset) opts.count = '';
+      preset = data.preset;
+      spawn(x,y);
+    } else {
+      const [w,h] = evKind === data.ev ? size() : [EVENTS[data.ev].size, EVENTS[data.ev].size];
+      send('scene:event', { kind:data.ev, x, y, w, h, hidden:opts.trap });
+    }
+  };
   function spawn(x, y) {
     const n = Number(opts.count) || FOES[preset].count;
     send('scene:spawn', { preset, count: n, x, y, name: opts.name, hidden: opts.hidden }).then((r) => {
@@ -160,7 +170,7 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
         Object.entries(FOES)
           .filter(([, f]) => f.kind === kind)
           .map(([k, f]) =>
-            `<button type="button" class="sc-card ${k === preset ? 'on' : ''}" data-preset="${k}">${iconSvg(f.icon, f.size > 2 ? 58 : f.size > 1 ? 50 : f.scale < 1 ? 32 : 40)}<b>${esc(f.label)}</b><small>${f.kind === 'boss' ? `chefe · ${f.size}×${f.size}` : f.size > 1 ? `${f.size}×${f.size} casas` : f.count > 1 ? `bando de ${f.count}` : '1 casa'}</small></button>`,
+            `<button type="button" class="sc-card ${k === preset ? 'on' : ''}" draggable="true" data-map-drag data-preset="${k}">${iconSvg(f.icon, f.size > 2 ? 58 : f.size > 1 ? 50 : f.scale < 1 ? 32 : 40)}<b>${esc(f.label)}</b><small>${f.kind === 'boss' ? `chefe · ${f.size}×${f.size}` : f.size > 1 ? `${f.size}×${f.size} casas` : f.count > 1 ? `bando de ${f.count}` : '1 casa'}</small></button>`,
           )
           .join('') +
         '</div>',
@@ -254,7 +264,7 @@ export function initScene({ $, esc, send, toast, getState, mapView, viewCenterCe
     const st = getState();
     const [w, h] = size();
     const kinds = Object.entries(EVENTS)
-      .map(([k, e]) => `<button type="button" class="sc-fx ${k === evKind ? 'on' : ''}" data-ev="${k}" title="${esc(e.text)}" style="--c:${e.color}">${iconImg(k, 24)}${esc(e.label)}</button>`)
+      .map(([k, e]) => `<button type="button" class="sc-fx ${k === evKind ? 'on' : ''}" draggable="true" data-map-drag data-ev="${k}" title="${esc(e.text)}" style="--c:${e.color}">${iconImg(k, 24)}${esc(e.label)}</button>`)
       .join('');
     const list = st.scene?.events || [];
     return `<section class="sc-box"><h3>Colocar no mapa</h3><div class="sc-grid fx">${kinds}</div>

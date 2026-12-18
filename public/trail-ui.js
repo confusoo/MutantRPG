@@ -2,6 +2,7 @@
 // Éden trail, the places' clocks and endings, and the threats against the Ark.
 // Server side: trail.js. Data comes on request (trail:get) and is refreshed
 // when the server says something changed (trail:changed).
+import { stamp } from './zone-art.js';
 const ROT = ['Oásis', 'Fraca', 'Forte', 'Foco'];
 const KNOWN = ['Oculto', 'Rumor', 'Explorado'];
 const STATUS = { hidden: 'Escondido', heard: 'Ouviram falar', found: 'Com o grupo' };
@@ -14,14 +15,51 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
       <div class="trail-body"></div>
     </aside>`);
   const panel = $('#trail'), body = panel.querySelector('.trail-body'), tabs = panel.querySelector('.trail-tabs');
-  let view = null, tab = 'map', sel = null;
+  let atExit = false, previousGate = '';
+  function departureHint() {
+    const d = getState().sector?.departure;
+    if (getState().isGM || !d) return '';
+    if (!d.ready) return '<p class="trail-hint">Para partir, atravesse a saída marcada no mapa local. Se for de veículo, embarque e dirija até a saída.</p>';
+    return `<section class="trail-box"><h3>Quer começar a viagem?</h3>
+      <p>${d.waiting.length ? 'Ainda precisam chegar à saída · '+d.waiting.map(esc).join(', ') : 'Escolha o destino do grupo e confira os custos.'}</p>
+      <button class="btn" data-tx="close">Agora não</button></section>`;
+  }
+  let selectedStamp = '', dragging = '', view = null, tab = 'map', sel = null;
 
-  const load = () => send('trail:get', {}).then((r) => { view = r?.view || null; render(); });
+  let seat = '';
+  const seatKey = () => getState().code + ':' + getState().me;
+  async function load() {
+    const key = seatKey();
+    const r = await send('trail:get', {});
+    if (key !== seatKey()) return;
+    seat = key;
+    view = r?.view || null;
+    render();
+  }
   socket.on('trail:changed', () => { if (!panel.hidden) load(); });
-  $('#trail-open').onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) load(); };
+  function open() {
+    if (seat !== seatKey()) { view = null; sel = null; body.innerHTML = ''; tabs.innerHTML = ''; }
+    panel.hidden = false;
+    tab = 'map';
+    selectedStamp = '';
+    load();
+  }
+  $('#trail-open').onclick = () => { if (panel.hidden) open(); else panel.hidden = true; };
+
+  function palette() {
+    return `<div class="tz-palette"><h3>Atlas da Zona</h3>
+      <p class="trail-hint">Arraste ou escolha uma arte e toque na grade para revelar. Casas ocupadas trocam de lugar. A posição define o custo da viagem.</p>
+      <div class="tz-list">${view.places.map(p => `<button draggable="true" data-stamp="${p.env}" aria-pressed="${selectedStamp === p.env}" title="${esc(p.name)}"><img draggable="false" alt="" src="${stamp(p.env)}">${esc(p.name)}</button>`).join('')}</div>
+    </div>`;
+  }
 
   function mapHtml() {
     const gm = getState().isGM;
+    if (view.locked) return `${atExit?'<h3>Quer começar a viagem?</h3>':''}<section class="trail-box tz-lock"><h3>Mapa da Zona</h3>
+      <p>Uma cópia para todo o grupo · ${view.price} bala</p>
+      <p>O mapa começa em branco. Cada nova descoberta fica registrada para todos.</p>
+      ${view.seller ? `<button class="btn on" data-tx="buy">Comprar de ${esc(view.seller)} · ${view.price} bala</button>` :
+      '<p class="trail-hint">Fique ao lado do Cronista Nilo ou da Cronista do Cofre, na Arca, e toque no cronista.</p>'}</section>`;
     let cells = '';
     for (let y = 0; y < view.rows; y++) for (let x = 0; x < view.cols; x++) {
       const k = `${x},${y}`, c = view.cells[k];
@@ -29,20 +67,24 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
       let label = '';
       if (c) {
         if (c.env === 'arca') cls.push('ark');
-        if (c.known === 2) cls.push('seen'); else if (c.known === 1) cls.push('rumor'); else cls.push('hid');
+        if (gm && !c.charted) cls.push('hid'); else if (c.known === 2) cls.push('seen'); else if (c.known === 1) cls.push('rumor'); else cls.push('hid');
         if (c.env && c.env === view.here) cls.push('here');
         if (c.centre) cls.push('centre');
         if (gm && c.rot !== undefined) cls.push('rot' + c.rot);
-        label = c.env === 'arca' ? '⌂' : c.centre && !c.env ? '✚' : c.known === 1 ? '?' : c.env ? '◆' : '';
-      } else cls.push('empty');
+        if (c.env && (gm || c.known === 2)) label = `<img draggable="false" alt="" src="${stamp(c.env)}">`;
+        if (c.known === 1) label += '<b>?</b>';
+        if (c.centre) label += '<i>✚</i>';
+      }
       if (sel === k) cls.push('sel');
-      cells += `<button class="${cls.join(' ')}" data-cell="${k}" title="${esc(c?.name || c?.centre || '')}">${label}</button>`;
+      const coord = String.fromCharCode(65 + x) + (y + 1);
+      const title = esc(coord + ' ' + (c?.name || c?.centre || ''));
+      cells += `<button class="${cls.join(' ')}" data-cell="${k}" title="${title}" aria-label="${title}" ${gm && c?.env ? `draggable="true" data-move="${c.env}"` : ''}>${label}</button>`;
     }
     const c = sel && view.cells[sel];
     let side = '<p class="trail-hint">Toque num setor.</p>';
     if (sel) {
       const [x, y] = sel.split(',').map(Number);
-      const title = c?.name || (c?.centre ? `Centro de Comando ${c.centre}` : `Setor ${String.fromCharCode(65 + x)}${y + 1}`);
+      const title = c?.name ? String.fromCharCode(65+x)+(y+1)+' · '+c.name : (c?.centre ? `Centro de Comando ${c.centre}` : `Setor ${String.fromCharCode(65 + x)}${y + 1}`);
       side = `<h3>${esc(title)}</h3>`;
       if (c?.centre && c?.name) side += `<p class="trail-centre">📻 Centro de Comando ${esc(c.centre)}</p>`;
       if (gm) {
@@ -50,7 +92,7 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
         side += `
           <label>Lugar <select data-f="env">${opts}</select></label>
           <label>Podridão <select data-f="rot">${ROT.map((n, i) => `<option value="${i}"${(c?.rot ?? 1) === i ? ' selected' : ''}>${i} · ${n}</option>`).join('')}</select></label>
-          <label>Jogadores veem <select data-f="known">${KNOWN.map((n, i) => `<option value="${i}"${(c?.known || 0) === i ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label>Jogadores veem <select data-f="known">${KNOWN.map((n, i) => `<option value="${i}"${(c?.charted ? c.known : 0) === i ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
           <label>Nota <input data-f="note" maxlength="80" value="${esc(c?.note || '')}"></label>
           ${c?.env ? `<button class="btn on" data-tx="go" data-env="${c.env}">Levar o grupo para lá</button>` : ''}`;
       } else if (c) {
@@ -58,9 +100,14 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
       }
     }
     if (c?.env && c.env !== view.here && !view.onRoad) side += `<div class="trail-go"><button class="btn on" data-jq="${c.env}">🛣 Viajar${gm ? ' (com custos)' : ''}</button><div class="trail-quote" data-quote="${c.env}"></div></div>`;
-    return `<div class="trail-map"><div class="tz-grid" style="grid-template-columns:repeat(${view.cols},1fr)">${cells}</div>
-      <div class="tz-side">${side}</div></div>
-      <p class="trail-legend">⌂ Arca · ◆ explorado · ? rumor · ✚ centro de comando${gm ? ' · cor = Podridão' : ''}</p>`;
+    const axis = (count, label) => Array.from({length:count}, (_,i) => `<span>${label(i)}</span>`).join('');
+    return `${departureHint()}<div class="trail-map"><div class="tz-paper">
+      <div class="tz-x">${axis(view.cols, i => String.fromCharCode(65+i))}</div>
+      <div class="tz-y">${axis(view.rows, i => i+1)}</div>
+      <div class="tz-grid" style="grid-template-columns:repeat(${view.cols},1fr)">${cells}</div></div>
+      <div class="tz-side"><div>${side}</div>${gm ? palette() : ''}</div></div>
+      <p class="trail-legend">${gm ? (view.purchased ? 'Mapa comprado' : 'Aguardando compra') + ' · arte apagada = oculto · ' : 'Mapa do grupo · '}? rumor · ✚ centro de comando · contorno verde = posição atual</p>`;
+
   }
 
   function edenHtml() {
@@ -108,16 +155,22 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
     const list = gm ? [['map', 'Mapa'], ['eden', 'Éden'], ['clocks', 'Relógios'], ['threats', 'Ameaças']] : [['map', 'Mapa da Zona']];
     if (!gm) tab = 'map';
     tabs.innerHTML = list.map(([k, n]) => `<button class="btn${tab === k ? ' on' : ''}" data-tab="${k}">${n}</button>`).join('');
+    panel.classList.toggle('has-chart', tab === 'map' && !view.locked);
+    const scroll = body.querySelector('.tz-list')?.scrollTop || 0;
     body.innerHTML = tab === 'eden' ? edenHtml() : tab === 'clocks' ? clocksHtml() : tab === 'threats' ? threatsHtml() : mapHtml();
+    const listBox = body.querySelector('.tz-list');
+    if (listBox) listBox.scrollTop = scroll;
   }
 
   // what the trip costs, before the group leaves
   function quoteTrip(env) {
     const box = panel.querySelector(`[data-quote="${env}"]`);
     send('journey:quote', { env }).then((r) => {
-      if (!box) return;
+      if (!box?.isConnected) return;
+      if (atExit) box.previousElementSibling.hidden = true;
       if (r?.error) { box.innerHTML = `<p class="trail-bad">${esc(r.error)}</p>`; return; }
       const q = r.quote, gm = getState().isGM;
+      const exit = getState().sector?.departure;
       const rows = [
         ...q.vehicles.map((v) => `🚗 ${esc(v.pt)} (${v.riders.map(esc).join(', ')}): ${v.fuel ? `${v.fuel} combustível` : `${v.rations} comida por pessoa`}`),
         ...q.walkers.map((w) => `🥾 ${esc(w.name)} a pé${w.grub != null ? `: ${w.grub} comida + ${w.water} água` : ''}`),
@@ -125,7 +178,7 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
       const mine = !gm && q.own && (q.own.grub || q.own.water) ? `<p><b>Seu custo:</b> ${q.own.grub} comida + ${q.own.water} água</p>` : '';
       box.innerHTML = `${mine}<p><b>${q.legs} trecho${q.legs > 1 ? 's' : ''}</b> até ${esc(q.toName)}. A pé custa 10 vezes mais.</p><ul>${rows.map((x) => `<li>${x}</li>`).join('')}</ul>
         ${q.problems.map((x) => `<p class="trail-bad">⚠ ${esc(x)}</p>`).join('')}
-        <div class="trail-row">${q.ok ? (gm ? `<button class="btn on" data-jgo="${env}" data-rev="${esc(q.rev)}">Partir</button>` : `<button class="btn on" data-jpropose="${env}">Solicitar viagem</button>`) : ''}${gm && !q.ok && !q.invalid?.length ? `<button class="btn" data-jgo="${env}" data-free="1" data-rev="${esc(q.rev)}">Partir assim mesmo (sem cobrar)</button>` : ''}</div>`;
+        <div class="trail-row">${q.ok ? (gm ? `<button class="btn on" data-jgo="${env}" data-rev="${esc(q.rev)}">Partir</button>` : `<button class="btn on" data-jgo="${env}" data-rev="${esc(q.rev)}" ${exit?.ready && !exit.waiting.length ? '' : 'disabled'}>Confirmar viagem do grupo</button>`) : ''}${gm && !q.ok && !q.invalid?.length ? `<button class="btn" data-jgo="${env}" data-free="1" data-rev="${esc(q.rev)}">Partir assim mesmo (sem cobrar)</button>` : ''}</div>`;
     });
   }
 
@@ -185,18 +238,65 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
     bar.innerHTML = `🛣 Estrada para <b>${esc(j.toName)}</b> · faltam ~${left} casas${st.isGM ? ' <button data-road="arrive">Chegar</button> <button data-road="cancel">Voltar</button>' : ''}`;
   }
   const act = (ev, data) => send(ev, data).then((r) => { if (r?.error) toast(r.error); return r; });
+  function place(env, cell) {
+    const [x,y] = cell.split(',').map(Number);
+    selectedStamp = '';
+    sel = cell;
+    act('trail:place', { env, x, y });
+  }
+  panel.addEventListener('dragstart', e => {
+    const source = e.target.closest('[draggable=true]');
+    if (!source || !getState().isGM) return;
+    dragging = source.dataset.stamp || source.dataset.move;
+    e.dataTransfer.setData('text/plain', dragging);
+  });
+  function clearDrop() {
+    panel.querySelector('.tz-drop')?.classList.remove('tz-drop');
+  }
+  panel.addEventListener('dragover', e => {
+    const cell = e.target.closest('[data-cell]');
+    if (!dragging || !cell) return;
+    e.preventDefault();
+    clearDrop();
+    cell.classList.add('tz-drop');
+  });
+  panel.addEventListener('dragend', () => { dragging = ''; clearDrop(); });
+  panel.addEventListener('drop', e => {
+    const cell = e.target.closest('[data-cell]');
+    if (!dragging || !cell) return;
+    e.preventDefault();
+    place(dragging, cell.dataset.cell);
+    dragging = '';
+    clearDrop();
+  });
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
     if (d.tx === 'close') panel.hidden = true;
     else if (d.tab) { tab = d.tab; render(); }
-    else if (d.cell) { sel = sel === d.cell ? null : d.cell; render(); }
+    else if (d.tx === 'buy') act('trail:buy', {});
+    else if (d.stamp) {
+      selectedStamp = selectedStamp === d.stamp ? '' : d.stamp;
+      for (const el of body.querySelectorAll('[data-stamp]')) el.setAttribute('aria-pressed', el.dataset.stamp === selectedStamp);
+    }
+    else if (d.cell && selectedStamp && getState().isGM) place(selectedStamp, d.cell);
+    else if (d.cell) {
+      sel = sel === d.cell ? null : d.cell;
+      render();
+      const env = view.cells[sel]?.env;
+      if (atExit && env && env !== view.here) quoteTrip(env);
+    }
     else if (d.tx === 'go') act('atlas:open', { env: d.env, open: true }).then((r) => r?.ok && toast('O grupo chegou.'));
     else if (d.jq) quoteTrip(d.jq);
-    else if (d.jgo) act('journey:go', { env: d.jgo, free: d.free === '1', rev: d.rev, tripKey: tripKey(d.jgo) }).then((r) => { if (r?.error) { if (r.changed) quoteTrip(d.jgo); } else panel.hidden = true; });
+    else if (d.jgo) {
+      b.disabled = true;
+      act('journey:go', { env:d.jgo, free:d.free==='1', rev:d.rev, tripKey:tripKey(d.jgo) }).then(r => {
+        if (r?.error) { b.disabled=false; quoteTrip(d.jgo); }
+        else { delete keys[d.jgo]; panel.hidden=true; }
+      });
+    }
 
-    else if (d.jpropose) act('journey:propose', { env: d.jpropose }).then((r) => { if (r?.error) toast(r.error); else { toast('Viagem solicitada ao Mestre.'); panel.hidden = true; } });
     else if (d.status) act('trail:artifact', { id: d.a, status: d.status });
     else if (d.clk) {
       const k = view.clocks[d.clk];
@@ -215,5 +315,26 @@ export function initTrail({ $, esc, send, toast, getState, socket }) {
       act('trail:cell', { x, y, [d.f]: d.f === 'rot' || d.f === 'known' ? Number(el.value) : el.value });
     }
   });
-  return { update: () => { roadBar(); pollTrips(); if (!panel.hidden && view && getState().isGM !== (view.trail !== undefined)) load(); } };
+  function update() {
+    const st = getState(), exit = st.sector?.departure;
+    const ready = !st.isGM && !!exit?.ready;
+    const key = JSON.stringify([seatKey(),st.sector?.id,ready,exit?.waiting]);
+    const entered = ready && !atExit;
+    const changed = key !== previousGate;
+    previousGate = key;
+    atExit = ready;
+    if (entered) { sel=null; body.scrollTop=0; open(); }
+    else if (st.sector?.journey && !st.isGM && changed) panel.hidden=true;
+    else if (changed && !panel.hidden && view && !st.isGM) {
+      render();
+      const env = view.cells[sel]?.env;
+      if (ready && env && env!==view.here) quoteTrip(env);
+    }
+    roadBar();
+    pollTrips();
+    if (panel.hidden || !view) return;
+    if (seat !== seatKey()) { panel.hidden = true; return; }
+    if (view.locked || getState().isGM !== !!view.trail) load();
+  }
+  return { open, update };
 }

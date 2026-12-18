@@ -44,3 +44,25 @@ test('opening a place puts its people on the map, foes with their numbers', () =
   assert.ok(toks.every((t) => t.sector === 'sec1'));
   assert.ok(toks.some((t) => t.level === -1), 'someone waits on the deck below');
 });
+
+test('Tssarah accepts the trade reply sent by the player from an existing map', async () => {
+  const { registerTalk, talkView } = await import('../talk.js');
+  const { talk } = loadAtlasSector('cz_saurios').npcs.find(n => n.label === 'Matriarca Tssarah');
+  const player = { id: 'p' };
+  const room = { map: {}, sheets: {}, tokens: {
+    npc: { id: 'npc', x: 0, y: 0, size: 3, talk },
+    hero: { owner: player.id, x: 3, y: 1, size: 1 },
+  } };
+  const handlers = {};
+  registerTalk((name, _, fn) => { handlers[name] = fn; }, { broadcast() {}, tokenVisible: () => true });
+  assert.ok(handlers['talk:open'](room, player, { id: 'npc' }).ok);
+  const view = () => talkView(room, player, () => true).mine;
+  const options = view().options;
+  assert.equal(new Set(options.map(o => o.id)).size, 3);
+  assert.equal(options[1].label, 'Queremos trocar coisas.');
+  const choose = option => handlers['talk:choose'](room, player, { option });
+  assert.ok(choose('invalid').error);
+  assert.ok(choose(String(options[1].id)).ok);
+  assert.match(view().text, /Peixe seco por sucata/);
+  assert.ok(choose(view().options.at(-1).id).ended);
+});

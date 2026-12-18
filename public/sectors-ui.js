@@ -1,5 +1,6 @@
 // GM panel for Zone sectors: generate pixel-art sector maps, switch the table
 // between them as the group advances, paint tiles and hide finds.
+import { findCard } from './spots.js';
 import { TILE_INFO, tileSwatch, itemIcon } from './tiles.js';
 import { t, addPT, onLang } from './i18n.js';
 
@@ -178,7 +179,8 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     <input id="atlas-q" class="atlas-q" type="search" placeholder="Buscar local ou marco…" autocomplete="off" />
     <div class="row atlas-filter">${[['all', 'Todos'], ['env', 'Ambientes'], ['special', 'Especiais'], ['arc', 'Compêndio I'], ['here', 'Na campanha']]
       .map(([k, n]) => `<button class="btn ${k === atlasFilter ? 'on' : ''}" data-sg="atlas-filter" data-f="${k}">${n}</button>`).join('')}</div>
-    <p class="muted">Mapas permanentes, iguais em toda campanha. Posicione os espólios com a ferramenta ◆. Suas alterações ficam salvas nesta mesa.</p>
+    <p class="muted">O terreno é fixo. Reabrir um local mantém os achados, personagens e edições desta mesa.</p>
+    <label><input id="atlas-stock" type="checkbox" checked /> Sortear achados e figurante em locais novos</label>
     <div id="atlas-cards" class="atlas-cards"></div>
     <ul id="sg-list" class="sector-list"></ul>
     <div class="row"><button id="sg-prev" class="btn">${t('◀ Previous')}</button><button id="sg-next" class="btn primary">${t('Next sector ▶')}</button><button id="sg-free" class="btn">${t('Free map (image)')}</button></div>
@@ -210,7 +212,7 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     if (!b) return;
     const id = b.dataset.id;
     const act = b.dataset.sg;
-    if (act === 'atlas-open') { send('atlas:open', { env: b.dataset.env, open: true }).then((r) => r?.error && toast(r.error)); return; }
+    if (act === 'atlas-open') { send('atlas:open', { env: b.dataset.env, open: true, stock: $('#atlas-stock').checked }).then((r) => r?.error && toast(r.error)); return; }
     if (act === 'atlas-filter') { atlasFilter = b.dataset.f; card.querySelectorAll('.atlas-filter .btn').forEach((x) => x.classList.toggle('on', x === b)); renderAtlas(); return; }
     if (act === 'landmark') { mapView.focusCell(Number(b.dataset.x), Number(b.dataset.y)); return; }
     if (act === 'minimap') {
@@ -262,6 +264,9 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
     else if (act === 'goto') {
       const it = S().sector.items.find((x) => x.id === id);
       if (it) { centerOn(it.x, it.y); mapView.addPing(it.x + 0.5, it.y + 0.5, '#f2c14e'); }
+    } else if (act === 'inspect-find') {
+      const item = S().sector.items.find(i => i.id === id);
+      if (item) { centerOn(item.x, item.y); mapView.api.spot(findCard(item)); }
     } else if (act === 'rename') {
       const it = S().sector.items.find((x) => x.id === id);
       const name = it && prompt(t('Rename'), it.name);
@@ -403,18 +408,19 @@ export function initSectors({ $, $$, esc, send, toast, mapView, getState, setToo
       <p class="muted">${sec.templateId?'Andares permanentes. Cada piso conserva os seus espólios e a exploração.':t('Floors')}</p>
       <h4>${t('Hidden finds')} <span class="muted">${found}/${sec.items.length} ${t('found')}${floorNow ? ` · ${esc(floorNow)}` : ''}</span></h4>
       <p class="muted">${t('Pick a kind, then use the ◆ tool and click the map to hide it. Players find it by moving a token next to it.')}</p>
-      <div class="row kinds">${KINDS.map(([k, n]) => `<button class="btn ${k === itemKind ? 'on' : ''}" data-sg="kind" data-kind="${k}"><img src="${icon(k)}" alt="" class="px" /> ${t(n)}</button>`).join('')}</div>
+      <div class="row kinds">${KINDS.map(([k, n]) => `<button class="btn ${k === itemKind ? 'on' : ''}" draggable="true" data-map-drag data-sg="kind" data-kind="${k}"><img src="${icon(k)}" alt="" class="px" /> ${t(n)}</button>`).join('')}</div>
       <ul class="find-list">${sec.items.map((it) => `<li class="${it.found ? 'found' : ''} ${it.id === selectedItem ? 'sel' : ''}">
           <img src="${icon(it.kind)}" alt="" class="px" />
-          <span class="grow">${esc(it.name)} <span class="muted">(${it.x},${it.y})</span><br><span class="muted">${t((KINDS.find(([k]) => k === it.kind) || [, 'Marker'])[1])} · ${it.found ? '👁 visível aos jogadores' : '🔒 escondido'}${floorNow ? ` · ${esc(floorNow)}` : ''}</span>${it.note ? `<br><span class="muted">${esc(it.note)}</span>` : ''}</span>
+          <span class="grow">${esc(sec.spotTitles?.['item:' + it.id] || it.name)} <span class="muted">(${it.x},${it.y})</span><br><span class="muted">${t((KINDS.find(([k]) => k === it.kind) || [, 'Marker'])[1])} · ${it.found ? '👁 visível aos jogadores' : '🔒 escondido'}${floorNow ? ` · ${esc(floorNow)}` : ''}</span>${it.note ? `<br><span class="muted">${esc(it.note)}</span>` : ''}</span>
           <button class="btn" data-sg="goto" data-id="${it.id}" title="${t('Show on map')}">◎</button>
+          <button class="btn" data-sg="inspect-find" data-id="${it.id}" title="Editar texto e diálogo">💬 Texto</button>
           <button class="btn" data-sg="rename" data-id="${it.id}" title="${t('Rename')}">✎</button>
           <button class="btn" data-sg="note" data-id="${it.id}" title="${t('GM note')}">🗒</button>
           <button class="btn" data-sg="found" data-id="${it.id}" data-v="${it.found ? 0 : 1}">${it.found ? t('Hidden') : t('Found')}</button>
           <button class="btn" data-sg="rm" data-id="${it.id}" title="${t('Remove')}">✕</button></li>`).join('')}</ul>
       <h4>${t('Brush')}</h4>
       <p class="muted">${t('Pick a tile, then use the 🖌 tool and drag on the map.')}</p>
-      <div class="palette">${TILE_INFO.map(([ch, n]) => `<button class="sw ${ch === mapView.brush ? 'on' : ''}" data-sg="tile" data-tile="${esc(ch)}" title="${esc(t(n === 'Brush' ? 'Brush ' : n))}"><img src="${swatch(ch)}" alt="${esc(n)}" class="px" /></button>`).join('')}</div>`;
+      <div class="palette">${TILE_INFO.map(([ch, n]) => `<button class="sw ${ch === mapView.brush ? 'on' : ''}" draggable="true" data-map-drag data-sg="tile" data-tile="${esc(ch)}" title="${esc(t(n === 'Brush' ? 'Brush ' : n))}"><img src="${swatch(ch)}" alt="${esc(n)}" class="px" /></button>`).join('')}</div>`;
     // an Arca saved before the atlas has fixed floors too: no add/remove buttons
     if (sec.env === 'arca' && !sec.templateId) {
       const add = cur.querySelector('[data-sg=fl-up]')?.parentElement;

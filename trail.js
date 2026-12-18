@@ -10,8 +10,9 @@
 // - threats against the Ark and the D66 events, one problem per session.
 // All wording is this table's own; names follow the book.
 import { LORE } from './zone-lore.js';
-import { ENVIRONMENTS, activeSector, sectorHooks } from './sectors.js';
-import { d6, grow, dayHooks } from './mesa-core.js';
+import { ENVIRONMENTS, activeSector, sectorHooks, tokenOnMap, tokenVisible, viewLevel } from './sectors.js';
+import { gap } from './public/tactics.js';
+import { change, d6, grow, dayHooks } from './mesa-core.js';
 import { readFileSync, existsSync } from 'node:fs';
 
 export const COLS = 11, ROWS = 9;
@@ -169,6 +170,7 @@ export const nameOf = (env) => LORE[env]?.name || ENVIRONMENTS[env]?.name || env
 // learn about a place: 1 = heard of it (a "?" on the players' map), 2 = been there
 function learn(c, env, level) {
   const hit = cellOf(c, env);
+  if (hit && c.zone.purchased) hit[1].charted = true;
   if (hit && (hit[1].known || 0) < level) hit[1].known = level;
 }
 
@@ -197,22 +199,35 @@ export function tickClocks(room, log) {
 }
 
 // what a player may see of the Zone map: explored and rumoured sectors only
+const MAP_PRICE = 1;
+
+function nearbyChronicler(room, p) {
+  const level = viewLevel(room, p);
+  const tokens = Object.values(room.tokens).filter(t => tokenOnMap(room, t, level));
+  return tokens.find(n => !n.owner && !n.handler && ['scribe', 'archivist', 'chronicler'].includes(n.icon)
+    && tokenVisible(room, n, p) && tokens.some(t => t.owner === p.id && !t.veh && gap(t, n) <= 1));
+}
+
 export function zoneView(room, isGM) {
   const c = ensureTrail(room);
+  if (!isGM && !c.zone.purchased) return { locked: true, price: MAP_PRICE, cells: {} };
   const s = room.map ? activeSector(room) : null;
   const here = s?.journey ? null : s?.templateId || s?.env;
   const cells = {};
   for (const [k, v] of Object.entries(c.zone.cells)) {
     if (isGM) { cells[k] = { ...v, name: v.env ? nameOf(v.env) : '' }; continue; }
     const centre = v.centre && c.trail.toca.status === 'found' ? (v.centre === 'Delta' && c.trail.camera.status === 'found' ? 'Delta · Éden' : v.centre) : undefined;
-    if (!v.known && !centre) continue;
+    if (!v.charted || !v.known) {
+      if (centre) cells[k] = { known: 0, centre };
+      continue;
+    }
     cells[k] = { known: v.known || 0, rot: v.known === 2 ? v.rot : undefined, name: v.known && v.env ? nameOf(v.env) : '', env: v.known && v.env ? v.env : undefined, centre, note: v.note };
   }
   const out = { cols: COLS, rows: ROWS, cells, here, onRoad: !!s?.journey };
   if (!isGM) return out;
   const clocks = Object.fromEntries(Object.entries(c.clocks).map(([env, k]) => [env, { ...k, label: CLOCKS[env]?.label, days: CLOCKS[env]?.days, name: nameOf(env) }]));
   return {
-    ...out,
+    ...out, purchased: !!c.zone.purchased,
     trail: Object.fromEntries(Object.entries(c.trail).map(([k, v]) => [k, { ...v, ...ARTIFACTS[k], whereName: nameOf(v.where) }])),
     clocks, clockDefs: CLOCKS, outcomes: OUTCOMES, applied: c.outcomes,
     threats: { ...c.threats, list: THREATS }, places: Object.keys(PLACES).filter((e) => LORE[e] || e === 'arca').map((e) => ({ env: e, name: nameOf(e) })),
@@ -233,7 +248,42 @@ export function registerTrail(on, { broadcast, addLog, emitRoom }) {
     dayHooks.push((room) => tickClocks(room, log(room)));
   }
 
-  on('trail:get', {}, (room, p) => ({ view: zoneView(room, p.isGM) }));
+  on('trail:get', {}, (room, p) => {
+    const view = zoneView(room, p.isGM);
+    if (view.locked) view.seller = nearbyChronicler(room, p)?.label;
+    return { view };
+  });
+
+  on('trail:buy', {}, (room, p) => {
+    const { zone } = ensureTrail(room);
+    if (zone.purchased) return { error: 'O grupo já tem o mapa.' };
+    if (p.isGM || room.table?.fight || !nearbyChronicler(room, p))
+      return { error: 'Aproxime-se de um cronista fora de combate.' };
+    const sheet = room.sheets[p.id];
+    if (!(sheet?.res?.bullets >= MAP_PRICE)) return { error: 'Você precisa de uma bala.' };
+    change(sheet, 'bullets', -MAP_PRICE);
+    zone.purchased = true;
+    log(room)(`${p.name} comprou o mapa da Zona para o grupo por ${MAP_PRICE} bala.`);
+    changed(room);
+    return { ok: true };
+  });
+
+  // Moving a stamp preserves both locations, their notes and travel coordinates.
+  on('trail:place', { gm: true }, (room, _p, { env, x, y }) => {
+    if (!Object.hasOwn(PLACES, env) || !Number.isInteger(x) || !Number.isInteger(y)
+      || x < 0 || x >= COLS || y < 0 || y >= ROWS) return { error: 'Setor inválido.' };
+    const c = ensureTrail(room), cells = c.zone.cells, dest = key(x, y);
+    const [from, place] = cellOf(c, env) || [null, { env, rot: ROT[env] }];
+    if (from !== dest) {
+      if (!from && cells[dest]?.env) return { error: 'Escolha uma casa livre.' };
+      if (from && cells[dest]) cells[from] = cells[dest];
+      else if (from) delete cells[from];
+      if (!from && cells[dest]) Object.assign(place, cells[dest]);
+    }
+    cells[dest] = { ...place, known: 2, charted: true };
+    changed(room);
+    return { ok: true };
+  });
 
   // the GM edits one sector of the map
   on('trail:cell', { gm: true }, (room, _p, o = {}) => {
@@ -242,12 +292,15 @@ export function registerTrail(on, { broadcast, addLog, emitRoom }) {
     if (!(o.x >= 0 && o.x < COLS && o.y >= 0 && o.y < ROWS)) return { error: 'Fora do mapa.' };
     const cell = (c.zone.cells[k] ||= { rot: 1, known: 0 });
     if (o.env !== undefined) {
-      if (o.env && !LORE[o.env] && o.env !== 'arca') return { error: 'Lugar desconhecido.' };
+      if (o.env && !Object.hasOwn(PLACES, o.env)) return { error: 'Lugar desconhecido.' };
       if (o.env) for (const v of Object.values(c.zone.cells)) if (v.env === o.env) delete v.env;
       if (o.env) cell.env = o.env; else delete cell.env;
     }
     if (o.rot !== undefined) cell.rot = Math.max(0, Math.min(3, Math.trunc(o.rot)));
-    if (o.known !== undefined) cell.known = Math.max(0, Math.min(2, Math.trunc(o.known)));
+    if (o.known !== undefined) {
+      cell.known = Math.max(0, Math.min(2, Math.trunc(o.known)));
+      cell.charted = !!cell.known;
+    }
     if (o.note !== undefined) cell.note = String(o.note).slice(0, 80);
     changed(room);
     return { ok: true };

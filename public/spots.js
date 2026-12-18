@@ -29,6 +29,11 @@ export function spotList(details, { camp: isCamp = false, tiles = '', cols = 0 }
   return out;
 }
 
+// A find is inspectable once discovered. GM notes never become its description.
+export function findCard(it) {
+  return { id: 'item:' + it.id, x: it.x, y: it.y, w: 1, h: 1, look: { t: it.name } };
+}
+
 // whole cells a spot covers
 export function cellBox(r) {
   const x0 = Math.floor(r.x + 0.001), y0 = Math.floor(r.y + 0.001);

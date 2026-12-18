@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 900" preserveAspectRatio="none">
+ <defs>
+  <radialGradient id="wash"><stop stop-color="#f2e7ca"/><stop offset=".76" stop-color="#dfd0ac"/><stop offset="1" stop-color="#b39e72"/></radialGradient>
+  <filter id="fibres"><feTurbulence type="fractalNoise" baseFrequency=".014 .019" numOctaves="6" seed="41"/><feColorMatrix type="saturate" values="0"/></filter>
+  <filter id="edge"><feTurbulence baseFrequency=".018" numOctaves="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="29"/></filter>
+  <pattern id="crease" width="275" height="300" patternUnits="userSpaceOnUse"><path d="M0 300V0H275" fill="none" stroke="#fff9dc" stroke-width="8"/><path d="M275 0V300H0" fill="none" stroke="#736343" stroke-width="8"/></pattern>
+  <path id="river" d="M-20 669Q43 692 100 610T213 582Q270 626 298 534T370 503Q426 546 457 458T559 436Q629 485 680 423T796 405Q846 438 887 393T999 421L1120 540"/>
+ </defs>
+ <rect width="1100" height="900" fill="url(#wash)"/>
+ <g fill="none" stroke="#938864" opacity=".37" stroke-width="2" filter="url(#edge)">
+  <path id="a" d="M-30 135Q134 219 265 110T506 28M585 920Q563 762 737 724T1001 590L1130 645M41 913Q203 768 110 710T-50 810M736 -10Q840 131 979 111T1134 182"/>
+  <use href="#a" y="12"/><use href="#a" y="26"/><use href="#a" y="42"/><use href="#a" y="65"/>
+ </g>
+ <g fill="none" filter="url(#edge)" opacity=".8">
+  <use href="#river" stroke="#464634" stroke-width="18"/><use href="#river" stroke="#547b74" stroke-width="14"/>
+  <path d="M350 486Q307 330 455 290T486 -10M876 401Q904 284 1067 240L1110 194" stroke="#547b74" stroke-width="7"/>
+ </g>
+ <rect width="1100" height="900" filter="url(#fibres)" opacity=".46" style="mix-blend-mode:multiply"/>
+ <rect width="1100" height="900" fill="url(#crease)" opacity=".19"/>
+ <g transform="translate(1010 100)" fill="#443b2d" opacity=".76">
+  <circle r="45" stroke="#443b2d" stroke-width="2" fill="none"/><circle r="39" stroke="#443b2d" stroke-dasharray="2 5" fill="none"/>
+  <path id="needle" d="M0 -62L10 0H-10Z M0 -52V-2H7Z" fill-rule="evenodd"/>
+  <use href="#needle" transform="rotate(90)"/><use href="#needle" transform="rotate(180)"/><use href="#needle" transform="rotate(270)"/>
+  <text y="-66" text-anchor="middle" font-family="serif" font-size="24">N</text>
+ </g>
+</svg>

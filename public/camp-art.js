@@ -1,3 +1,4 @@
+import { silhouette } from './exploration.js';
 import { drawArena, dressCamp } from './camp-life.js';
 import { camp, dimensions, propWidth, propShown } from './camp.js';
 export { propWidth };
@@ -542,6 +543,10 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
       }
     }
   dressCamp(ctx, tiles, cols, brush, seeded, hash);
+  forGarlands(tiles, cols, (left,right) => garland(b,left,right));
+}
+
+function forGarlands(tiles,cols,paint) {
   const stalls = camp.filter((p) => p.kind === 'stall' && tiles[p.y * cols + p.x] === p.tile);
   for (const [a, bx] of [
     [56, 64],
@@ -550,7 +555,7 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
   ]) {
     const left = stalls.find((p) => p.x === a),
       right = stalls.find((p) => p.x === bx);
-    if (left && right) garland(b, left, right);
+    if (left && right) paint(left,right);
   }
 }
 
@@ -558,7 +563,11 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
 // The projected size is in cells, using the same transform as the tokens.
 export function campLayer(tiles, cols, seeded, hash) {
   const arenaFloor = drawArena(brush, seeded);
-  const props = [];
+  const props = [], masks = [];
+  forGarlands(tiles,cols,(a,b) => {
+    masks.push(silhouette(a.x,Math.min(a.y,b.y)-4,b.x-a.x+2,Math.abs(a.y-b.y)+7,Infinity,
+      ctx => garland(brush(ctx,seeded(88)),a,b)));
+  });
   for (const prop of camp) {
     const { x, y, tile, kind, variant } = prop;
     if (!propShown(prop, tiles, cols)) continue;
@@ -574,8 +583,9 @@ export function campLayer(tiles, cols, seeded, hash) {
     else details(p, kind);
     const scale = propWidth(prop) / dimensions[kind][0];
     props.push({ sprite, left: x + 0.5 - 56 * scale, top: y + 13 / 16 - 68 * scale, scale });
+    masks.push({...props.at(-1), w:112*scale, h:80*scale, depth:kind==='line'?Infinity:y+1});
   }
-  return (ctx, cell, view) => {
+  const layer = (ctx, cell, view) => {
     arenaFloor(ctx, cell);
     for (const { sprite, left, top, scale } of props) {
       // off screen: skip (the camp has a few hundred of these)
@@ -583,4 +593,6 @@ export function campLayer(tiles, cols, seeded, hash) {
       ctx.drawImage(sprite, left * cell, top * cell, sprite.width * scale * cell, sprite.height * scale * cell);
     }
   };
+  layer.masks = masks;
+  return layer;
 }

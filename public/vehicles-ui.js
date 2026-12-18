@@ -32,6 +32,7 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
   const rev = new Map(); // vehicle id -> how hard it is working (0..1)
   const lastEmit = new Map();
   const S = () => getState();
+  view.api.dropVehicle = (kind,x,y) => mesa({ act:'spawn', kind, x, y });
 
   const mesa = (z) => send('mesa', { op: 'vehicle', seq: S().table.seq, ...z });
 
@@ -415,6 +416,8 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
       const driving = inside && s.driver === my.id;
       html += card(v);
       const row = [];
+      if ((driving || S0.isGM) && d.motor && s.kind !== 'steamcar')
+        row.push(btn('lights',s.lights === false ? 'Ligar faróis' : 'Apagar faróis','title="Os faróis acendem com o motor ligado"'));
       if (inside) {
         if (driving && d.motor) row.push(btn('engine', s.engine ? '⏻ Desligar' : '⏻ Ligar motor', '', s.engine ? '' : 'hot'));
         if (!s.driver) row.push(btn('wheel', '☸ Assumir volante', '', 'hot'));
@@ -444,7 +447,9 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
           ${btn('damage', '−1 dano', 'data-n="1"')}${btn('damage', '−3 dano', 'data-n="3"')}
           ${btn('fix', '🔧 Consertar')}
           ${d.motor ? btn('fuel', '⛽ +1', 'data-n="1"') + btn('fuel', '⛽ −1', 'data-n="-1"') : ''}
-          ${d.motor ? btn('engine', s.engine ? '⏻ Desligar' : '⏻ Ligar') : ''}
+          ${!driving && d.motor ? btn('engine', s.engine ? '⏻ Desligar motor' : '⏻ Ligar motor') : ''}
+          ${!driving ? btn('horn',d.motor ? '📯 Buzina' : '🔔 Sino') : ''}
+          ${btn('pilot','Assumir controle','title="Dirigir com as setas ou WASD sem trocar os passageiros"')}
           ${btn('remove', '🗑 Tirar do mapa')}
         </div>`;
       }
@@ -456,7 +461,7 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
     if (S0.isGM) {
       html += gmOpen
         ? `<div class="vd-row vd-spawn"><span class="vd-hint">Trazer veículo para o centro da tela:</span>${Object.entries(VEHICLES)
-            .map(([k, d]) => `<button type="button" class="vd-btn" data-act="spawn" data-kind="${k}" title="${esc(d.note)}"><img class="vd-mini" src="${iconUrl(k)}" alt="" /> ${esc(d.pt)}</button>`)
+            .map(([k, d]) => `<button type="button" class="vd-btn" draggable="true" data-map-drag data-act="spawn" data-kind="${k}" title="${esc(d.note)}"><img class="vd-mini" src="${iconUrl(k)}" alt="" /> ${esc(d.pt)}</button>`)
             .join('')}${btn('gm', 'Fechar')}</div>`
         : `<div class="vd-row">${btn('gm', '🚗 Veículos')}</div>`;
     }
@@ -494,6 +499,10 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
     }
     if (act === 'park') return mesa({ act: 'park', item: b.dataset.item });
     if (!v) return;
+    if (act === 'pilot' && S0.isGM) {
+      view.walker.pilot = v.id;
+      return toast('Controle de '+v.label+' · use WASD ou as setas.');
+    }
     if (act === 'flee') return send('mesa', { op: 'check', kind: 'flee', seq: S0.table.seq });
     if (act === 'ram') return send('mesa', { op: 'attack', kind: 'ram', to: b.dataset.to, seq: S0.table.seq });
     if (act === 'damage') return mesa({ act: 'damage', id: v.id, n: Number(b.dataset.n) });

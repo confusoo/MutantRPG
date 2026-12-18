@@ -284,3 +284,25 @@ test('a flashlight in hand lights further the way the mutant faces', async () =>
   room.sheets.p.items[0].slot = '';
   assert.equal(currentLight(room, { id: 'p', isGM: false })['10,1'], undefined, 'put away: only the round light');
 });
+
+test('GM controls a car without a character, lights obey the driver, cars cannot talk', async () => {
+  const {beam} = await import('../public/vehicles-data.js');
+  const {isNpc} = await import('../talk.js');
+  const {r,car,only} = game();
+  car('spawn','gm',{kind:'car',x:5,y:5,fuel:2});
+  const {id,x,y} = only('car');
+  assert.equal(isNpc(r.tokens[id]),false);
+  car('engine','gm',{id});
+  assert.ok(beam(r.tokens[id]));
+  car('lights','gm',{id});
+  assert.equal(beam(r.tokens[id]),null);
+  assert.ok(r.tokens[id].veh.engine);
+  assert.throws(()=>car('lights','b',{id}),/dirige/);
+  Object.assign(r.tokens.a,{x:x-1,y});
+  car('board','a',{id});
+  car('lights','a',{id});
+  assert.ok(beam(r.tokens[id]));
+  car('engine','gm',{id});
+  assert.equal(beam(r.tokens[id]),null);
+  assert.equal(r.tokens[id].veh.driver,'a');
+});

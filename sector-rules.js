@@ -1,7 +1,8 @@
 // Movement and sight rules for sector maps, shared by the server (authority)
 // and the browser (previews). Pure functions over a sector's tile string:
 // one character per cell, row by row (see sectors.js / public/tiles.js).
-import { campSolids } from './public/camp.js';
+import { SUB, subHalf } from './public/hull.js';
+import { campSolids, campSightObjects } from './public/camp.js';
 
 // walls, fences, bedrock, deep water and open air can't be walked through;
 // nor can barrels 'y', sandbags 'n', power poles 'E', sinkholes 'O',
@@ -181,10 +182,49 @@ export function checkMove(tiles, cols, rows, tok, x, y, max) {
   return { error: 'There is no way through: walls block every path.' };
 }
 
+// Keep each painted object distinct, even where two solid footprints touch.
+// Ordinary walls have no owner. Explicit GM walls always take precedence.
+export function sightObjects(s) {
+  if (!s) return null;
+  const { cols, rows, tiles } = s;
+  const owners = new Map();
+  const mark = (x, y, owner) => {
+    if (x >= 0 && x < cols && y >= 0 && y < rows) owners.set(y * cols + x, owner);
+  };
+  if (campGround(s)) campSightObjects(tiles, cols, mark);
+  for (const d of s.details || []) {
+    if (d.w === 1 && d.h === 1) continue;
+    for (let y = d.y; y < d.y + d.h; y++)
+      for (let x = d.x; x < d.x + d.w; x++)
+        if (tiles[y * cols + x] === 'J') mark(x, y, d);
+  }
+  const level = s.floors?.[s.floor]?.level ?? 0;
+  if (level === 0 && s.templateId === 'cz_saurios') {
+    for (let x = SUB.x0; x <= SUB.x1; x++) {
+      const h = subHalf(x, 5);
+      for (let y = SUB.cy - h; y <= SUB.cy + h; y++) mark(x, y, SUB);
+    }
+    for (let x = 40; x <= 45; x++)
+      for (let y = 38; y <= 48; y++)
+        if (tiles[y * cols + x] === 'U') mark(x, y, SUB);
+  }
+  for (const a of s.anim || []) {
+    if (a.kind !== 'eggshine' || (a.level || 0) !== level) continue;
+    for (let y = a.y; y < a.y + a.h; y++)
+      for (let x = a.x; x < a.x + a.w; x++)
+        if (tiles[y * cols + x] === '#') mark(x, y, a);
+  }
+  for (const [key, value] of Object.entries(s.walls || {})) {
+    const [x, y] = key.split(',').map(Number);
+    if (value === 'b') owners.delete(y * cols + x);
+  }
+  return owners;
+}
+
 // What a token sees: cells in `clear` radius are seen well, cells out to `dim`
 // are barely seen. Walls stop the view; the wall itself is seen.
 // Returns { clear: [keys], dim: [keys] }.
-export function sight(tiles, cols, rows, tok, clear, dim) {
+export function sight(tiles, cols, rows, tok, clear, dim, owners) {
   const size = tok.size || 1;
   const cx = tok.x + (size - 1) / 2, cy = tok.y + (size - 1) / 2;
   const R = Math.max(clear, dim);
@@ -194,17 +234,23 @@ export function sight(tiles, cols, rows, tok, clear, dim) {
       if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
       const d = Math.hypot(x - cx, y - cy);
       if (d > R + 0.3) continue;
-      if (!lineOfSight(tiles, cols, rows, Math.round(cx), Math.round(cy), x, y)) continue;
+      if (!lineOfSight(tiles, cols, rows, Math.round(cx), Math.round(cy), x, y, owners)) continue;
       (d <= clear + 0.3 ? res.clear : res.dim).push(`${x},${y}`);
     }
   return res;
 }
 
 // a straight line from (x0, y0) to (x1, y1) with nothing opaque between them
-export function lineOfSight(tiles, cols, rows, x0, y0, x1, y1) {
+export function lineOfSight(tiles, cols, rows, x0, y0, x1, y1, owners) {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-  for (let i = 1; i < n; i++) {
+  // Trace back across only the contiguous part of the target object.
+  // From on deck, internal walls still block the view as usual.
+  let target = owners?.get(y1 * cols + x1);
+  if (target && owners.get(y0 * cols + x0) === target) target = null;
+  for (let i = Math.ceil(n) - 1; i > 0; i--) {
     const x = Math.round(x0 + ((x1 - x0) * i) / n), y = Math.round(y0 + ((y1 - y0) * i) / n);
+    if (target && owners.get(y * cols + x) === target) continue;
+    target = null;
     if (OPAQUE.has(at(tiles, cols, rows, x, y))) return false;
   }
   return true;

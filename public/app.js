@@ -453,11 +453,11 @@ function renderTable() {
     .map((tk) => `<li><span class="tok-ic" style="--c:${tk.color}">${tk.img ? `<img src="${tk.img}" alt="">` : tk.icon ? iconSvg(tk.icon, 28) : ''}</span><span class="grow">${esc(tk.label)}${tk.hidden ? ' ' + t('(hidden)') : ''}</span>
       ${tk.handler ? '' : `<button class="btn" data-tok-look="${tk.id}">${t('Look')}</button>`}
       ${S.isGM && tk.icon === 'dealer' ? `<button class="btn" data-tok-tiger="${tk.id}">${t('Prize & hands')}</button>` : ''}
-      ${S.isGM && !tk.owner && !tk.handler && tk.icon !== 'dealer' ? `<button class="btn" data-tok-talk="${tk.id}" title="${esc(t('Dialogue'))}">💬${tk.talk ? '✓' : ''}</button>` : ''}
+      ${S.isGM && !tk.veh && !tk.owner && !tk.handler && tk.icon !== 'dealer' ? `<button class="btn" data-tok-talk="${tk.id}" title="${esc(t('Dialogue'))}">💬${tk.talk ? '✓' : ''}</button>` : ''}
       ${S.isGM ? `<button class="btn" data-tok-hide="${tk.id}">${tk.hidden ? t('Show') : t('Hide')}</button>` : ''}
       <button class="btn" data-tok-del="${tk.id}">✕</button></li>`)
     .join('');
-  if (S.isGM && !$('#tok-icons').childElementCount) $('#tok-icons').innerHTML = iconGrid();
+  if (S.isGM && !$('#tok-icons').childElementCount) $('#tok-icons').innerHTML = iconGrid(null, true);
   $('#my-dog').hidden = S.sheets[S.me]?.role !== 'Dog Handler' || S.hasDog;
   $('#my-token').disabled = S.tokens.some((t) => t.owner === S.me);
   if (S.isGM) {
@@ -479,10 +479,10 @@ function viewCenterCell() {
   const w = { x: (c.clientWidth / 2 - mapView.cam.x) / mapView.cam.z, y: (c.clientHeight / 2 - mapView.cam.y) / mapView.cam.z };
   return { x: Math.floor(w.x / S.map.grid), y: Math.floor(w.y / S.map.grid) };
 }
-function iconGrid(sel) {
+function iconGrid(sel, draggable = false) {
   const groups = { role: 'Roles', threat: 'Zone threats', monster: 'Monstros', boss: 'Chefes', saurian: 'Sáurios', arc: 'Compêndio I', people: 'People', phenomenon: 'Phenomena', marker: 'Markers' };
   return Object.entries(groups).map(([g, label]) => `<div class="ig-group"><span class="muted">${t(label)}</span><div class="ig-row">${ICONS.filter((i) => i.group === g && (S.isGM || i.id !== 'companion'))
-    .map((i) => `<button type="button" class="ig ${i.id === sel ? 'on' : ''}" data-icon="${i.id}" title="${esc(t(i.name))}" style="--c:${i.color}">${iconSvg(i.id, 34)}</button>`).join('')}</div></div>`).join('');
+    .map((i) => `<button type="button" ${draggable ? 'draggable="true" data-map-drag' : ''} class="ig ${i.id === sel ? 'on' : ''}" data-icon="${i.id}" title="${esc(t(i.name))}" style="--c:${i.color}">${iconSvg(i.id, 34)}</button>`).join('')}</div></div>`).join('');
 }
 $('#my-dog').onclick = () => {
   const { x, y } = S.tokens.find(t => t.owner === S.me) || viewCenterCell();
@@ -548,10 +548,22 @@ async function squareImage(file, size, ratio = 1) {
   }
   return cv.toDataURL('image/jpeg', 0.3);
 }
+import { initMapDrop } from './map-drop.js';
+function tokenData(icon) {
+  const form = $('#tok-form'), f = new FormData(form);
+  const preset = icon && iconById[icon];
+  const useDefault = preset && (!f.get('label') || form.label.dataset.auto === '1');
+  return {
+    label: useDefault ? t(preset.name) : f.get('label'),
+    color: preset && icon !== f.get('icon') ? preset.color : f.get('color'),
+    owner: f.get('owner') || null, size: Number(f.get('size')), hidden: !!f.get('hidden'),
+    icon: icon || f.get('icon') || null,
+  };
+}
+initMapDrop(mapView, () => S, send, tokenData);
 $('#tok-form').onsubmit = (e) => {
   e.preventDefault();
-  const f = new FormData(e.target);
-  send('token:add', { label: f.get('label'), color: f.get('color'), owner: f.get('owner') || null, size: Number(f.get('size')), hidden: !!f.get('hidden'), icon: f.get('icon') || null, ...viewCenterCell() });
+  send('token:add', { ...tokenData(), ...viewCenterCell() });
   e.target.label.value = '';
   e.target.label.dataset.auto = '1';
 };
@@ -702,6 +714,7 @@ const vehicles = initVehicles({ $, esc, send, toast, getState: () => S, mapView,
   const inspect = mapView.api.inspect;
   mapView.api.inspect = (tk) => {
     if (S.isGM && tk?.icon === 'dealer') return blackjack.configure(tk.id);
+    if (!S.isGM && !tk.owner && !tk.handler && !tk.talks && ['scribe','archivist','chronicler'].includes(tk.icon)) return trail.open();
     if (talk.tap(tk, inspect)) return;
     inspect?.(tk);
   };

@@ -1,8 +1,9 @@
 // Walking with the keyboard (arrows / WASD) or an on-screen joystick (touch).
-// The token goes square by square in four directions, gliding between squares,
+// The token goes square by square in eight directions, gliding between squares,
 // and keeps going while the key or stick is held. Each square is one step the
 // server checks with the same rules as a drag (walls, taken squares, combat
 // manoeuvres, sight, El Tigre); our own steps are drawn ahead of its answer.
+import { intent, stickKeys, stride } from './exploration.js';
 import { fits, effective, campGround, blockedBy } from '/shared/sector-rules.js';
 import { VEHICLES, floats } from './vehicles-data.js';
 
@@ -21,7 +22,7 @@ const KEYS = {
   ArrowLeft: 'left', KeyA: 'left',
   ArrowRight: 'right', KeyD: 'right',
 };
-const MOVE = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
 
 export class Walker {
   constructor(view) {
@@ -40,7 +41,7 @@ export class Walker {
   }
 
   get dir() {
-    return this.stick || this.held[this.held.length - 1] || null;
+    return (this.stick || this.held).at(-1) || null;
   }
 
   visible() {
@@ -64,6 +65,7 @@ export class Walker {
     if (!d || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!down) {
       this.held = this.held.filter((x) => x !== d);
+      this.stuck = false;
       return;
     }
     if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], dialog') || !this.visible() || !this.token()) return;
@@ -100,10 +102,13 @@ export class Walker {
   tick(now) {
     this.showStick();
     if (this.cell && !this.inflight && now >= this.next + 60) this.cell = null;
-    const d = this.dir;
-    if (!d || this.stuck || !this.view.state || now < this.next || this.inflight >= 2) return;
+    const direction = this.dir;
+    if (!direction || this.stuck || !this.view.state || now < this.next || this.inflight >= 2) return;
     const tok = this.token();
     if (!tok) return;
+    const input = intent(this.held, this.stick, !tok.veh && !tok.ride && !this.view.state.table?.fight);
+    const step = stride(input, (x,y) => this.free(tok,tok.x+x,tok.y+y));
+    const d = step?.dir || direction;
     const turned = tok.dir !== d;
     tok.dir = d;
     this.view.dirty = true;
@@ -113,18 +118,18 @@ export class Walker {
       this.stuck = true;
       return;
     }
-    const [dx, dy] = MOVE[d];
-    const nx = tok.x + dx, ny = tok.y + dy;
-    if (!this.free(tok, nx, ny)) {
+    if (!step) {
       // bump: just face that way
       if (turned) this.send(tok, tok.x, tok.y, d);
       this.next = now + 120;
       return;
     }
+    const nx = tok.x + step.dx, ny = tok.y + step.dy;
+    const duration = stepMs(tok, this.view.state.tokens) * Math.hypot(step.dx,step.dy);
     // keep the beat: a step that follows another starts when that one ended,
     // not at the next frame, so a steady walk has no hitch between squares
     const at = this.cell && now - this.next < 50 ? this.next : now;
-    this.view.glideFrom(tok.id, tok.x, tok.y, at);
+    this.view.glideFrom(tok.id, tok.x, tok.y, at, duration);
     // whoever rides along goes too (the camera and the light follow them)
     if (tok.veh)
       for (const r of this.view.state.tokens) if (r.ride === tok.id) {
@@ -135,7 +140,7 @@ export class Walker {
     tok.x = nx;
     tok.y = ny;
     this.cell = { id: tok.id, x: nx, y: ny, dir: d };
-    this.next = at + stepMs(tok, this.view.state?.tokens);
+    this.next = at + duration;
     this.send(tok, nx, ny, d);
   }
 
@@ -174,10 +179,10 @@ export class Walker {
       const max = r.width * 0.32, len = Math.hypot(x, y);
       if (len > max) [x, y] = [(x / len) * max, (y / len) * max];
       knob.style.transform = `translate(${x}px, ${y}px)`;
-      const d = len < r.width * 0.12 ? null : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up';
-      if (d !== this.stick) this.stuck = false;
-      this.stick = d;
-      base.dataset.dir = d || '';
+      const keys = len < r.width * 0.12 ? null : stickKeys(x,y);
+      if (keys?.join() !== this.stick?.join()) this.stuck = false;
+      this.stick = keys;
+      base.dataset.dir = keys?.at(-1) || '';
     };
     const end = (e) => {
       if (e.pointerId !== id) return;

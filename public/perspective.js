@@ -7,9 +7,9 @@
 // hangs down to the ground line: a house covers the squares just behind it.
 // Floors below are never drawn.
 //
-// A character walking behind a building turns it almost see-through, with its
-// outline still drawn (the silhouette); a character inside it hides it and sees
-// only the floor plan of the floor they stand on.
+// A character behind a roof leaves a faint silhouette without revealing
+// the interior. Entering the building fades the roof away.
+import { enclosed } from './exploration.js';
 import { arkRoof } from './ark-art.js';
 
 const P = 16; // art pixels per square (the ground art uses the same)
@@ -233,6 +233,38 @@ class Blob {
       }
     // the Arca's sheet roofs keep their own art, lifted like the rest
     if (ark) c.drawImage(ark, 0, (oy - this.lift) * P, W, this.h * P);
+    if (!ark && this.top === 1 && this.n.every(v => v === 1)) {
+      // Salvaged sheet metal, with overlapping panels, seams and a raised ridge.
+      const start = Math.round((oy-this.lift)*P), ridge = Math.floor(this.h*P*.43);
+      c.save();
+      c.translate(0,start);
+      c.beginPath(); c.rect(1,1,W-2,this.h*P-2); c.clip();
+      const colors = ['#904c35','#455e60','#77644c'];
+      const base = colors[this.roof%3];
+      for (let y=0;y<this.h*P;y+=28) for (let x=0;x<W;x+=12) {
+        const r = hash(this.x+x,this.y+y);
+        c.fillStyle = shade(base,(r-.5)*.24);
+        c.fillRect(x,y,12,28);
+        c.fillStyle = '#211b1955';
+        c.fillRect(x,y,1,28); c.fillRect(x,y,12,1);
+        c.fillStyle = '#f6d5aa38';
+        c.fillRect(x+1,y+1,1,27); c.fillRect(x+7,y+1,1,27);
+        c.fillStyle = '#26191199'; c.fillRect(x+4,y+3,1,1);
+        if (r<.2) { c.fillStyle='#45281d55'; c.fillRect(x+3,y+1,2,Math.ceil(r*75)); }
+      }
+      c.fillStyle='#150e1255'; c.fillRect(0,0,W,ridge);
+      c.fillStyle='#231917'; c.fillRect(0,ridge,W,5);
+      c.fillStyle=shade(base,.32); c.fillRect(0,ridge,W,2);
+      c.fillStyle='#291e1b'; c.fillRect(0,this.h*P-4,W,4);
+      c.fillStyle=shade(base,.2); c.fillRect(0,this.h*P-5,W,1);
+      const vent = Math.floor(W*.72);
+      c.fillStyle='#21191855'; c.fillRect(vent+4,ridge-16,14,15);
+      c.fillStyle='#302723'; c.fillRect(vent,ridge-22,13,16);
+      c.fillStyle='#857663'; c.fillRect(vent+1,ridge-21,11,13);
+      c.fillStyle='#302723';
+      for (let i=0;i<4;i++) c.fillRect(vent+2,ridge-19+i*3,9,2);
+      c.restore();
+    }
     this.canvas = cv;
     this.edge = edge;
     return cv;
@@ -244,27 +276,41 @@ export class Perspective {
     this.blobs = [];
     this.ref = null;
     this.on = localStorage.getItem('zt:perspective') !== 'off';
-    this.open = true; // the outer walls stand up, the roof stays off
+    this.open = true; // keep the tactical overview unobstructed
   }
   toggle(on = !this.on) {
     this.on = on;
     localStorage.setItem('zt:perspective', on ? 'on' : 'off');
   }
-  set(sector) {
+  set(sector, open = false) {
     const v = sector?.volumes;
-    if (v === this.ref && sector?.env === this.env) return;
+    if (v === this.ref && sector?.env === this.env && this.open === open) return;
+    this.open = open;
     this.ref = v;
     this.env = sector?.env;
     const old = new Map(this.blobs.map((b) => [b.id + ':' + b.x + ',' + b.y, b]));
     this.blobs = (v?.blobs || []).map((b) => {
       const prev = old.get(b.id + ':' + b.x + ',' + b.y);
-      const blob = new Blob(b, sector.env, sector.buildings, this.open);
+      const house = sector.buildings?.find(h => h.id === b.id);
+      // Roof only a known house, never the rectangle around several ruins.
+      const closed = !open && house && enclosed(house) && house.w === b.w && house.h === b.h &&
+        house.x === b.x && house.y === b.y && !v.base;
+      const blob = new Blob({ ...b, door: house?.door }, sector.env, sector.buildings, !closed);
       if (prev) blob.alpha = prev.alpha;
       return blob;
     });
   }
   // is there something to draw (the old flat roofs are not drawn then)
   get active() { return this.on && this.blobs.length > 0; }
+  foreground(out,x,y,size) {
+    if (this.open) return;
+    for (const b of this.blobs) {
+      if (!b.alpha || x+size<=b.x || x>=b.x+b.w || y>=b.y+b.h || y+size<=b.y-b.up) continue;
+      const rel = b.relation(x+size/2,y+size/2);
+      if (rel==='behind' || (rel==='in' && !b.open))
+        out.push({sprite:b.art(),left:b.x,top:b.y-b.up,w:b.w,h:b.h+b.up,alpha:rel==='behind' ? .76*b.alpha : b.alpha});
+    }
+  }
   // eyes: [{x, y}] centres of the characters that make buildings fade;
   // returns true while a fade is still running
   draw(ctx, g, { eyes, isGM, unit, view }) {
@@ -280,7 +326,7 @@ export class Perspective {
         if (r === 'in') { rel = 'in'; break; }
         if (r) rel = r;
       }
-      const want = rel === 'in' ? 0 : rel === 'behind' ? 0.3 : gmAlpha;
+      const want = rel === 'in' ? 0 : gmAlpha;
       if (Math.abs(b.alpha - want) > 0.01) { b.alpha += (want - b.alpha) * 0.25; moving = true; }
       else b.alpha = want;
       const art = b.art(), x = b.x * g, y = (b.y - b.up) * g, w = b.w * g, h = (b.h + b.up) * g;
@@ -295,8 +341,16 @@ export class Perspective {
         ctx.globalAlpha = a0 * b.alpha;
         ctx.drawImage(art, x, y, w, h);
       }
+      if (!b.open && b.door && b.alpha > .05) {
+        // A warm sill on the actual entrance, including side and rear doors.
+        const {x:dx,y:dy} = b.door;
+        ctx.fillStyle = '#271a12';
+        ctx.fillRect((dx+.04)*g,(dy+.68)*g,.92*g,.25*g);
+        ctx.fillStyle = '#f3bd68';
+        ctx.fillRect((dx+.09)*g,(dy+.71)*g,.82*g,.09*g);
+      }
       // the silhouette: the outline stays while the walls go see-through
-      const outline = rel === 'in' ? 0.28 : 1 - b.alpha;
+      const outline = rel === 'in' ? (b.open ? 0.28 : 0) : 1 - b.alpha;
       if (outline > 0.05) {
         ctx.globalAlpha = a0 * Math.min(0.9, outline);
         ctx.drawImage(b.edge, x, y, w, h);

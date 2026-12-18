@@ -6,7 +6,7 @@
 // far away (a cell under 7 screen pixels) none of it shows, so nothing is
 // drawn and the map stops ticking.
 import { SCENE, LINES, sceneOn, pieceShown } from './ark-scene.js';
-import { chimneyOf, bulbs, clothes } from './ark-art.js';
+import { chimneyOf, bulbs, clothes, arkMasks } from './ark-art.js';
 
 const hash = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 997;
 
@@ -33,6 +33,22 @@ export function arkAnim(sec, cols) {
   for (const [x, y] of [[120.3, 103.4], [120.6, 106.2], [124.5, 99.5]]) floats.push({ x, y, p: hash(Math.round(x), Math.round(y)) });
   const count = smoke.length + fires.length + lights.length + cloth.length + glints.length + floats.length;
 
+  const washing = cloth.map(c => ({
+    left:c.x-.5,top:c.y-.1,w:1,h:.8,depth:Infinity,
+    paint(ctx,g,t) {
+      const u=g/16;
+      const box = (x,y,w,h,color) => {ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+      const sway = Math.sin(t * 0.0021 + c.p) * 1.4 + Math.sin(t * 0.0053 + c.p * 2) * 0.6;
+      const x = c.x * g - (c.w / 2) * u, y = c.y * g;
+      ctx.fillStyle = '#241d20'; ctx.fillRect(x - u, y, (c.w + 2) * u, u);
+      for (let j = 0; j < c.h; j++) {
+        const dx = Math.round((sway * j) / c.h);
+        box(x + dx * u, y + j * u, c.w * u, u, j === c.h - 1 ? 'rgba(36,29,32,0.85)' : c.c);
+      }
+      box(x + Math.round(sway / 2) * u, y + u, u, (c.h - 2) * u, 'rgba(255,255,255,0.18)');
+      box(x + u, y - u, u, 2 * u, '#cfc3a2');
+    }
+  }));
   const draw = (ctx, g, t, view) => {
     const scale = Math.abs(ctx.getTransform?.().a || 1);
     if (g * scale < 7) return 0;
@@ -61,18 +77,11 @@ export function arkAnim(sec, cols) {
       box(f.x * g - u, f.y * g + (bob - 2) * u, 3 * u, 2 * u, '#e04a2a');
       box(f.x * g - u, f.y * g + bob * u, 3 * u, u, '#f0ead8');
     }
-    // washing: each piece swings on its peg
-    for (const c of cloth) {
-      if (!seen(c.x, c.y)) continue; n++;
-      const sway = Math.sin(t * 0.0021 + c.p) * 1.4 + Math.sin(t * 0.0053 + c.p * 2) * 0.6;
-      const x = c.x * g - (c.w / 2) * u, y = c.y * g;
-      ctx.fillStyle = '#241d20'; ctx.fillRect(x - u, y, (c.w + 2) * u, u);
-      for (let j = 0; j < c.h; j++) {
-        const dx = Math.round((sway * j) / c.h);
-        box(x + dx * u, y + j * u, c.w * u, u, j === c.h - 1 ? 'rgba(36,29,32,0.85)' : c.c);
-      }
-      box(x + Math.round(sway / 2) * u, y + u, u, (c.h - 2) * u, 'rgba(255,255,255,0.18)');
-      box(x + u, y - u, u, 2 * u, '#cfc3a2');
+    for (const m of washing) {
+      if (!seen(m.left,m.top)) continue;
+      n++;
+      m.paint(ctx,g,t);
+      m.time=t;
     }
     // smoke: square puffs rising, drifting east, thinning
     for (const s of smoke) {
@@ -107,5 +116,5 @@ export function arkAnim(sec, cols) {
     ctx.restore();
     return n;
   };
-  return { count, draw };
+  return { count, draw, masks:[...arkMasks(tiles,cols),...washing] };
 }

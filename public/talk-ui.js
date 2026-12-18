@@ -42,7 +42,7 @@ addPT({
 
 const nm = (x) => (getLang() === 'pt' ? x.pt || x.name : x.name);
 const STARTER = () => ({ lines: [{ id: 'l1', text: '', options: [{ id: 'o1', label: '', next: null, give: null, take: null, once: false }] }] });
-const isNpc = (tk) => tk && !tk.owner && !tk.handler;
+const isNpc = (tk) => tk && !tk.veh && !tk.owner && !tk.handler;
 const gap = (a, b) => Math.max(
   Math.max(0, a.x - (b.x + b.size - 1), b.x - (a.x + a.size - 1)),
   Math.max(0, a.y - (b.y + b.size - 1), b.y - (a.y + a.size - 1)),

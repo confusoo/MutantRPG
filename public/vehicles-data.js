@@ -80,7 +80,7 @@ const AHEAD = { right: 0, left: Math.PI, down: Math.PI / 2, up: -Math.PI / 2 };
 export const BEAM_HALF = 0.42; // half the cone's width, in radians (about 24°)
 export function beam(v, radius = 5) {
   const s = v?.veh;
-  if (!s || !VEHICLES[s.kind]?.motor || !s.engine || !(s.bonus > 0) || s.kind === 'steamcar') return null;
+  if (!s || !VEHICLES[s.kind]?.motor || !s.engine || s.lights === false || !(s.bonus > 0) || s.kind === 'steamcar') return null;
   return { ang: AHEAD[v.dir] ?? 0, half: BEAM_HALF, len: radius + 6 };
 }
 // A flashlight in hand (equipped in any slot, not used up): a narrower cone

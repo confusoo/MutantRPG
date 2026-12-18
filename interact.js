@@ -4,7 +4,7 @@
 // (public/ark-spots.js). Players use them from up to REACH squares away; the GM
 // from anywhere. Everything that changes the table (a discovery, a visit to a
 // shop) is decided here, never on the client.
-import { spotList, spotGap, REACH } from './public/spots.js';
+import { findCard, spotList, spotGap, REACH } from './public/spots.js';
 import { SHOPS } from './public/shops.js';
 import { activeSector, tokenOnMap, layer, viewLevel } from './sectors.js';
 import { placeRumours } from './zone-lore.js';
@@ -92,7 +92,13 @@ export function spotsOf(room, p) {
   return spotList(s.details, { camp: !!s.camp && (s.floors?.[s.floor]?.level ?? 0) === 0, tiles: s.tiles, cols: s.cols });
 }
 export function findSpot(room, id, p) {
-  return typeof id === 'string' ? spotsOf(room, p).find((x) => x.id === id) || null : null;
+  if (typeof id !== 'string') return null;
+  if (id.startsWith('item:')) {
+    const floor = layer(activeSector(room), viewLevel(room, p));
+    const item = floor?.items.find(it => it.id === id.slice(5) && (p.isGM || it.found));
+    return item ? findCard(item) : null;
+  }
+  return spotsOf(room, p).find(x => x.id === id) || null;
 }
 
 // squares from the player's nearest token to the spot (Infinity: no token)
@@ -129,6 +135,23 @@ export function publicDetails(details) {
 }
 
 export function registerInteract(on, { socket, broadcast, addLog, sendState }) {
+  on('spot:edit', { gm: true }, (room, p, { id, sector, level, title, description, dialogue, reset }) => {
+    const s = activeSector(room);
+    if (!s || sector !== s.id || level !== viewLevel(room, p)) return { error: 'O mapa mudou. Abra o objeto novamente.' };
+    const spot = findSpot(room, id, p);
+    if (!spot || spot.shop) return { error: 'Objeto indisponível.' };
+    const edits = ((s.spotTexts ||= {})[level] ||= {});
+    if (reset) delete edits[id];
+    else {
+      const t = clean(title, 80);
+      if (!t) return { error: 'Preencha o título.' };
+      edits[id] = { t, d: String(description ?? '').trim().slice(0, 1200),
+        dialogue: String(dialogue ?? '').trim().slice(0, 1200) };
+    }
+    broadcast(room);
+    return { ok: true };
+  });
+
   on('spot:use', {}, (room, p, { id }) => {
     const spot = findSpot(room, id, p);
     if (!spot) return { error: 'Nada para ver aí.' };
@@ -137,6 +160,8 @@ export function registerInteract(on, { socket, broadcast, addLog, sendState }) {
       if (d === Infinity) return { error: 'Coloque seu token no mapa primeiro.' };
       if (d > REACH) return { error: 'Chegue mais perto.', far: true };
     }
+    const edit = activeSector(room).spotTexts?.[viewLevel(room, p)]?.[id];
+    if (edit) spot.look = { t: edit.t, d: edit.d };
     const egg = spot.act === 'egg';
     const look = spot.look ? { t: spot.look.t, d: egg ? undefined : spot.look.d } : null;
     const out = { ok: true, id: spot.id, look, act: spot.act || null, shop: spot.shop || null };
@@ -180,7 +205,7 @@ export function registerInteract(on, { socket, broadcast, addLog, sendState }) {
         break;
       case 'egg': {
         const s = activeSector(room);
-        out.text = (spot.ark ? ARK_EGGS[spot.id.slice(2)] : spot.look?.d) || 'Você encontrou algo que não devia estar aqui.';
+        out.text = edit ? edit.d : (spot.ark ? ARK_EGGS[spot.id.slice(2)] : spot.look?.d) || 'Você encontrou algo que não devia estar aqui.';
         if (p.isGM) break;
         const key = `${s.id}:${s.floor}:${spot.id}`;
         const mine = ((room.eggs ||= {})[p.id] ||= {});
@@ -194,6 +219,7 @@ export function registerInteract(on, { socket, broadcast, addLog, sendState }) {
         break;
       }
     }
+    if (edit?.dialogue) out.dialogue = edit.dialogue;
     return out;
   });
 

@@ -12,7 +12,7 @@ import { arkMap, residents, hatch } from './ark-map.js';
 import { blankSheet } from './sheet.js';
 import { LORE } from './zone-lore.js';
 import { beamCells, handBeam } from './public/vehicles-data.js';
-import { checkMove, sight, lineOfSight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
+import { checkMove, sightObjects, sight, lineOfSight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
 
 // The sector environments of the Zone (names as in the Brazilian edition's
 // "Criando a Zona" table). ruin/artifacts say what the environment usually has.
@@ -1240,10 +1240,12 @@ export function currentLight(room, player) {
   const level = viewLevel(room, player);
   const sector = layer(activeSector(room), level);
   const tiles = sector ? effective(sector.tiles, cols, sector.walls, campGround(sector)) : '';
+  const owners = sightObjects(sector);
+  const see = (x0, y0, x1, y1) => lineOfSight(tiles, cols, rows, x0, y0, x1, y1, owners);
   const cells = {}, lit = new Set();
   for (const token of Object.values(room.tokens)) {
     if (token.owner !== player.id || !tokenOnMap(room, token, level)) continue;
-    const { clear } = sight(tiles, cols, rows, token, lightRadius, lightRadius);
+    const { clear } = sight(tiles, cols, rows, token, lightRadius, lightRadius, owners);
     for (const key of clear) cells[key] = 1;
     for (let x = token.x; x < token.x + token.size; x++)
       for (let y = token.y; y < token.y + token.size; y++) cells[x + ',' + y] = 1;
@@ -1251,13 +1253,11 @@ export function currentLight(room, player) {
     const car = token.ride && room.tokens[token.ride];
     if (car?.veh && !lit.has(car.id)) {
       lit.add(car.id);
-      const see = (x0, y0, x1, y1) => lineOfSight(tiles, cols, rows, x0, y0, x1, y1);
       for (const key of beamCells(car, lightRadius, cols, rows, see)) cells[key] = 1;
     }
     // a flashlight in hand: the cone the mutant faces is lit further
     const hand = handBeam(token, room.sheets?.[token.owner], lightRadius);
     if (hand) {
-      const see = (x0, y0, x1, y1) => lineOfSight(tiles, cols, rows, x0, y0, x1, y1);
       for (const key of beamCells(token, lightRadius, cols, rows, see, hand)) cells[key] = 1;
     }
   }
@@ -1358,6 +1358,13 @@ export function sectorView(room, p, light = currentLight(room, p)) {
       start: p.isGM ? s.start : undefined, labels: p.isGM ? s.labels || [] : [],
       floors: s.floors.map((f) => ({ name: f.name, level: f.level })), floor: s.floor,
     };
+    const texts = live.spotTexts?.[level];
+    if (texts) {
+      const visibleItems = new Set(items.map(i => 'item:' + i.id));
+      out.sector.spotTitles = Object.fromEntries(Object.entries(texts)
+        .filter(([id]) => !id.startsWith('item:') || visibleItems.has(id))
+        .map(([id, edit]) => [id, edit.t]));
+    }
     // passages that start on this floor: the GM sees all, a player the ones
     // on squares already explored
     if (live.links?.length) {
@@ -1447,6 +1454,41 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
       }
     }
   }
+  // Roll once per campaign location. Only use open ground clear of the
+  // scripted encounters, entrances and scenery. Reopening never restocks.
+  function stockLocation(room,s) {
+    const r = rng(Math.floor(Math.random()*2**32));
+    const terrain = effective(s.tiles,s.cols,s.walls,campGround(s));
+    const walk = reachable(terrain,s.cols,s.rows,s.start,0);
+    const reserved = [...s.items,...(s.labels||[]),...(s.secrets||[]),...(s.details||[]),
+      ...(s.buildings||[]),...Object.values(room.tokens).filter(t=>t.sector===s.id)];
+    const clear = new Set();
+    for (const key of walk.keys()) {
+      const [x,y] = key.split(',').map(Number);
+      if ('.,;_%'.includes(s.tiles[y*s.cols+x]) && Math.hypot(x-s.start.x,y-s.start.y)>6) clear.add(key);
+    }
+    for (const p of reserved) {
+      for (let x=p.x-1; x<p.x+(p.w||p.size||1)+1; x++)
+        for (let y=p.y-1; y<p.y+(p.h||p.size||1)+1; y++) clear.delete(x+','+y);
+    }
+    const spots = [...clear].map(key=>{
+      const [x,y] = key.split(',').map(Number);
+      return {x,y};
+    });
+    const wide = spots.filter(({x,y})=>[-1,0,1].every(dx=>[-1,0,1].every(dy=>clear.has((x+dx)+','+(y+dy)))));
+    if (wide.length) {
+      const at = r.pick(wide), id = uid();
+      spots.splice(spots.indexOf(at),1);
+      const [label,icon] = r.pick([['Nina, socorrista','medic'],['Téo, cronista viajante','archivist']]);
+      room.tokens[id] = {id,...at,label,icon,level:0,sector:s.id,owner:null,size:1,hidden:false,color:'#bb9763'};
+      if (room.table?.npc) room.table.npc[id] = blankSheet(label);
+    }
+    for (let i=0;i<4 && spots.length;i++) {
+      const kind = r.pick(['scrap','scrap','grub','water']);
+      const [at] = spots.splice(r.int(0,spots.length-1),1);
+      s.items.push({id:uid(8),kind,name:ITEM_KINDS[kind],...at,found:false,auto:true});
+    }
+  }
   function removeNPC(room,id) {
     delete room.tokens[id];
     if(room.table?.npc) delete room.table.npc[id];
@@ -1520,7 +1562,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     const s = layer(live, level), revealed = fogOf(room, live, level);
     if (!room.map.dynamicLight && s.autoReveal && tok.owner) {
       // seen clearly (1) or barely (0.5); a glimpse never dims what was seen well
-      const v = sight(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, s.rows, tok, ...radii(s));
+      const v = sight(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, s.rows, tok, ...radii(s), sightObjects(s));
       for (const k of v.clear) revealed[k] = 1;
       for (const k of v.dim) revealed[k] ||= 0.5;
     }
@@ -1528,7 +1570,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     for (const secret of s.secrets || []) {
       const key = `${s.floor}:${secret.id}`;
       if (Math.abs(tok.x-secret.x)>2 || Math.abs(tok.y-secret.y)>2 || s.storyDiscoveries?.[key]) continue;
-      const view = sight(effective(s.tiles,s.cols,s.walls,campGround(s)),s.cols,s.rows,tok,3,3);
+      const view = sight(effective(s.tiles,s.cols,s.walls,campGround(s)),s.cols,s.rows,tok,3,3,sightObjects(s));
       if (!view.clear.includes(`${secret.x},${secret.y}`)) continue;
       (s.storyDiscoveries ||= {})[key] = true;
       addLog(room,{type:'system',text:'✦ {title} — {story}',args:{title:secret.title,story:secret.text}});
@@ -1683,13 +1725,15 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     s.order = Date.now();
     room.sectors[s.id] = s;
     populate(room,s);
+    if (o.stock !== false) stockLocation(room,s);
     if (o.open) switchTo(room, s.id);
     broadcast(room);
     return { ok: true, id: s.id };
   };
 
   on('atlas:open', { gm: true }, openAtlas);
-  on('sector:generate', { gm: true }, openAtlas);
+  // Older editors place all finds by hand.
+  on('sector:generate', { gm: true }, (room,p,o) => openAtlas(room,p,{stock:false,...o}));
 
   // bring back the stored terrain and props; loot, fog and discoveries stay.
   // With preview, only report what would change.

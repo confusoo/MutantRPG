@@ -114,10 +114,20 @@ export function initInteract({ $, esc: e, send, toast, getState, mapView, shop }
     const title = res.look?.t || spotTitle(spot, SHOPS);
     const desc = res.look?.d;
     const again = VERB[res.act];
+    const editor = S.isGM ? `<details class="ix-gm"><summary>Editar texto e diálogo</summary>
+      <label>Título<input name="title" maxlength="80" value="${e(title)}"></label>
+      <label>Descrição<textarea name="description" rows="4" maxlength="1200">${e(kind === 'egg' ? res.text : desc || '')}</textarea></label>
+      <label>Diálogo opcional · uma fala por linha<textarea name="dialogue" rows="3" maxlength="1200">${e(res.dialogue || '')}</textarea></label>
+      <div class="ix-row"><button type="button" class="ix-btn" data-edit="reset">Restaurar original</button>
+      <button type="button" class="ix-btn hot" data-edit="save">Salvar</button></div></details>` : '';
+    const dialogue = (res.dialogue || '').split('\n').filter(line => line.trim());
     card.className = 'ix-card ix-k-' + kind + (phone() ? ' sheet' : '');
     card.innerHTML = `<header><span class="ix-ico">${ICONS[kind] || ICONS.look}</span><h3>${e(title)}</h3><button type="button" class="ix-x" data-x aria-label="Fechar">✕</button></header>
       ${desc ? `<p class="ix-desc">${e(desc)}</p>` : ''}${body(res)}
+      ${dialogue.length ? `<div class="ix-dialogue">${dialogue.map((line,i) => `<p ${i ? 'hidden' : ''}>${e(line)}</p>`).join('')}${dialogue.length > 1 ? '<button type="button" class="ix-btn" data-next>Continuar →</button>' : ''}</div>` : ''}
+      ${editor}
       ${again ? `<footer><button type="button" class="ix-btn hot" data-again>${e(again)}</button></footer>` : ''}`;
+    card.querySelectorAll('details').forEach(el => el.addEventListener('toggle', place));
     card.hidden = false;
     place();
     // a little life: sounds and the typed radio voice
@@ -212,6 +222,29 @@ export function initInteract({ $, esc: e, send, toast, getState, mapView, shop }
     const b = ev.target.closest('button');
     if (!b) return;
     if ('x' in b.dataset) return closeCard();
+    if ('next' in b.dataset) {
+      const line = card.querySelector('.ix-dialogue p:not([hidden])');
+      line.hidden = true;
+      line.nextElementSibling.hidden = false;
+      if (line.nextElementSibling.nextElementSibling === b) b.hidden = true;
+      place();
+      return;
+    }
+    if (b.dataset.edit && current) {
+      const ref = current, sector = getState().sector;
+      const reset = b.dataset.edit === 'reset';
+      if (reset && !confirm('Restaurar o texto original deste objeto?')) return;
+      b.disabled = true;
+      const result = await send('spot:edit', {
+        id: ref.spot.id, sector: ref.sector, level: sector.floors[ref.floor]?.level ?? 0, reset,
+        title: card.querySelector('[name=title]').value,
+        description: card.querySelector('[name=description]').value,
+        dialogue: card.querySelector('[name=dialogue]').value,
+      });
+      b.disabled = false;
+      if (result?.ok && current === ref) await use(ref.spot);
+      return;
+    }
     if ('stop' in b.dataset) {
       stopTune();
       card.querySelector('.ix-eq')?.classList.remove('on');

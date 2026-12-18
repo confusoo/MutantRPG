@@ -284,6 +284,13 @@ const FOOTPRINT = {
 // tall props also hide what is behind them
 const TALL = new Set(['tent', 'bus', 'hulk', 'stack']);
 
+export function campSightObjects(tiles, cols, mark) {
+  for (const p of camp) {
+    if (!TALL.has(p.kind) || !propShown(p, tiles, cols)) continue;
+    for (const [dx, dy] of FOOTPRINT[p.kind](propWidth(p))) mark(p.x + dx, p.y + dy, p);
+  }
+}
+
 // The camp's solid things, for the movement rules: a Map cell index ->
 // 'o' (blocks walking and sight), 'b' (blocks walking only) or 'p' (walkable,
 // though the tile under it would say otherwise: the washing line's middle).

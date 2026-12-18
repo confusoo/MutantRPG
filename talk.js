@@ -25,16 +25,29 @@ export function itemRef(v) {
   return ref;
 }
 
+const validId = id => typeof id === 'string' && /^[\w-]{1,16}$/.test(id);
+const optionId = (id, i, j) => validId(id) ? id : `o${i + 1}-${j + 1}`;
+
+// Older maps and saved tables lack reply IDs. Resolve them identically
+// when rendering a choice and when accepting it, including mid-conversation.
+function lineOf(npc, id) {
+  const lines = npc?.talk?.lines;
+  const i = lines?.findIndex(l => l.id === id);
+  const line = lines?.[i];
+  if (!line || line.options.every(o => validId(o.id))) return line;
+  return { ...line, options: line.options.map((o, j) => ({ ...o, id: optionId(o.id, i, j) })) };
+}
+
 // What the GM's editor sends, made safe: ids kept when they look like ids,
 // replies that point at a line that doesn't exist end the talk instead.
 export function sanitizeTalk(raw) {
   const lines = (Array.isArray(raw?.lines) ? raw.lines : []).slice(0, MAX_LINES).map((l, i) => ({
-    id: /^[\w-]{1,16}$/.test(l?.id) ? l.id : `l${i + 1}`,
+    id: validId(l?.id) ? l.id : `l${i + 1}`,
     text: clean(l?.text, TEXT),
     options: (Array.isArray(l?.options) ? l.options : []).slice(0, MAX_OPTIONS).map((o, j) => {
       const give = itemRef(o?.give), take = itemRef(o?.take);
       return {
-        id: /^[\w-]{1,16}$/.test(o?.id) ? o.id : `o${i + 1}-${j + 1}`,
+        id: optionId(o?.id, i, j),
         label: clean(o?.label, LABEL) || '…',
         next: typeof o?.next === 'string' && o.next ? o.next : null,
         give,
@@ -53,7 +66,7 @@ export function sanitizeTalk(raw) {
 }
 
 // an NPC: a token no player owns or walks (not a mutant, not a dog)
-export const isNpc = (t) => !!t && !t.owner && !t.handler;
+export const isNpc = (t) => !!t && !t.veh && !t.owner && !t.handler;
 
 // does the player have this item? Resources (grub, water, bullets) count from the sheet's totals
 function has(sheet, ref) {
@@ -66,7 +79,6 @@ const matches = (i, ref) => (i.src === ref.src && i.key === ref.key) || (!i.key 
 const said = (ref) => ref.pt || ref.name;
 
 export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, blackjack }) {
-  const lineOf = (npc, id) => npc.talk?.lines.find((l) => l.id === id) || null;
   const mineOn = (room, pid) =>
     Object.values(room.tokens).filter((t) => t.owner === pid && tokenOnMap(room, t, activeSector(room) ? tokLevel(activeSector(room), t) : undefined));
   // next to the NPC, on the same floor
@@ -101,7 +113,7 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
   on('talk:choose', {}, (room, p, { option }) => {
     const c = room.talks?.[p.id];
     const npc = c && room.tokens[c.npc];
-    const line = npc && lineOf(npc, c.line);
+    const line = isNpc(npc) && lineOf(npc, c.line);
     if (!line) { end(room, p.id); broadcast(room); return { error: 'The talk is over.' }; }
     if (!near(room, p.id, npc)) { end(room, p.id); broadcast(room); return { error: 'You walked away.' }; }
     const o = line.options.find((x) => x.id === option);
@@ -173,7 +185,7 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
   function onMove(room) {
     for (const [pid, c] of Object.entries(room.talks || {})) {
       const npc = room.tokens[c.npc];
-      if (!npc || !near(room, pid, npc)) end(room, pid);
+      if (!isNpc(npc) || !near(room, pid, npc)) end(room, pid);
     }
   }
 
@@ -184,11 +196,10 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
 // are busy talking. The GM sees every talk's current line, read only.
 export function talkView(room, p, visible) {
   const talks = room.talks || {};
-  const lineOf = (npc, id) => npc?.talk?.lines.find((l) => l.id === id);
   const out = { mine: null, busy: [], all: [] };
   for (const [pid, c] of Object.entries(talks)) {
     const npc = room.tokens[c.npc];
-    const line = lineOf(npc, c.line);
+    const line = isNpc(npc) && lineOf(npc, c.line);
     if (!line) continue;
     if (pid === p.id) {
       const done = npc.talkDone || {};

@@ -144,7 +144,7 @@ test('live: the group drives the road and arrives at the destination', async () 
     assert.ok((await emit(gm, 'atlas:open', { env: 'povoado', open: true })).ok);
     await emit(pl, 'token:add', { x: 2, y: 2 });
     const mesa = async (s, z) => { const now = await sync(s); return emit(s, 'mesa', { seq: now.table.seq, op: 'vehicle', ...z }); };
-    assert.ok((await mesa(gm, { act: 'spawn', kind: 'bicycle', x: 3, y: 2 })).ok);
+    assert.ok((await mesa(gm, { act: 'spawn', kind: 'bicycle', x: 2, y: 70 })).ok);
     let st = await sync(pl);
     const bike = st.tokens.find((t) => t.veh), me = st.tokens.find((t) => t.owner === st.me);
     const bd = await mesa(pl, { act: 'board', id: bike.id }); assert.ok(bd.ok, JSON.stringify(bd));
@@ -304,4 +304,108 @@ test('arriving by road sweeps what is left and logs it once', () => {
   assert.equal(r.sectors.rd, undefined);
   assert.equal(r.tokens.car.sector, 'a');
   assert.equal(logs.filter((l) => /chega/.test(l)).length, 1);
+});
+
+import { crossing, departure, exitOf } from '../departure.js';
+import { loadAtlasSector, ENVIRONMENTS } from '../sectors.js';
+import { effective } from '../sector-rules.js';
+
+test('every atlas entry reaches its exit and a car fits through the Ark gate', () => {
+  for (const env of Object.keys(ENVIRONMENTS)) {
+    const s = loadAtlasSector(env), gate = exitOf(s);
+    const cells = effective(s.tiles,s.cols,s.walls,s.camp);
+    const walk = reachable(cells,s.cols,s.rows,s.start,0);
+    assert.ok(walk.has((gate.x+Math.floor(gate.w/2))+','+(gate.y+Math.floor(gate.h/2))),env);
+    if (env==='arca') assert.ok(reachable(cells,s.cols,s.rows,{...s.start,size:2},0).has('0,45'));
+  }
+});
+
+for (const car of [false,true]) test('two players cross and confirm once '+(car?'in one car':'on foot'),()=>{
+  const r = room(car), {h} = handlers(r), p = pl('p1');
+  Object.assign(r.sectors.a,{start:{x:63,y:47},rows:144,cols:160,floors:[{level:0}],floor:0});
+  r.campaign.zone.purchased=true;
+  Object.values(r.campaign.zone.cells).find(c=>c.env==='campo').charted=true;
+  const q = h['journey:quote'](r,p,{env:'campo'}).quote;
+  const go = extra => h['journey:go'](r,p,{env:'campo',rev:q.rev,tripKey:'one',...extra});
+  assert.ok(go().error);
+  const cross = (t,y) => {
+    const before = {x:1,y,size:t.size};
+    Object.assign(t,{x:0,y});
+    crossing(r,t,before);
+  };
+  if (car) {
+    r.tokens.car.veh.engine=false;
+    cross(r.tokens.car,45);
+    assert.ok(go().error);
+    r.tokens.car.veh.engine=true;
+    assert.ok(go().error);
+    cross(r.tokens.car,45);
+  } else {
+    cross(r.tokens.p1,45);
+    assert.match(go().error,/p2/);
+    cross(r.tokens.p2,46);
+  }
+  assert.ok(departure(r,p).ready);
+  assert.ok(go({free:true}).error);
+  assert.ok(go({rev:'stale'}).changed);
+  const result=go();
+  assert.ok(result.ok,JSON.stringify(result));
+  assert.equal(r.sectors[r.map.sectorId].journey.manifest.length,2);
+  go();
+  if (car) assert.equal(r.tokens.car.veh.fuel,3-q.vehicles[0].fuel);
+  else for (const id of ['p1','p2']) assert.equal(r.sheets[id].res.grub,12-q.own.grub);
+});
+
+test('live: driver and passenger depart the Ark in one car with the shared chart', async () => {
+  const port = 4378;
+  const srv = spawn('node',['server.js'],{env:{...process.env,PORT:port,DATA_DIR:mkdtempSync(path.join(tmpdir(),'zt-gate-')),DB_HOST:'',APP_USER:''}});
+  await new Promise(resolve=>srv.stdout.on('data',d=>String(d).includes('running') && resolve()));
+  const [gm,driver,passenger] = Array.from({length:3},()=>io('http://localhost:'+port));
+  try {
+    const room = await emit(gm,'room:create',{name:'Mestre'});
+    await emit(gm,'room:join',room);
+    const a = await emit(driver,'room:join',{code:room.code,name:'Ana'});
+    const b = await emit(passenger,'room:join',{code:room.code,name:'Bia'});
+    await emit(gm,'map:settings',{fog:false,dynamicLight:false});
+    await emit(driver,'token:add',{x:4,y:5});
+    await emit(gm,'token:add',{label:'Cronista Nilo',icon:'scribe',x:5,y:5});
+    await emit(gm,'res:set',{playerId:a.playerId,res:{bullets:2}});
+    assert.ok((await emit(driver,'trail:buy',{})).ok);
+    await emit(passenger,'token:add',{x:6,y:5});
+    await emit(gm,'atlas:open',{env:'arca',open:true,stock:false});
+    await emit(gm,'trail:place',{x:6,y:5,env:'campo'});
+    const st = await sync(gm);
+    const token = seat=>st.tokens.find(t=>t.owner===seat.playerId).id;
+    for (const [seat,y] of [[a,45],[b,46]]) await emit(gm,'token:move',{id:token(seat),x:3,y});
+    const vehicle = async (socket,act,data) => {
+      const result = await emit(socket,'mesa',{op:'vehicle',seq:(await sync(socket)).table.seq,act,...data});
+      assert.ok(result.ok,JSON.stringify(result));
+    };
+    await vehicle(gm,'spawn',{kind:'car',x:1,y:45,fuel:3});
+    const car = (await sync(gm)).tokens.find(t=>t.veh);
+    const id = car.id;
+    assert.equal(car.x,1);
+    await vehicle(driver,'board',{id});
+    await vehicle(passenger,'board',{id});
+    await vehicle(gm,'engine',{id});
+    const env = 'campo';
+    const {quote} = await emit(passenger,'journey:quote',{env});
+    const go = () => emit(passenger,'journey:go',{env,rev:quote.rev,tripKey:'car-trip'});
+    assert.ok((await go()).error);
+    const move = await emit(driver,'token:move',{id,x:0,y:45,dir:'left',step:true});
+    assert.ok(!move.error,JSON.stringify(move));
+    await vehicle(gm,'lights',{id});
+    assert.equal((await sync(passenger)).sector.departure.ready,true);
+    const res = await go();
+    assert.ok(res.ok,JSON.stringify(res));
+    const road = await sync(driver);
+    assert.equal(road.sector.journey.to,env);
+    const v = road.tokens.find(t=>t.id===id).veh;
+    assert.deepEqual(v.riders,[token(a),token(b)]);
+    assert.equal(v.driver,token(a));
+    assert.equal(v.lights,false);
+    assert.equal(v.fuel,2);
+  } finally {
+    gm.close(); driver.close(); passenger.close(); srv.kill();
+  }
 });

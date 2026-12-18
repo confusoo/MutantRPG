@@ -15,6 +15,9 @@ test('the dialogue the GM writes is cleaned up', () => {
       { id: 'c' },
     ],
   });
+  assert.equal(t.lines[0].options[0].id, "o1-1");
+  assert.equal(t.lines[1].id, "b");
+  assert.equal(sanitizeTalk({ lines: [{ text: "Oi" }] }).lines[0].id, "l1");
   assert.equal(t.lines.length, 2, 'an empty line is dropped');
   assert.equal(t.lines[0].text, 'Olá, forasteiro');
   assert.equal(t.lines[0].options[0].take.key, 'chain');

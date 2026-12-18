@@ -1,3 +1,4 @@
+import { crossing, departure } from './departure.js';
 // Zone Table: real-time virtual table server (Express + Socket.IO).
 // All game state lives in memory and is saved to a JSON file so a campaign
 // survives restarts. The server is authoritative for dice and permissions.
@@ -182,6 +183,7 @@ function view(room, p, socket) {
     }
   }
   const sectorData = sectorView(room, p, light);
+  if (sectorData.sector && level===0) sectorData.sector.departure = departure(room,p);
   if (!p.isGM && sectorData.sector) sectorData.sector.details = publicDetails(sectorData.sector.details);
   journeyPending(room);
   const camp = campaignView(ensureCampaign(room).campaign, p);
@@ -345,6 +347,7 @@ for (const f of ['sheet.js', 'items.js', 'sector-rules.js']) app.get('/shared/' 
 // sector-rules.js imports the camp's props from ./public/camp.js
 app.get('/shared/public/relics.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/relics.js')));
 app.get('/shared/public/camp.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/camp.js')));
+app.get('/shared/public/hull.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/hull.js')));
 // ----- rules book: the GM's own PDF, stored on this server only, GM-only access -----
 const BOOK_DIR = path.join(DATA_DIR, 'books');
 const bookPath = (code) => path.join(BOOK_DIR, `${code.replace(/[^A-Z0-9]/g, '')}.pdf`);
@@ -474,7 +477,7 @@ io.on('connection', (socket) => {
             if (m.jobs[payload?.playerId] && /^(item:|sheet:update)/.test(event))
               return cb?.({ error: 'Resolva a rolagem em andamento.' });
           }
-          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close', 'spot:use', 'spot:leave', 'journey:quote', 'journey:pending'].includes(event)) cancelUndo(c.room);
+          if (!['ping', 'handout:get', 'chat', 'merchant:open', 'merchant:close', 'spot:use', 'spot:leave', 'trail:get', 'journey:quote', 'journey:pending'].includes(event)) cancelUndo(c.room);
           const guard = roadGuard(c.room, event, payload);
           if (guard) return cb?.({ error: guard });
         }
@@ -706,8 +709,9 @@ io.on('connection', (socket) => {
       img: isImage(t.img) && t.img.length <= MAX_TOKEN_IMG ? t.img : null,
     };
     const ark = activeSector(room);
-    if (!p.isGM && !dog && ark?.env === 'arca') {
-      const entry = currentLevel(room) === 0 ? ark.start : hatch;
+    if (!p.isGM && !dog && ark?.start) {
+      const entry = currentLevel(room) === 0 ? ark.start :
+        ark.env === 'arca' ? hatch : ark.floors?.[ark.floor]?.start || ark.start;
       tok.x = entry.x;
       tok.y = entry.y;
     }
@@ -716,7 +720,7 @@ io.on('connection', (socket) => {
     if (!tok.owner && !tok.handler && room.map.sectorId) { tok.sector = room.map.sectorId; tok.level = currentLevel(room); }
     // don't stack on top of another token: walk outward to the nearest free cell
     const taken = (x, y) => Object.values(room.tokens).some((o) => tokenOnMap(room, o) && x < o.x + o.size && x + size > o.x && y < o.y + o.size && y + size > o.y);
-    const sector = (dog || (!p.isGM && ark?.env === 'arca')) && ark;
+    const sector = (dog || !p.isGM) && ark;
     let placed = false;
     search: for (let r = 0; r < 12; r++)
       for (let dx = -r; dx <= r; dx++)
@@ -731,7 +735,7 @@ io.on('connection', (socket) => {
     if (isMerchant(tok) && !tok.icon && !tok.img) tok.icon = 'merchant';
     isDealer(tok); // a token named after the Dealer gets his look and his cards
     room.tokens[tok.id] = tok;
-    if (ark?.env === 'arca' && tok.owner) sectors.explore(room,ark,tok,p);
+    if (ark && tok.owner) sectors.explore(room,ark,tok,p);
     broadcast(room);
   });
 
@@ -757,6 +761,7 @@ io.on('connection', (socket) => {
         broadcast(room);
         return { error: 'Too far: up to {n} squares per move.', args: { n: 1 } };
       }
+      const previous = {x:tok.x,y:tok.y,size:tok.size};
       try {
         const r = moveVehicle(room, p, tok, nx, ny, { step: !!step, override, march, dir: FACING.includes(dir) ? dir : null });
         if (r.turned) return broadcastSoon(room);
@@ -765,6 +770,7 @@ io.on('connection', (socket) => {
         return { error: err.message };
       }
       const sector = activeSector(room);
+      crossing(room,tok,previous);
       // the headlights: everyone inside sees around the vehicle
       if (sector) for (const rid of tok.veh.riders) if (room.tokens[rid]) sectors.explore(room, sector, room.tokens[rid], p);
       for (const text of tokenOnMap(room, tok) ? afterMove(room, tok) : []) addLog(room, { type: 'system', text });
@@ -814,8 +820,10 @@ io.on('connection', (socket) => {
       broadcast(room);
       return { error: err.message };
     }
+    const previous = {x:tok.x,y:tok.y,size:tok.size};
     tok.x = nx;
     tok.y = ny;
+    crossing(room,tok,previous);
     const before = JSON.stringify([room.bj, room.talks, room.log.at(-1)?.id, sector?.items?.filter((i) => i.found).length]);
     if (sector) sectors.explore(room, sector, tok, p);
     // stopped on a stair: up or down to the floor it leads to

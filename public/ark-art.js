@@ -1,3 +1,4 @@
+import { silhouette } from './exploration.js';
 // Pictures of the Arca's new districts, painted once into the camp's ground
 // (map.js renders the whole Ark at 16 px per cell, then cuts it in chunks).
 // Original pixel art made in code, in the camp's palette: dark outlines, warm
@@ -1142,4 +1143,17 @@ export function arkRoof(bld) {
   b.rect(1, H - 3, W - 2, 1, 'rgba(232,210,170,0.5)');
   roofs.set(key, cv);
   return cv;
+}
+
+export function arkMasks(tiles,cols) {
+  const masks = LINES.map(([kind,x,y,u,v]) =>
+    silhouette(Math.min(x,u)-1,Math.min(y,v)-1,Math.abs(x-u)+3,Math.abs(y-v)+3,Infinity,
+      ctx => hung(brush(ctx,hash(x,y)),kind,x,y,u,v)));
+  for (const p of SCENE) {
+    const [kind,x,y,w,h,variant] = p;
+    if (!pieceShown(p,tiles,cols)) continue;
+    masks.push(silhouette(x-2,y-5,w+5,h+7,y+h,ctx =>
+      PIECES[kind](brush(ctx,hash(x,y)),x*16,y*16,h>0?w*16:16,h*16,variant)));
+  }
+  return masks;
 }

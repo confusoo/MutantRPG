@@ -1,3 +1,4 @@
+import { covers, cameraAxis, interiorAt, roomLight, shadeExterior } from './exploration.js';
 import { drawRoofs } from './world-art.js';
 import { Perspective } from './perspective.js';
 import { animLayer } from './world-anim.js';
@@ -17,9 +18,9 @@ import { beam, handBeam } from './vehicles-data.js';
 import { CombatFx } from './combat-fx.js';
 import { isSaurian, saurianFrame, saurianSeed, saurianSig } from './saurian-art.js';
 import { step as stepSound } from './sfx.js';
-import { spotList, spotAt, cellBox, spotTitle } from './spots.js';
+import { findCard, spotList, spotAt, cellBox, spotTitle } from './spots.js';
 import { SHOPS } from './shops.js';
-import { lineOfSight, reachable, checkMove, effective, campGround, objectCells, BLOCK, blockedBy } from '/shared/sector-rules.js';
+import { sightObjects, lineOfSight, reachable, checkMove, effective, campGround, objectCells, BLOCK, blockedBy } from '/shared/sector-rules.js';
 
 export class MapView {
   constructor(canvas, api) {
@@ -108,6 +109,14 @@ export class MapView {
     const floorChange = !!state.sector && !!this.state?.sector &&
       this.state.sector.floors[this.state.sector.floor]?.level !== state.sector.floors[state.sector.floor]?.level;
     const prevState = this.state;
+    if (floorChange || state.sector?.id !== prevState?.sector?.id) {
+      this.walker.cell = null;
+      this.glides.clear();
+      this.room = null;
+      this.cam.z /= this.roomScale || 1;
+      this.roomFade = 0;
+      this.roomScale = 1;
+    }
     const before = new Map((this.state?.tokens || []).map((t) => [t.id, t]));
     for (const t of state.tokens) {
       this.serverPos.set(t.id, { x: t.x, y: t.y });
@@ -115,7 +124,8 @@ export class MapView {
       if (own) Object.assign(t, own); // our own steps run ahead of the server
       const old = before.get(t.id);
       if (!own && old && (old.x !== t.x || old.y !== t.y) && Math.max(Math.abs(old.x - t.x), Math.abs(old.y - t.y)) <= 1)
-        this.glideFrom(t.id, old.x, old.y);
+        this.glideFrom(t.id, old.x, old.y, performance.now(),
+          stepMs(t, state.tokens) * (!t.veh && !t.ride && !state.table?.fight ? Math.hypot(t.x-old.x,t.y-old.y) : 1));
       else if (!own && old && (old.x !== t.x || old.y !== t.y)) this.glides.delete(t.id);
     }
     // my own floor changed under me (stairs, a door): fade the new place in
@@ -123,7 +133,7 @@ export class MapView {
     if (prevState && !state.isGM && state.sector && prevState.sector?.id === state.sector.id && lvl(prevState) !== lvl(state))
       this.scenery = { t: performance.now(), name: state.sector.floors?.[state.sector.floor]?.name || state.sector.name };
     this.state = state;
-    (this.perspective ||= new Perspective()).set(state.sector);
+    (this.perspective ||= new Perspective()).set(state.sector, state.isGM || !!state.table?.fight);
     this.fx.observe(prevState, state);
     const sec = state.sector;
     // props are compared by identity: a cached update reuses the same array,
@@ -145,8 +155,9 @@ export class MapView {
         const { cols, rows } = state.map;
         const camp = campGround(sec);
         const terrain = effective(sec.tiles, cols, sec.walls, camp);
+        const owners = sightObjects({ ...sec, cols, rows });
         this.night = nightLayer(sec.tiles, cols, rows,
-          (x,y,u,v) => lineOfSight(terrain, cols, rows, x,y,u,v),
+          (x,y,u,v) => lineOfSight(terrain, cols, rows, x,y,u,v, owners),
           camp ? null : { details: sec.details, anim: sec.anim, level });
         this.nightWalls = walls;
       }
@@ -180,6 +191,7 @@ export class MapView {
         for (const c of chunks) c.make = () => renderSector({ ...opts, layers: null, region: { x: c.x, y: c.y, w: c.w, h: c.h } });
         this.ground = chunks;
       }
+      this.sceneryMasks = [...this.layers.flatMap(layer => layer.masks || []), ...(this.anim?.masks || [])];
       // the walking rules (solid objects, kept-open gaps) cost a few hundred ms
       // on a slow phone: work them out while idle, not on the first step
       if (sec) {
@@ -201,7 +213,7 @@ export class MapView {
   }
 
   // show a token walking from (fx, fy) to where it is now
-  glideFrom(id, fx, fy, now = performance.now()) {
+  glideFrom(id, fx, fy, now = performance.now(), duration) {
     const g = this.glides.get(id);
     // already walking: start the new step from where it is drawn now
     if (g) {
@@ -212,7 +224,7 @@ export class MapView {
     this.strides.set(id, n);
     const tk = this.state?.tokens.find((x) => x.id === id);
     // vehicles (and whoever rides in them) cover a square faster than feet
-    const ms = stepMs(tk, this.state?.tokens);
+    const ms = duration || stepMs(tk, this.state?.tokens);
     this.glides.set(id, { fx, fy, start: now, n, ms });
     this.dirty = true;
     if (tk?.veh) this.vehicles?.moved(tk);
@@ -239,15 +251,45 @@ export class MapView {
     const dt = Math.min(64, now - (this.lastChase || now));
     this.lastChase = now;
     const s = this.state;
-    if (!s || this.pinch || this.drag?.type === 'pan' || !this.c.clientWidth) return;
+    if (!s || this.pinch || this.drag || !this.c.clientWidth) return;
     const walking = this.walker.cell && this.walker.token();
-    const t = walking || (!s.isGM && s.map.dynamicLight && s.tokens.find((x) => x.owner === s.me));
+    const explore = s.sector && !s.isGM && !s.table?.fight && !this.tactics?.moving;
+    const player = !s.isGM && s.tokens.find(x => x.owner === s.me);
+    const t = walking || ((explore || s.map.dynamicLight) && player);
+    const p = t && (this.glidePos(t.id, now) || t);
+    const level = s.sector?.floors?.[s.sector.floor]?.level ?? 0;
+    const eye = player && (this.glidePos(player.id,now) || player);
+    const room = explore && this.perspective?.active && level === 0 && player && !player.ride &&
+      interiorAt(s.sector.buildings, eye.x+player.size/2, eye.y+player.size/2);
+    const prev = this.roomFade || 0;
+    const fade = this.reducedMotion.matches ? 1 : dt/270;
+    this.roomFade = room ? Math.min(1,prev+fade) : Math.max(0,prev-fade);
+    if (room && this.room?.id !== room.id && room.name && !this.reducedMotion.matches)
+      this.scenery = { t:now, name:room.name, room:true };
+    if (room) this.room = room;
+    else if (!this.roomFade) this.room = null;
+    if (prev !== this.roomFade) {
+      // Relative scaling preserves wheel/pinch zoom through a doorway.
+      const scale = 1 + (this.reducedMotion.matches ? 0 : .14*this.roomFade);
+      const ratio = scale/(this.roomScale || 1);
+      const ax = this.c.clientWidth*.5, ay = this.c.clientHeight*.42;
+      this.cam.x = ax + (this.cam.x-ax)*ratio;
+      this.cam.y = ay + (this.cam.y-ay)*ratio;
+      this.cam.z *= ratio;
+      this.roomScale = scale;
+      this.dirty = true;
+      if (explore) this.chasing = true;
+    }
     if (!t || !(walking || this.chasing || this.glides.has(t.id))) return;
-    const p = this.glidePos(t.id, now) || t;
     const unit = this.cam.z * this.g, w = this.c.clientWidth, h = this.c.clientHeight;
-    const x = (p.x + t.size / 2) * unit + this.cam.x, y = (p.y + t.size / 2) * unit + this.cam.y;
+    const cx = (p.x+t.size/2)*unit, cy = (p.y+t.size/2)*unit;
+    const x = cx + this.cam.x, y = cy + this.cam.y;
     let dx, dy;
-    if (!s.isGM && s.map.dynamicLight) [dx, dy] = [w * 0.5 - x, h * 0.43 - y];
+    if (explore) {
+      dx = cameraAxis(cx,w,s.map.cols*unit)-this.cam.x;
+      dy = cameraAxis(cy,h,s.map.rows*unit,.42)-this.cam.y;
+      this.chasing = true;
+    } else if (!s.isGM && s.map.dynamicLight) [dx, dy] = [w * 0.5 - x, h * 0.43 - y];
     else {
       // no light to centre: only keep the walker inside the middle of the screen
       const [x0, x1, y0, y1] = [w * 0.3, w * 0.7, h * 0.3, h * 0.62];
@@ -258,7 +300,7 @@ export class MapView {
       if (!walking && !this.glides.size) this.chasing = false;
       return;
     }
-    const k = 1 - Math.exp(-dt / 120);
+    const k = this.reducedMotion.matches ? 1 : 1 - Math.exp(-dt / (explore ? 66 : 120));
     this.cam.x += dx * k;
     this.cam.y += dy * k;
     this.dirty = true;
@@ -271,7 +313,9 @@ export class MapView {
     if (!t || !cw || !ch) return false;
     const span = this.state.map.dynamicLight ? Math.min(22,Math.max(9,(this.state.map.lightRadius || 5)*2+2)) : 11;
     const z = Math.max(0.2, Math.min(1.2, Math.min(cw, ch) / (span * this.g)));
-    this.cam = { z, x: cw / 2 - (t.x + t.size / 2) * this.g * z, y: ch * (this.state.map.dynamicLight ? .43 : .5) - (t.y + t.size / 2) * this.g * z };
+    const u = this.g*z;
+    this.cam = { z, x: cameraAxis((t.x+t.size/2)*u,cw,this.state.map.cols*u),
+      y: cameraAxis((t.y+t.size/2)*u,ch,this.state.map.rows*u,.42) };
     this.dirty = true;
     return true;
   }
@@ -341,8 +385,9 @@ export class MapView {
 
   // the interactive spot at a world point, if the viewer can see it
   spotHit(w) {
-    if (!this.spots?.length) return null;
-    const s = spotAt(this.spots, w.x / this.g, w.y / this.g);
+    const x = w.x / this.g, y = w.y / this.g;
+    const item = this.state.sector?.items.find(i => i.x === Math.floor(x) && i.y === Math.floor(y));
+    const s = spotAt(this.spots || [], x, y) || (item && findCard(item));
     return s && this.spotSeen(s) ? s : null;
   }
   spotSeen(s) {
@@ -404,7 +449,7 @@ export class MapView {
       corners();
       if (!label) continue;
       // the name tag floats above, at a constant size on screen
-      const text = spotTitle(s, SHOPS), sub = s.shop ? 'loja' : s.act && s.act !== 'egg' ? 'usar' : 'examinar';
+      const text = this.state.sector?.spotTitles?.[s.id] || spotTitle(s, SHOPS), sub = s.shop ? 'loja' : s.act && s.act !== 'egg' ? 'usar' : 'examinar';
       ctx.save();
       ctx.translate(x + w / 2, y);
       ctx.scale(1 / z, 1 / z);
@@ -685,6 +730,8 @@ export class MapView {
 
     if (this.night) this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), view);
 
+    if (this.roomFade) roomLight(ctx, this.room, g, this.roomFade);
+
     // tiles being painted (preview until the server confirms)
     if (this.paint?.tile) {
       ctx.fillStyle = 'rgba(242,193,78,0.35)';
@@ -729,8 +776,9 @@ export class MapView {
 
     // grid
     const editing = isGM && ['wall','paint','item','break','hide','reveal'].includes(this.tool);
+    const showGrid = !this.ground || isGM || this.drag?.type === "token" || this.state.table?.fight || this.tactics?.moving;
     const alpha = gridAlpha(editing, this.drag?.type === 'token', this.state.table?.fight?.active);
-    ctx.strokeStyle = this.night ? `rgba(232,220,196,${alpha})` : this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
+    ctx.strokeStyle = !showGrid ? 'transparent' : this.night ? `rgba(232,220,196,${alpha})` : this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
     ctx.lineWidth = 1 / this.cam.z;
     ctx.beginPath();
     for (let x = 0; x <= map.cols; x++) {
@@ -866,6 +914,7 @@ export class MapView {
     const clock = performance.now();
     // lower on the screen = in front
     const order = tokens.map((t) => ({ t, p: this.glidePos(t.id, clock) })).sort((a, b) => (a.p?.y ?? a.t.y) + a.t.size - ((b.p?.y ?? b.t.y) + b.t.size));
+    const masks = this.sceneryMasks || [];
     this.fx.drawUnder(ctx, g, clock);
     for (const { t, p } of order) {
       if (t.ride && this.vehicles) continue; // drawn inside the vehicle
@@ -876,12 +925,19 @@ export class MapView {
       // two steps, each half a stride on one foot, then standing
       const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
       if (t.veh && this.vehicles) this.vehicles.draw(ctx, t, x, y, g, p, clock);
-      else this.drawToken(t, x, y, g * t.size, foot, o);
+      else {
+        const front = dragging || o?.wings ? [] : masks.filter(m => covers(m,x/g,y/g,t.size));
+        if (!dragging && !o?.wings && this.perspective?.active)
+          this.perspective.foreground(front,x/g,y/g,t.size);
+        if (front.length) this.drawBehind(t,x,y,g,foot,o,front);
+        else this.drawToken(t,x,y,g*t.size,foot,o);
+      }
     }
     this.vehicles?.over(ctx, g);
     this.tactics?.drawOver?.(ctx, g, this.cam.z);
     this.fx.drawOver(ctx, g, this.cam.z, clock);
     this.scene?.over?.(ctx, g, this.cam.z, order);
+    if (this.roomFade) shadeExterior(ctx, this.room, g, this.roomFade, view);
     this.drawSpotMark(ctx, g);
 
     const now = performance.now();
@@ -904,14 +960,14 @@ export class MapView {
     // this player just went through a door or up/down stairs: the new place
     // fades in from black with its name
     if (this.scenery) {
-      const k = (now - this.scenery.t) / 1400;
+      const k = (now - this.scenery.t) / (this.scenery.room ? 1100 : 1400);
       if (k >= 1) this.scenery = null;
       else {
         this.dirty = true;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const w = c.clientWidth, h = c.clientHeight;
         ctx.fillStyle = `rgba(5,6,5,${Math.max(0, 1 - k * 1.8)})`;
-        ctx.fillRect(0, 0, w, h);
+        if (!this.scenery.room) ctx.fillRect(0, 0, w, h);
         const a = k < 0.15 ? k / 0.15 : k > 0.7 ? (1 - k) / 0.3 : 1;
         ctx.globalAlpha = Math.max(0, a);
         ctx.font = '600 26px "Barlow Condensed", sans-serif';
@@ -1115,6 +1171,33 @@ export class MapView {
         ctx.fillText(l.text, x + fs * 0.3, y);
       }
     }
+    const gate = this.state.sector.departure?.gate;
+    if (gate) {
+      const {x,y,w,h,south} = gate;
+      ctx.save();
+      ctx.translate((x+w/2)*g,(y+h/2)*g);
+      if (south) ctx.rotate(-Math.PI/2);
+      const span = (south?w:h)*g;
+      ctx.fillStyle = '#21190cb0';
+      ctx.fillRect(-g/2,-span/2,g,span);
+      ctx.strokeStyle = '#ffcb64';
+      ctx.lineWidth = Math.max(2/this.cam.z,g*.07);
+      for (let i=.5;i<span/g;i++) {
+        const cy = i*g-span/2;
+        ctx.beginPath();
+        ctx.moveTo(.16*g,cy-.21*g);
+        ctx.lineTo(-.1*g,cy);
+        ctx.lineTo(.16*g,cy+.21*g);
+        ctx.stroke();
+      }
+      ctx.fillStyle='#ffcb64';
+      ctx.font='bold '+Math.max(.26*g,10/this.cam.z)+'px sans-serif';
+      ctx.textAlign='center';
+      ctx.textBaseline='middle';
+      ctx.rotate(-Math.PI/2);
+      ctx.fillText('SAÍDA',0,.33*g,span*.9);
+      ctx.restore();
+    }
     if (isGM && this.state.sector.start) {
       const { x, y } = this.state.sector.start;
       ctx.strokeStyle = 'rgba(92,154,58,0.9)';
@@ -1165,8 +1248,35 @@ export class MapView {
     }
     ctx.restore();
   }
-  drawToken(t, x, y, s, foot = 0, o = null) {
-    const { ctx } = this;
+  // Cut scenery out of this token only. The pixels underneath already have
+  // fog, night lighting and the right animation frame applied to them.
+  drawBehind(t,x,y,g,foot,o,front) {
+    const ctx = this.ctx, {a,e,f} = ctx.getTransform(), s = g*t.size;
+    const left = Math.floor((x-2*s)*a+e), top = Math.floor((y-s)*a+f);
+    const canvas = this.tokenBuffer ||= document.createElement('canvas');
+    const width = Math.ceil(5*s*a)+2, height = Math.ceil(3*s*a)+2;
+    if (canvas.width < width) canvas.width = width;
+    if (canvas.height < height) canvas.height = height;
+    const c = canvas.getContext('2d');
+    c.clearRect(0,0,width,height);
+    c.save();
+    c.setTransform(a,0,0,a,e-left,f-top);
+    this.drawToken(t,x,y,s,foot,o,c);
+    c.globalCompositeOperation = 'destination-out';
+    c.imageSmoothingEnabled = false;
+    for (const m of front) {
+      c.globalAlpha = m.alpha ?? (m.depth===Infinity ? 1 : .8);
+      if (m.paint) m.paint(c,g,m.time || 0);
+      else c.drawImage(m.sprite,m.left*g,m.top*g,m.w*g,m.h*g);
+    }
+    c.restore();
+    ctx.save();
+    ctx.resetTransform();
+    ctx.drawImage(canvas,0,0,width,height,left,top,width,height);
+    ctx.restore();
+  }
+
+  drawToken(t, x, y, s, foot = 0, o = null, ctx = this.ctx) {
     // small creatures (a pack of rats) stand inside their square, feet on its floor
     if (t.scale) {
       x += (s * (1 - t.scale)) / 2;

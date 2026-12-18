@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { io } from 'socket.io-client';
 import { ENVIRONMENTS, TILES, generateSector, generateFloor, loadAtlasSector } from '../sectors.js';
-import { reachable, checkMove, sight, fits, effective } from '../sector-rules.js';
+import { reachable, checkMove, sight, sightObjects, fits, effective } from '../sector-rules.js';
 
 test('every environment makes a full, deterministic sector with finds off the entry edge', () => {
   for (const env of Object.keys(ENVIRONMENTS)) {
@@ -409,6 +409,9 @@ test('solid objects: the Ark\'s bus, cars, stalls and tents block walking over t
   for (let dy = -2; dy <= 0; dy++) for (let dx = -2; dx <= 2; dx++) assert.ok(!free(bus.x + dx, bus.y + dy), `bus ${dx},${dy}`);
   for (const kind of ['tent', 'stall']) for (const p of camp.filter((p) => p.kind === kind)) assert.ok(!free(p.x, p.y), `${kind} ${p.x},${p.y}`);
   // the big bus hides what is behind it; a car does not
+  const view = sight(t, s.cols, s.rows, { x: bus.x, y: bus.y - 3 }, 5, 5, sightObjects(s));
+  assert.ok(view.clear.includes("46,51"));
+  assert.ok(!view.clear.includes("46,52"));
   assert.ok(!lineOfSight(t, s.cols, s.rows, bus.x, bus.y - 3, bus.x, bus.y + 1));
   // where people stand and gather stays open
   for (const [x, y, , , level] of [...residents, ...districts]) if (!level) assert.ok(free(x, y), `${x},${y}`);
@@ -450,4 +453,25 @@ test('solid objects never cut off a place that walls alone left open', () => {
   // furniture, machines, tents and fires block; trees in the wild do not
   for (const ch of 'cmeDF') assert.ok(!fits(ch, 1, 1, 0, 0), ch);
   for (const ch of 'Tt.,;') assert.ok(fits(ch, 1, 1, 0, 0), ch);
+});
+
+test('the submarine deck is visible from either beach, but the opposite beach is hidden', () => {
+  const s = loadAtlasSector('cz_saurios');
+  const owners = sightObjects(s);
+  for (const [y, far] of [[51, 37], [35, 49]]) {
+    const view = sight(s.tiles, s.cols, s.rows, { x: 58, y }, 5, 16, owners);
+    assert.ok(view.clear.includes('58,' + (y === 51 ? 46 : 40)));
+    assert.ok(view.dim.includes('58,43'));
+    assert.ok(!view.dim.includes('58,' + far));
+  }
+  const deck = sight(s.tiles, s.cols, s.rows, { x: 72, y: 47 }, 10, 10, owners);
+  assert.ok(!deck.clear.includes('72,43'), 'the sail still blocks sight from on deck');
+});
+
+test('touching objects stay distinct and GM walls interrupt the visible surface', () => {
+  const s = { tiles: '.JJJJ.......', cols: 6, rows: 2, details: [1, 3].map(x => ({ x, y: 0, w: 2, h: 1 })) };
+  const view = () => sight(effective(s.tiles, 6, s.walls), 6, 2, { x: 0, y: 0 }, 6, 6, sightObjects(s)).clear.filter(key => key.endsWith(',0'));
+  assert.deepEqual(view(), ['0,0', '1,0', '2,0']);
+  s.walls = { '1,0': 'b' };
+  assert.deepEqual(view(), ['0,0', '1,0']);
 });

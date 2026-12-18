@@ -347,3 +347,10 @@
 .sh-anvil .sh-btn { width: auto; padding: 8px 22px; }
 .sh-gm > *, .sh-row > * { min-width: 0; }
 .sh-gm input, .sh-propose input { width: 100%; }
+.ix-card { max-height:calc(100% - 24px); overflow:auto; overflow-wrap:anywhere; }
+.ix-gm label { display:grid; gap:4px; margin:7px 0 }
+.ix-gm input,.ix-gm textarea { width:100%; min-width:0; font:inherit; }
+.ix-desc,.ix-egg p { white-space:pre-wrap }
+.ix-dialogue { margin-top:10px; padding:6px 10px; background:#16130f; border-left:3px solid #d59b48 }
+.ix-dialogue p { margin:3px 0; color:#f4dbae }
+.ix-dialogue [hidden] { display:none }

@@ -460,10 +460,15 @@ export function vehicleOp(r, p, z) {
       s.driver = t.id;
       return t.label + ' assumiu o volante';
     }
+    case 'lights': {
+      fail(d.motor && s.kind !== 'steamcar', 'Este veículo não tem faróis.');
+      fail(p.isGM || r.tokens[s.driver]?.owner === p.id, 'Só quem dirige controla os faróis.');
+      s.lights = s.lights === false;
+      return s.pt + (s.lights ? ' • faróis ativados' : ' • faróis desligados');
+    }
     case 'engine': {
       fail(d.motor, 'Este veículo não tem motor.');
-      const t = pickToken(r, p, z);
-      fail(p.isGM || s.driver === t.id, 'Só quem dirige liga o motor.');
+      fail(p.isGM || r.tokens[s.driver]?.owner === p.id, 'Só quem dirige liga o motor.');
       if (s.engine) {
         s.engine = false;
         fx(r, v, 'stop');

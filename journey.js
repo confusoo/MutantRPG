@@ -1,3 +1,5 @@
+import { departure } from './departure.js';
+import { roads } from './roads.js';
 // A journey between two places of the Zone: the group does not jump, it
 // crosses the land. Starting from the Zone map (🧭) opens a short road map;
 // whoever drives (or walks) takes it to the far end and the group arrives.
@@ -158,43 +160,21 @@ export function pay(room, q) {
 // is where the group arrives (the last three columns).
 export function roadSector({ legs, toName, seed }) {
   seed = seed >>> 0 || Math.floor(Math.random() * 2 ** 31) + 1;
-  const r = rng(seed), cols = colsFor(legs), rows = ROWS, t = new Array(cols * rows).fill('.');
-  const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < cols && y < rows) t[y * cols + x] = c; };
-  const get = (x, y) => (x < 0 || y < 0 || x >= cols || y >= rows ? null : t[y * cols + x]);
-  const ph = r() * 6, ph2 = r() * 6;
-  const cy = (x) => Math.round(rows / 2 + 3.2 * Math.sin(x / 9 + ph) + 1.6 * Math.sin(x / 4.1 + ph2));
-  const HALF = 3; // road is seven squares wide
-  for (let x = 0; x < cols; x++) {
-    const y0 = cy(x);
-    for (let y = 0; y < rows; y++) {
-      const d = Math.abs(y - y0);
-      if (d <= HALF) set(x, y, '_');
-      else if (d === HALF + 1 && r.chance(0.5)) set(x, y, '-');
-      else if (d > HALF + 2) set(x, y, r.chance(0.16) ? 'T' : r.chance(0.12) ? '"' : r.chance(0.05) ? 'r' : '.');
-    }
-  }
-  // things to steer around, never two in a column, never the whole width
+  const r = rng(seed), cols = colsFor(legs), rows = ROWS;
+  const route = roads[cols], tiles = route.rows.join('');
+  const start = { x: 2, y: route.entry };
   const spots = [];
-  for (let x = 12; x < cols - 10; x += r.int(7, 11)) {
-    const y0 = cy(x), side = r.chance(0.5) ? -1 : 1;
-    const y = y0 + side * r.int(0, 2);
-    set(x, y, r.chance(0.6) ? 'c' : 'y');
-    if (r.chance(0.4)) set(x + 1, y + side, 'r');
-    spots.push([x, y]);
+  for (let y=1; y<rows-1; y++) for (let x=10; x<cols-8; x++) {
+    const k=y*cols+x;
+    if ('.-'.includes(tiles[k]) && (tiles[k-cols]==='_' || tiles[k+cols]==='_')) spots.push({x,y});
   }
-  // finds just off the road (auto-pickup when someone stops next to them)
-  const items = [];
-  const kinds = ['scrap', 'scrap', 'grub', 'water', 'scrap'];
-  for (let i = 0; i < kinds.length; i++) {
-    const x = r.int(10, cols - 8), y = cy(x) + (r.chance(0.5) ? -1 : 1) * (HALF + 1);
-    if (get(x, y) && !'cy#'.includes(get(x, y))) items.push({ id: `${seed.toString(36)}j${i}`, kind: kinds[i], name: { scrap: 'Sucata', grub: 'Grude', water: 'Água' }[kinds[i]], x, y, found: false, auto: true });
-  }
-  // the entry and the far end stay clear
-  for (const x of [0, 1, 2, 3, cols - 4, cols - 3, cols - 2, cols - 1]) for (let y = 0; y < rows; y++) if (Math.abs(y - cy(x)) <= HALF + 1) set(x, y, '_');
-  const start = { x: 2, y: cy(2) };
+  const items = ['scrap','scrap','grub','water','scrap'].map((kind,i) => ({
+    ...spots.splice(r.int(0,spots.length-1),1)[0], id: seed.toString(36)+'j'+i, kind,
+    name: {scrap:'Sucata',grub:'Grude',water:'Água'}[kind], found:false, auto:true,
+  }));
   return {
     id: '', name: `Estrada para ${toName}`, env: 'campo', cols, rows, seed, rot: 0,
-    tiles: t.join(''), items, revealed: {}, start, labels: [{ x: cols - 6, y: cy(cols - 6) - 4, text: `➜ ${toName}` }],
+    tiles, items, revealed: {}, start, labels: [{ x: cols - 6, y: route.sign, text: `➜ ${toName}` }],
     autoReveal: true, sight: 8, glimpse: 14, moveLimit: 0, floors: [{ level: 0, name: 'Estrada' }], floor: 0,
     journey: { legs, toName, cols },
   };
@@ -280,9 +260,14 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors, online = 
   });
 
   on('journey:propose', {}, (room, p, { env } = {}) => {
+    const gate = departure(room,p);
+    if (gate && (!gate.ready || gate.waiting.length)) return {error:'Reúna o grupo na saída.'};
     const q = quote(room, String(env || ''), false);
     if (q.error) return { error: q.error };
-    if (!q.ok) return { error: q.problems[0], problems: view(room, p, q).problems };
+    if (!q.ok) {
+      const problems = view(room,p,q).problems;
+      return {error:problems[0],problems};
+    }
     const list = pending(room), c = cmp(room);
     const dup = list.find((x) => x.by === p.id && x.to === q.to);
     if (dup) return { ok: true, pending: true, id: dup.id, existing: true };
@@ -312,22 +297,34 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors, online = 
     return { ok: true };
   });
 
-  // Start the trip. A request is approved by its id AND the revision the GM
-  // saw: if anything changed (seats, fuel, rations, prices) it is refused with
-  // the difference and the GM approves again. `tripKey` (the request id, or one
-  // the GM's browser made) makes a repeated click or a second GM tab harmless.
-  on('journey:go', { gm: true }, (room, p, { env, free, id, rev, tripKey } = {}) => {
+  // Players confirm the current quote at the exit. The GM can also move the
+  // group manually or review a pending request from an older client.
+  on('journey:go', {}, (room, p, { env, free, id, rev, tripKey } = {}) => {
+    if (!p.isGM) {
+      if (id || free || !rev) return {error:'Confira o custo e confirme a viagem.'};
+      const gate = departure(room,p);
+      if (!gate?.ready) return {error:'Atravesse a saída do mapa a pé ou dirigindo.'};
+      if (gate.waiting.length) return {error:'Faltam na saída: '+gate.waiting.join(', ')};
+      const campaign = ensureTrail(room);
+      if (!campaign.zone.purchased || !cellOf(campaign,env)?.[1]?.charted)
+        return {error:'Escolha um destino descoberto no mapa do grupo.'};
+    }
     const c = cmp(room);
     c.tripKeys ||= {};
-    const key = String(id || tripKey || '');
+    const key = p.isGM ? String(id || tripKey || '') : 'player-'+p.id+'-'+String(tripKey || rev).slice(0,100);
     if (key && c.tripKeys[key]) return { ok: true, already: true, tripId: c.tripKeys[key] };
     if (busy(room)) return { error: 'Resolva o conflito ou os testes em andamento antes de partir.' };
     const x = id ? pending(room).find((y) => y.id === id) : null;
+    if (x) {
+      const gate = departure(room,{id:x.by});
+      if (gate && (!gate.ready || gate.waiting.length)) return {error:'Reúna o grupo na saída.'};
+    }
     if (id && !x) return { error: 'Esse pedido não existe mais (aprovado, retirado ou expirou).' };
     const q = quote(room, String(x?.to || env || ''), p.isGM);
     if (q.error) return { error: q.error };
     if (x && !rev) return { error: 'Revise o pedido antes de aprovar.' };
     if (rev && rev !== q.rev) {
+      if (!p.isGM) return {error:'A viagem mudou. Confira o custo novamente.',changed:true};
       const diff = diffLines(x?.lines, q.lines);
       if (x) { x.rev = q.rev; x.lines = q.lines; broadcast(room); }
       return { error: 'A viagem mudou desde que você a viu. Revise e aprove de novo.', changed: true, quote: q, diff };
@@ -335,7 +332,10 @@ export function registerJourney(on, { broadcast, addLog, uid, sectors, online = 
     // the waiver is for payment only: nobody can travel with a broken car or no driver
     const waive = !!free && !q.invalid.length;
     if (free && q.invalid.length) return { error: q.invalid[0], problems: q.invalid };
-    if (!q.ok && !waive) return { error: q.problems[0], problems: q.problems };
+    if (!q.ok && !waive) {
+      const problems = view(room,p,q).problems;
+      return {error:problems[0],problems};
+    }
     const count = Object.keys(room.sectors).length;
     if (count >= 60 || (count >= 59 && !sectors.hasEnv(room, q.to))) return { error: 'Não há espaço para a estrada e o destino. Apague mapas antes de partir.' };
     const from = activeSector(room);

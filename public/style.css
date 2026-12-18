@@ -640,3 +640,8 @@ img.px { image-rendering: pixelated; width: 22px; height: 22px; vertical-align: 
 .amb-vol > span { flex-basis: 100%; }
 .amb-vol input[type='range'] { flex: 1; min-width: 120px; accent-color: #f2c14e; }
 .amb-vol output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+
+[data-map-drag] { cursor: grab; }
+[data-map-drag] img, [data-map-drag] svg { pointer-events:none; -webkit-user-drag:none }
+.find-list li .grow { flex-basis:calc(100% - 48px); }
+.find-list li .btn { flex:1 0 auto; }

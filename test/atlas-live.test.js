@@ -8,7 +8,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { io } from 'socket.io-client';
-import { loadAtlasSector } from '../sectors.js';
+import { ENVIRONMENTS, loadAtlasSector } from '../sectors.js';
 
 const PORT = 3995;
 const URL = 'http://localhost:' + PORT;
@@ -202,4 +202,25 @@ test('a find below ground is told once, and stays found after going up and down 
   wait = nextState(t.gm, (st) => st.tokens.some((k) => k.id === t.token.id && k.x === spot.x && k.y === spot.y));
   await emit(t.gm, 'token:move', { id: t.token.id, ...spot });
   assert.equal(told(await wait), 1);
+});
+
+test('new atlas locations stock once and keep their original terrain', async () => {
+  const gm = connect(), room = await emit(gm,'room:create',{name:'GM'});
+  await emit(gm,'room:join',room);
+  const open = async env => {
+    const state = nextState(gm,s=>s.sector?.templateId===env);
+    assert.ok((await emit(gm,'atlas:open',{env,open:true})).ok);
+    return state;
+  };
+  for (const env of Object.keys(ENVIRONMENTS)) {
+    const first = await open(env);
+    assert.equal(first.sector.tiles,loadAtlasSector(env).tiles,env);
+    assert.equal(first.sector.items.length,4,env);
+    assert.ok(first.tokens.some(t=>t.label==='Nina, socorrista' || t.label==='Téo, cronista viajante'),env);
+    if (env==='campo') {
+      const again = await open(env);
+      assert.deepEqual(first.sector.items,again.sector.items);
+      assert.deepEqual(first.tokens,again.tokens);
+    }
+  }
 });

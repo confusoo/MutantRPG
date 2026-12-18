@@ -567,6 +567,49 @@ function fence(P, n) {
 // Draw a whole sector at 16 px per cell. Returns a canvas.
 // region {x, y, w, h} (in cells) draws only that part, into a canvas of that
 // size: the map view builds the large atlas maps a piece at a time.
+// Each transition is painted inside the lower-priority tile. Sampling world
+// coordinates keeps the fringe continuous across the 32-cell cache boundaries.
+const terrain = 'w~_sd.a%,;"';
+const sides = [[0,-1],[1,0],[0,1],[-1,0]];
+function contours(ctx,atlas,at,ch,x,y) {
+  const rank = terrain.indexOf(ch);
+  if (rank < 0) return;
+  const wet = rank <= 1;
+  for (const [dx,dy] of sides) {
+    const other = at(x+dx,y+dy);
+    if (!other || terrain.indexOf(other) <= rank) continue;
+    const bank = wet && other !== '~';
+    const grass = ',;"'.includes(other);
+    const sx = hash(x+dx,y+dy)%VARIANTS*T, sy = index[other]*T;
+    const along = (dx ? y : x)*T;
+    const phase = (dx ? x : y)*3.1;
+    for (let i=0;i<T;i+=2) {
+      const t=along+i, seed=hash(x*T+(dx?0:i),y*T+(dy?0:i));
+      const wave=Math.sin(t*.21+phase)+.7*Math.sin(t*.59+phase);
+      const depth=Math.max(1,Math.round((bank?3:2)+wave+(seed%3-1)*.6));
+      const u=dx ? (dx>0?T-depth:0) : i;
+      const v=dy ? (dy>0?T-depth:0) : i;
+      const w=dx?depth:2, h=dy?depth:2;
+      ctx.drawImage(atlas,sx+u,sy+v,w,h,x*T+u,y*T+v,w,h);
+      const px=x*T+u+(dx<0?depth:dx>0?-1:0);
+      const py=y*T+v+(dy<0?depth:dy>0?-1:0);
+      ctx.fillStyle=bank?'#28241dc9':wet?'#42676988':'#221d1445';
+      ctx.fillRect(px,py,dx?1:2,dy?1:2);
+      if (bank) {
+        ctx.fillStyle = dy<0?'#523f2e':'#715937';
+        ctx.fillRect(px-dx,py-dy,dx?1:2,dy?1:2);
+        if (seed%4) {
+          ctx.fillStyle='#92b3a5a8';
+          ctx.fillRect(px-2*dx,py-2*dy,dx?1:2,dy?1:2);
+        }
+      } else if (grass && seed%3===0) {
+        ctx.fillStyle=other===','?'#a69853':'#728749';
+        ctx.fillRect(px-dx,py-dy,1,1+seed%2);
+      }
+    }
+  }
+}
+
 export function renderSector({ tiles, cols, rows, below, camp, layers, details, region }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
@@ -626,8 +669,7 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details, 
       // walls cast a short shadow on what is south of them
       if (!WALLS.includes(ch) && WALLS.includes(at(x, y - 1))) { ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.fillRect(x * T, y * T, T, 4); }
       if (!WALLS.includes(ch) && WALLS.includes(at(x - 1, y))) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x * T, y * T, 2, T); }
-      // soft shore where water meets land
-      if ((ch === '~' || ch === 'w') && at(x, y - 1) && !'~wj'.includes(at(x, y - 1))) { ctx.fillStyle = 'rgba(160,170,140,0.35)'; ctx.fillRect(x * T, y * T, T, 1); }
+      contours(ctx, a, at, ch, x, y);
     }
   if (camp) {
     paintCamp(ctx, at, rnd, hash, tiles, cols);
