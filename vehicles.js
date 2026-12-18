@@ -329,12 +329,13 @@ export const riding = (room, pid) =>
 // ---------- moving the vehicle ----------
 // a step (keys, joystick) or a drag. In a conflict the driver pays with
 // manoeuvres; each one covers twice the ground it would on foot.
-export function moveVehicle(room, p, v, x, y, { step, override, march, dir }) {
+export function moveVehicle(room, p, v, x, y, { step, override, march, dir, confirmSeq }) {
   pull(room, v);
   const s = v.veh,
     d = VEHICLES[s.kind];
   if (dir) v.dir = dir;
   if (x === v.x && y === v.y) return { ok: true, turned: true };
+  let result;
   if (!override) {
     fail(s.bonus > 0, 'O veículo está quebrado. Chame um Engenhoqueiro.');
     fail(!d.motor || s.engine, 'Ligue o motor primeiro.');
@@ -354,12 +355,16 @@ export function moveVehicle(room, p, v, x, y, { step, override, march, dir }) {
       fail(distance, 'Não há caminho para o veículo.');
     }
     fail(!step || distance === 1, 'Um quadrado por vez.');
-    if (room.table?.fight?.turn[driver.id]) march(room, { ...p, isGM: false }, driver, x, y, step, v, distance);
+    const f = room.table?.fight;
+    if (f?.turn[driver.id] || f?.fled?.includes(driver.id)) {
+      result = march(room, { ...p, isGM: false }, driver, x, y, step, v, distance, confirmSeq);
+      if (result?.stop) return result;
+    }
   }
   v.x = x;
   v.y = y;
   seat(room, v);
-  return { ok: true };
+  return result || { ok: true };
 }
 
 // ---------- the dock's orders (mesa op "vehicle") ----------

@@ -45,11 +45,28 @@ function sort(list) {
 }
 // step = one square walked with the keyboard or joystick: one manoeuvre pays
 // for a stride of 2 squares (4 when fast), the same rate as a drag
-export function march(r, p, t, x, y, step = false, veh = null, dist = null) {
+export function march(r, p, t, x, y, step = false, veh = null, dist = null, confirmSeq = undefined) {
   const f = r.table?.fight;
   // t is the one whose turn pays; body is what moves (the token, or the vehicle it drives)
   const body = veh || t;
   if (!f || p.isGM || (x === body.x && y === body.y)) return;
+  const area = f.area;
+  const inside = area && x >= area.left && x + (body.size || 1) <= area.right &&
+    y >= area.top && y + (body.size || 1) <= area.bottom;
+  const party = veh ? veh.veh.riders : [t.id];
+  if (f.fled?.includes(t.id)) {
+    if (!inside) return;
+    fail(!f.pending && !Object.keys(r.table.jobs).length, 'Aguarde a resolução da ação.');
+    const list = r.campaign.init.list;
+    for (const key of party.filter(k => f.fled.includes(k))) {
+      const token = r.tokens[key];
+      f.fled.splice(f.fled.indexOf(key), 1);
+      list.push({ id: key, name: token.label, color: token.color, value: Math.min(0, list.at(-1).value - 1), agi: 0, tie: 0 });
+      f.turn[key] = { action: true, moves: 1, reload: {}, acted: false };
+    }
+    r.table.seq++;
+    return { message: t.label + ' voltou ao combate • última iniciativa' };
+  }
   const b = f.turn[t.id],
     s = fightActor(r, t.id);
   fail(
@@ -74,6 +91,38 @@ export function march(r, p, t, x, y, step = false, veh = null, dist = null) {
       : Math.max(Math.abs(x - body.x), Math.abs(y - body.y)));
   fail(distance > 0 && distance <= max && (!step || distance === 1), 'Manobras insuficientes.');
   const n = Math.max(0, Math.ceil((distance - free) / size));
+  if (area && !inside && t.owner) {
+    fail(b.action && !down(s), 'Fugir exige uma ação.');
+    const leaving = party.filter(k => f.turn[k]);
+    fail(leaving.every(k => !f.turn[k].holds && !f.turn[k].heldBy), 'Resolva o agarrão.');
+    if (confirmSeq === undefined) return { prompt: r.table.seq, stop: true };
+    fail(confirmSeq === r.table.seq, 'O combate mudou. Tente novamente.');
+    const dice = veh ? rideRoll(s, veh) : roll(s, 'agi', s.skills.move || 0);
+    const message = t.label + ' • Mover [' + [...dice.base, ...dice.skill, ...dice.gear].join(', ') + '] • ';
+    b.action = false;
+    r.table.seq++;
+    if (!dice.successes) return { message: message + 'falhou na fuga', stop: true };
+    const i = r.campaign.init;
+    // Keep the next surviving participant in order, even when passengers leave too.
+    i.turn = i.list.slice(0, i.turn).filter(e => !leaving.includes(e.id)).length;
+    i.list = i.list.filter(e => !leaving.includes(e.id));
+    for (const key of leaving) {
+      delete f.turn[key];
+      delete r.table.aura[key];
+      f.fled.push(key);
+    }
+    for (const u of Object.values(r.table.used)) u.blocked = false;
+    if (!i.list.some(e => r.tokens[e.id].owner)) closeFight(r);
+    else if (i.turn >= i.list.length) {
+      i.round++;
+      startRound(r, i.list);
+    } else f.active = i.list[i.turn].id;
+    if (r.table.fight) {
+      delete f.turn[f.active].guarding;
+      settleFight(r);
+    }
+    return { message: message + 'fugiu' + (r.table.fight ? '' : ' • Conflito encerrado') };
+  }
   if (n > b.moves) b.action = false;
   b.moves = Math.max(0, b.moves - n);
   b.strides = (b.strides || 0) + n;
@@ -245,7 +294,7 @@ export function settleFight(r) {
   const standing = ids.filter(k => !down(fightActor(r, k)));
   const mixed = ids.some(player) && ids.some(k => !player(k));
   const party = standing.some(player), enemies = standing.some(k => !player(k));
-  if (mixed ? !party || !enemies : standing.length < 2) {
+  if (mixed ? !party || !enemies : standing.length < 2 && !(party && f.fled?.length)) {
     const title = !standing.length ? 'Empate' : !mixed ? 'Fim do conflito' : party ? 'Vitória' : 'Derrota';
     const names = standing.map(k => fightActor(r, k).name).join(', ');
     const detail = names ? 'De pé • ' + names : 'Todos fora de combate';
@@ -321,7 +370,13 @@ export function conflict(r, p, z) {
     fail(entries.length >= 2 && entries.length <= 30, 'Selecione ao menos dois participantes.');
     fail(!Object.keys(m.jobs).length, 'Conclua os testes em andamento.');
     delete m.outcome;
-    m.fight = { turn: {}, scale: num(z.scale || 2, 2, 20), before: c.phase };
+    const area = {
+      left: Math.max(0, Math.min(...entries.map(t => t.x)) - 4),
+      top: Math.max(0, Math.min(...entries.map(t => t.y)) - 4),
+      right: Math.min(r.map.cols, Math.max(...entries.map(t => t.x + (t.size || 1))) + 4),
+      bottom: Math.min(r.map.rows, Math.max(...entries.map(t => t.y + (t.size || 1))) + 4),
+    };
+    m.fight = { area, fled: [], turn: {}, scale: num(z.scale || 2, 2, 20), before: c.phase };
     c.phase = 'combat';
     i.list = initiative(
       r,

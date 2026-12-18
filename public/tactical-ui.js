@@ -505,10 +505,11 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       }
     },
     dragLimit(t) {
+      if (state?.table?.fight?.fled?.includes(t.id)) return state.sector?.moveLimit ?? 4;
       return actor?.id === t.id ? limit : 0;
     },
     allowDrop(t, steps) {
-      if (!state?.table?.fight || state.isGM) return true;
+      if (!state?.table?.fight || state.isGM || state.table.fight.fled?.includes(t.id)) return true;
       if (actor?.id !== t.id || !steps || steps > limit) {
         toast('Movimento indisponível neste turno.');
         return false;
@@ -539,6 +540,30 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     },
     // under the tokens: walking range, cover and the line of fire
     draw(ctx, g) {
+      const area = state?.table?.fight?.area;
+      if (area) {
+        const { left, top, right, bottom } = area;
+        ctx.save();
+        ctx.scale(g, g);
+        ctx.fillStyle = '#ffae4010';
+        ctx.strokeStyle = '#ffae40';
+        ctx.lineWidth = 0.08;
+        ctx.fillRect(left, top, right - left, bottom - top);
+        ctx.strokeRect(left, top, right - left, bottom - top);
+        ctx.strokeStyle = '#ffae4040';
+        ctx.lineWidth = 0.025;
+        ctx.beginPath();
+        for (let x = left + 1; x < right; x++) {
+          ctx.moveTo(x, top);
+          ctx.lineTo(x, bottom);
+        }
+        for (let y = top + 1; y < bottom; y++) {
+          ctx.moveTo(left, y);
+          ctx.lineTo(right, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
       if (!actor) return;
       ctx.save();
       ctx.scale(g, g);

@@ -41,8 +41,18 @@ function toast(msg, vars) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => el.classList.add('hidden'), 2500);
 }
-const send = (event, payload) =>
-  new Promise((resolve) => socket.emit(event, payload, (res) => { if (res?.error) toast(res.error, res.args); resolve(res); }));
+async function move(payload) {
+  const request = data => new Promise(resolve => socket.emit('token:move', data, resolve));
+  const result = await request(payload);
+  if (result?.prompt === undefined) return result;
+  if (!confirm('Quer fugir?')) return { stop: true };
+  const outcome = await request({ ...payload, confirmSeq: result.prompt });
+  if (outcome?.message) toast(outcome.message);
+  return outcome;
+}
+const send = (event, payload) => event === 'token:move'
+  ? move(payload).then(res => { if (res?.error) toast(res.error, res.args); return res; })
+  : new Promise((resolve) => socket.emit(event, payload, (res) => { if (res?.error) toast(res.error, res.args); resolve(res); }));
 
 // ---------- join screen ----------
 const params = new URLSearchParams(location.search);
@@ -112,7 +122,7 @@ socket.on('room:closed', () => {
 const mapView = new MapView($('#map'), {
   moveToken: (id, x, y) => send('token:move', { id, x, y }),
   // a keyboard/joystick step: the walker shows its own message if it is refused
-  walk: (step) => new Promise((resolve) => socket.emit('token:move', step, resolve)),
+  walk: (step) => move(step),
   ping: (x, y) => send('ping', { x, y }),
   paintFog: (cells, reveal) => send('fog:set', { cells, reveal }),
   notice: (msg, vars) => toast(msg, vars),

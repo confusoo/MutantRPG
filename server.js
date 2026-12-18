@@ -751,7 +751,14 @@ io.on('connection', (socket) => {
 
   const canTouch = (p, tok) => tok && (p.isGM || tok.owner === p.id || tok.handler === p.id);
 
-  on('token:move', {}, (room, p, { id, x, y, dir, step, tactical }) => {
+  on('token:move', {}, (room, p, { id, x, y, dir, step, tactical, confirmSeq }) => {
+    const report = result => {
+      if (result?.message) addLog(room, { type: 'system', text: result.message });
+      if (result?.stop) broadcast(room);
+      return result;
+    };
+    if (confirmSeq !== undefined && (!room.table?.fight || confirmSeq !== room.table.seq))
+      return { error: 'O combate mudou. Tente novamente.' };
     const override = p.isGM && !tactical;
     let tok = room.tokens[id];
     // inside a vehicle: the driver's keys steer it, the others sit still
@@ -773,7 +780,8 @@ io.on('connection', (socket) => {
       }
       const previous = {x:tok.x,y:tok.y,size:tok.size};
       try {
-        const r = moveVehicle(room, p, tok, nx, ny, { step: !!step, override, march, dir: FACING.includes(dir) ? dir : null });
+        const r = moveVehicle(room, p, tok, nx, ny, { step: !!step, override, march, confirmSeq, dir: FACING.includes(dir) ? dir : null });
+        if (report(r)?.stop) return r;
         if (r.turned) return broadcastSoon(room);
       } catch (err) {
         broadcast(room);
@@ -825,7 +833,8 @@ io.on('connection', (socket) => {
     try {
       if (tok.handler && !p.isGM && room.table?.fight)
         throw new Error('Em combate, peça ao mestre para mover o cão.');
-      march(room, override ? p : { ...p, isGM: false }, tok, nx, ny, step);
+      const result = report(march(room, override ? p : { ...p, isGM: false }, tok, nx, ny, step, null, null, confirmSeq));
+      if (result?.stop) return result;
     } catch (err) {
       broadcast(room);
       return { error: err.message };

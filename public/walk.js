@@ -148,9 +148,9 @@ export class Walker {
     this.inflight++;
     this.view.api.walk?.({ id: tok.id, x, y, dir, step: true }).then((res) => {
       this.inflight--;
-      if (!res?.error) return;
+      if (!res?.error && !res?.stop) return;
       // refused: back to where the server has it, and stop until a new press
-      if (!this.stuck) this.view.api.notice?.(res.error, res.args);
+      if (res.error && !this.stuck) this.view.api.notice?.(res.error, res.args);
       this.stuck = true;
       this.cell = null;
       const pos = this.view.serverPos.get(tok.id), now = this.view.state?.tokens.find((t) => t.id === tok.id);
