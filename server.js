@@ -690,7 +690,16 @@ io.on('connection', (socket) => {
   });
   items.register(on);
   const blackjack = registerBlackjack(on, { broadcast, addLog, uid, giveLoot: items.giveLoot });
-  const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack });
+  const talk = registerTalk(on, { broadcast, addLog, giveLoot: items.giveLoot, tokenVisible, blackjack,
+    depart(room, npc, action) {
+      for (const sock of live.get(room.code) || []) {
+        const viewer = room.players[sock.data.pid];
+        if (viewer && tokenOnMap(room, npc, viewLevel(room, viewer)) && tokenVisible(room, npc, viewer))
+          sock.emit('talk:depart', { id: npc.id, action });
+      }
+      removeToken(room, npc.id);
+    },
+  });
   registerArc(on); // the GM's guide to the Compêndio da Zona I places
   registerInteract(on, { socket, broadcast, addLog, sendState });
   registerVoice(io, socket, { live, room: (code) => rooms[code] });
@@ -869,13 +878,17 @@ io.on('connection', (socket) => {
 
   on('token:remove', {}, (room, p, { id }) => {
     if (!canTouch(p, room.tokens[id])) return { error: 'Not your token.' };
+    removeToken(room, id);
+    broadcast(room);
+  });
+
+  function removeToken(room, id) {
     // a vehicle taken off the map lets everyone out where it stood
     for (const rid of room.tokens[id].veh?.riders || []) if (room.tokens[rid]) delete room.tokens[rid].ride;
     delete room.tokens[id];
     if (room.table?.npc) delete room.table.npc[id];
     talk.onMove(room); // a talk with a token that is gone ends
-    broadcast(room);
-  });
+  }
 
   // ----- Zone sectors (pixel-art maps, hidden finds) -----
   // a find a player walks up to goes straight onto their sheet

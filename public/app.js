@@ -121,6 +121,7 @@ window.__mv = mapView; // for browser checks (scripts/*-review.cjs)
 socket.on('map:bg', ({ dataUrl }) => mapView.setBg(dataUrl));
 // screenshot scripts (scripts/menu-review.cjs) steer the camera through this
 if (params.has('review')) window.__zt = { mapView };
+socket.on('talk:depart', event => mapView.depart(event));
 socket.on('ping', ({ x, y, color }) => mapView.addPing(x, y, color));
 function setTool(tool) {
   $$('[data-tool]').forEach((x) => x.classList.toggle('on', x.dataset.tool === tool));
