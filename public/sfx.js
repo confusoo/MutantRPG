@@ -1,3 +1,4 @@
+import { unlockOnGesture } from './audio-unlock.js';
 // Table sound effects, all synthesized in the browser with Web Audio: no sound
 // files to download and nothing copied from any game. Every effect is a few
 // oscillators and filtered noise bursts that live for less than two seconds.
@@ -12,7 +13,7 @@ let ctx = null,
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 function init() {
-  if (ctx) return ctx.state === 'suspended' ? ctx.resume() : null;
+  if (ctx) return;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC({ latencyHint: 'interactive' });
@@ -27,8 +28,7 @@ function init() {
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 }
-for (const ev of ['pointerdown', 'keydown', 'touchstart'])
-  addEventListener(ev, init, { capture: true, passive: true });
+unlockOnGesture(init, () => ctx);
 
 const ready = () => ctx && ctx.state === 'running' && !muted;
 const rnd = (a, b) => a + Math.random() * (b - a);

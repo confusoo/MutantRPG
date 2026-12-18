@@ -1,3 +1,4 @@
+import { unlockOnGesture } from './audio-unlock.js';
 // The sound of each place, synthesized in the browser like the rest of the
 // table's sounds (sfx.js): no files, nothing copied from any game. A place
 // has a bed that loops quietly (wind, water, a machine's hum) and small
@@ -12,7 +13,7 @@ let wanted = null;
 let placeVol = 1; // the GM's volume for the map the table is in (0..2)
 
 function init() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  if (ctx) return;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   ctx = new AC();
@@ -24,7 +25,7 @@ function init() {
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   if (wanted) setPlace(wanted, true);
 }
-for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, init, { capture: true, passive: true });
+unlockOnGesture(init, () => ctx);
 // the bed sits well under the table's effects
 const level = () => (sfxMuted() ? 0 : sfxVolume() * 0.35 * placeVol);
 setInterval(() => { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.3); }, 1000);

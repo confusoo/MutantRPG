@@ -33,7 +33,7 @@ export function drawReturn(canvas, { walkers = 3, reduce = false } = {}) {
     const base = document.createElement('canvas');
     base.width = W; base.height = H;
     const b = base.getContext('2d');
-    for (const f of ['01-ceu', '02-ruinas', '03-arca']) b.drawImage(img['camadas/' + f], 0, 0);
+    for (const f of ['01-ceu', '02-ruinas', '03-arca']) b.drawImage(img['camadas/' + f], 0, 0, W, H);
     const n = Math.max(1, Math.min(6, walkers));
     const party = Array.from({ length: n }, (_, i) => ({
       sheet: img['sprites/' + CAST[i % CAST.length]],
@@ -51,13 +51,13 @@ export function drawReturn(canvas, { walkers = 3, reduce = false } = {}) {
       const flick = 0.72 + 0.18 * Math.sin(t / 380) + (Math.sin(t / 97) > 0.93 ? -0.25 : 0);
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = Math.max(0.2, flick);
-      g.drawImage(img['camadas/04-luzes'], 0, 0);
+      g.drawImage(img['camadas/04-luzes'], 0, 0, W, H);
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
       // smoke climbs and sways, then fades in again
       const k = (t / 5200) % 1;
       g.globalAlpha = Math.sin(Math.PI * k) * 0.9;
-      g.drawImage(img['camadas/06-fumaca'], Math.round(Math.sin(t / 900) * 5), Math.round(-k * 26));
+      g.drawImage(img['camadas/06-fumaca'], Math.round(Math.sin(t / 900) * 5), Math.round(-k * 26), W, H);
       g.globalAlpha = 1;
       // the party
       for (const p of party) {
@@ -70,9 +70,9 @@ export function drawReturn(canvas, { walkers = 3, reduce = false } = {}) {
     };
     if (reduce) {
       g.drawImage(base, 0, 0);
-      g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.8; g.drawImage(img['camadas/04-luzes'], 0, 0);
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.8; g.drawImage(img['camadas/04-luzes'], 0, 0, W, H);
       g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-      g.drawImage(img['camadas/05-grupo'], 0, 0);
+      g.drawImage(img['camadas/05-grupo'], 0, 0, W, H);
       return;
     }
     const loop = (t) => { if (dead) return; frame(t); timer = setTimeout(() => (raf = requestAnimationFrame(loop)), 40); };

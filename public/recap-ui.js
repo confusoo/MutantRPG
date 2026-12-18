@@ -12,6 +12,9 @@ export function initRecap({ $, esc, send, toast, getState, socket }) {
   $('#tools').insertAdjacentHTML('beforeend', '<button id="recap-open" class="tool" title="Retorno à Arca: o que a viagem trouxe e custou">🏠</button>');
   $('#mapwrap').insertAdjacentHTML('beforeend', '<aside id="recap" class="recap-panel" data-noi18n hidden></aside>');
   const panel = $('#recap'), btn = $('#recap-open');
+  panel.addEventListener('click', (event) => {
+    if (event.target.closest('[data-close]')) { panel.hidden = true; stop?.(); }
+  });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let list = [], idx = 0, stop = null, drafts = {}, shown = null;
 
@@ -23,7 +26,7 @@ export function initRecap({ $, esc, send, toast, getState, socket }) {
   });
   socket.on('recap:changed', () => load(false));
   socket.on('recap:new', () => { load(true).then(() => { if (list.length) { panel.hidden = false; render(); btn.classList.remove('pulse'); } }); });
-  btn.onclick = () => { panel.hidden = !panel.hidden; btn.classList.remove('pulse'); if (!panel.hidden) load(true).then(render); else stop?.(); };
+  btn.onclick = () => { panel.hidden = !panel.hidden; btn.classList.remove('pulse'); if (!panel.hidden) load(true); else stop?.(); };
 
   const chips = (o) => Object.entries(o || {}).map(([k, v]) => `<span class="rc-chip">${RES[k]?.[0] || ''} <b>${v}</b> ${RES[k]?.[1] || k}</span>`).join('') || '<span class="rc-dim">Nada gasto.</span>';
   const act = (ev, data, ok) => send(ev, data).then((r) => { if (r?.error) toast(r.error); else if (ok) toast(ok); });
@@ -94,7 +97,6 @@ export function initRecap({ $, esc, send, toast, getState, socket }) {
   function wire(r) {
     const q = (s) => panel.querySelector(s);
     panel.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => { idx = +b.dataset.n; render(); }));
-    q('[data-close]').onclick = () => { panel.hidden = true; stop?.(); };
     const ta = q('[data-ans]');
     if (ta) ta.oninput = () => (drafts[r.id] = ta.value);
     const save = q('[data-save]');

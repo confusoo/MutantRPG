@@ -2,7 +2,7 @@
 .recap-panel { position: absolute; inset: 8px; z-index: 40; margin: auto; width: min(680px, calc(100% - 16px)); max-height: calc(100% - 16px); display: flex; flex-direction: column; background: #1b1712; color: #eadfc6; border: 3px solid #8a5a2b; box-shadow: 6px 6px 0 rgba(0,0,0,.6); font: 14px/1.4 'Special Elite','Courier New',monospace; height: fit-content; animation: rc-in .35s steps(6) both; }
 .recap-panel[hidden] { display: none; }
 @keyframes rc-in { from { transform: translateY(14px); opacity: 0; } }
-.rc-banner { position: relative; border-bottom: 3px solid #8a5a2b; background: #1c1426; }
+.rc-banner { flex: none; position: relative; border-bottom: 3px solid #8a5a2b; background: #1c1426; }
 .rc-banner canvas { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; image-rendering: pixelated; }
 .rc-banner::after { content: ''; position: absolute; inset: auto 0 0 0; height: 55%; background: linear-gradient(transparent, rgba(20, 12, 16, .78)); pointer-events: none; }
 .rc-banner h2 { z-index: 1; display: flex; align-items: center; gap: 8px; position: absolute; left: 12px; bottom: 8px; margin: 0; font-size: 18px; color: #fff0c4; text-shadow: 2px 2px 0 #1c1426, -1px -1px 0 #1c1426; }
@@ -48,3 +48,9 @@
 .rc-card.still { animation: none; opacity: 1; }
 
 .rc-item.done { min-height: 64px; } .rc-item.done p { padding-right: 112px; }
+@media (max-width: 560px) {
+  .rc-banner::after { display: none; }
+  .rc-banner h2 { position: static; padding: 8px 10px; }
+  .rc-banner .rc-x { width: 40px; height: 40px; }
+  .recap-panel { overflow-y: auto; }
+}

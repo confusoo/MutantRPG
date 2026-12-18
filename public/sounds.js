@@ -5,6 +5,22 @@ import { t } from './i18n.js';
 export function initSounds({ $, esc, send, toast, getState, getSeat, getCode, socket }) {
   const cache = new Map(); // id -> HTMLAudioElement
   const playing = new Set();
+  const blocked = new Set();
+  function start(a) {
+    blocked.delete(a);
+    a.play().catch((err) => {
+      if (!playing.has(a) || err.name === 'AbortError') return;
+      if (err.name === 'NotAllowedError') {
+        blocked.add(a);
+        toast('Tap anywhere to let the GM play sounds.');
+      } else {
+        playing.delete(a);
+        toast('Não foi possível reproduzir o áudio.');
+      }
+    });
+  }
+  for (const event of ['touchend', 'click', 'keydown'])
+    addEventListener(event, () => blocked.forEach(start), { capture: true, passive: true });
   const url = (id) => {
     const seat = getSeat() || {};
     return `/api/rooms/${getCode()}/sounds/${id}?pid=${encodeURIComponent(seat.playerId || '')}&key=${encodeURIComponent(seat.key || '')}`;
@@ -17,12 +33,13 @@ export function initSounds({ $, esc, send, toast, getState, getSeat, getCode, so
     a.currentTime = 0;
     playing.add(a);
     a.onended = () => playing.delete(a);
-    a.play().catch(() => toast('Tap anywhere to let the GM play sounds.'));
+    start(a);
     const btn = document.querySelector(`[data-snd="${id}"]`);
     if (btn) { btn.classList.remove('hit'); void btn.offsetWidth; btn.classList.add('hit'); }
   }
   function stopAll() {
     for (const a of playing) { a.pause(); a.currentTime = 0; }
+    blocked.clear();
     playing.clear();
   }
   socket.on('sound:play', play);
