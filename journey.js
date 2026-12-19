@@ -10,7 +10,7 @@ import { roads } from './roads.js';
 // car 4 (public/vehicles-data.js). All wording is this table's own.
 import { activeSector, rng, tokenOnMap, sectorHooks } from './sectors.js';
 import { cellOf, ensureTrail, nameOf } from './trail.js';
-import { vehicles, stash } from './vehicles.js';
+import { vehicles, stash, hasKey } from './vehicles.js';
 import { VEHICLES } from './public/vehicles-data.js';
 import { change } from './mesa-core.js';
 
@@ -94,6 +94,7 @@ export function quote(room, toEnv, isGM = false) {
       bad(`${sv.pt} está sem motorista.`);
       continue;
     }
+    if (!hasKey(room,sv,sv.driver)) { bad('O motorista precisa da Chave do Ferrugem.'); continue; }
     if (riders.some((id) => riderVehicle.has(id))) {
       bad('Um personagem está em mais de um veículo.');
       continue;

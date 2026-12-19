@@ -905,6 +905,8 @@ io.on('connection', (socket) => {
   // ----- Zone sectors (pixel-art maps, hidden finds) -----
   // a find a player walks up to goes straight onto their sheet
   const onFind = (room, pid, it) => {
+    if (it.kind === 'gear' && it.key === 'scraprifle')
+      return !!items.giveLoot(room,pid,'gear',it.key,null,'vorhan')?.item;
     if (it.kind === 'artifact' || it.kind === 'scrap') {
       const r = items.giveLoot(room, pid, it.kind, it.key || '');
       if (!r?.item) return false;

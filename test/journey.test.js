@@ -130,7 +130,20 @@ import path from 'node:path';
 import { io } from 'socket.io-client';
 const PORT = 3983;
 const emit = (s, ev, p) => new Promise((res) => s.emit(ev, p, res));
-const sync = (s) => new Promise((res) => { s.once('state', res); emit(s, 'chat', { text: '.' }); });
+// Earlier broadcasts can still be in flight on another player's socket.
+let marker = 0;
+const sync = (s) => new Promise((res, reject) => {
+  const text = 'sync-' + ++marker;
+  const timer = setTimeout(() => { s.off('state', read); reject(new Error(text)); }, 5000);
+  function read(state) {
+    if (!state.log.some(entry => entry.text === text)) return;
+    clearTimeout(timer);
+    s.off('state', read);
+    res(state);
+  }
+  s.on('state', read);
+  emit(s, 'chat', { text });
+});
 
 test('live: the group drives the road and arrives at the destination', async () => {
   const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, DATA_DIR: mkdtempSync(path.join(tmpdir(), 'zt-')), DB_HOST: '', APP_USER: '' } });
@@ -382,7 +395,7 @@ test('live: driver and passenger depart the Ark in one car with the shared chart
       assert.ok(result.ok,JSON.stringify(result));
     };
     await vehicle(gm,'spawn',{kind:'car',x:1,y:45,fuel:3});
-    const car = (await sync(gm)).tokens.find(t=>t.veh);
+    const car = (await sync(gm)).tokens.find(t=>t.veh?.kind==='car' && !t.veh.keyRequired);
     const id = car.id;
     assert.equal(car.x,1);
     await vehicle(driver,'board',{id});

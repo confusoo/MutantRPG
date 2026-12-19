@@ -266,9 +266,18 @@ test('Arca is playable with concealed lower level, discovery, visits, return and
  assert.equal(surface.sector.floors.length,1);
  assert.equal(surface.sector.camp,true);
  assert.doesNotMatch(JSON.stringify(surface),/Fiado só amanhã|317 riscos/);
- assert.equal(surface.tokens.length,12);
+ assert.equal(surface.tokens.length,15);
  assert.doesNotMatch(JSON.stringify(surface),/Nova Sect|Oráculo Nova|Passagem sob|Iniciado/);
  const player=surface.tokens.find(x=>x.owner===seat.playerId);
+ const prego=surface.tokens.find(t=>t.label==='Prego');
+ assert.ok(surface.tokens.some(t=>t.veh?.keyRequired));
+ assert.ok(surface.sector.labels.some(l=>l.text.includes('Garagem')));
+ await emit(gm,'token:move',{id:player.id,x:49,y:53});
+ assert.ok((await emit(pl,'talk:open',{id:prego.id})).ok);
+ assert.ok((await emit(pl,'talk:choose',{option:'o1-1'})).ok);
+ wait=nextState(pl,st=>st.sheets[seat.playerId].items.some(i=>i.key==='arkkey'));
+ assert.ok((await emit(pl,'talk:choose',{option:'o2-1'})).ok);
+ await wait;
  const merchant=surface.tokens.find(x=>x.label==='Mercante');
  assert.ok((await emit(pl,'merchant:open',{id:player.id})).error);
  assert.ok((await emit(pl,'merchant:open',{id:merchant.id})).ok);
@@ -300,7 +309,7 @@ test('Arca is playable with concealed lower level, discovery, visits, return and
  assert.equal(below.tokens.find(x=>x.id===player.id).x,hatch.x);
  wait=nextState(pl,st=>st.sector.floors[0].level===0);
  await emit(gm,'sector:floor',{op:'switch',index:0});
- assert.equal((await wait).tokens.length,12);
+ assert.equal((await wait).tokens.length,15);
  assert.ok((await emit(gm,'sector:reroll',{id,seed:9})).error);
 
 });
@@ -474,4 +483,25 @@ test('touching objects stay distinct and GM walls interrupt the visible surface'
   assert.deepEqual(view(), ['0,0', '1,0', '2,0']);
   s.walls = { '1,0': 'b' };
   assert.deepEqual(view(), ['0,0', '1,0']);
+});
+
+test('First arc keeps dialogue edits and the nest is reachable without restocking',async()=>{
+  const {installArc}=await import('../first-arc.js');
+  const sector=loadAtlasSector('esp_estacao');
+  sector.id='station';
+  const tokens=['Grit','Lambda','Gargantua','Lutrell'].map(label=>({sector:'station',loreNpc:true,label}));
+  let count=0;
+  const install=()=>installArc({tokens},sector,()=>String(++count));
+  install();
+  for (const t of tokens) assert.ok(t.talk.lines.length>=2);
+  const nest=sector.floors.find(f=>f.level===1);
+  const walk=reachable(effective(nest.tiles,sector.cols,nest.walls),sector.cols,sector.rows,nest.start,0);
+  for (const item of nest.items) assert.ok(walk.has(item.x+','+item.y));
+  const rifle=nest.items.find(i=>i.key==='scraprifle');
+  rifle.found=true;
+  tokens[0].talk=null;
+  install();
+  assert.equal(tokens[0].talk,null);
+  assert.equal(nest.items.filter(i=>i.key==='scraprifle').length,1);
+  assert.ok(rifle.found);
 });

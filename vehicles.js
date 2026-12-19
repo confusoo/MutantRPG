@@ -82,6 +82,18 @@ function make(kind, extra = {}) {
   };
 }
 
+export function garageCar(id,sector,x,y) {
+  return {id,sector,x,y,level:0,label:'Ferrugem',color:'#b46b33',owner:null,size:VEHICLES.car.size,
+    hidden:false,icon:'vehicle',img:null,dir:'right',veh:make('car',{pt:'Ferrugem',fuel:VEHICLES.car.tank,keyRequired:true})};
+}
+
+export function hasKey(room,s,driver) {
+  return !s.keyRequired || room.sheets[room.tokens[driver]?.owner]?.items?.some(i=>i.src==='gear' && i.key==='arkkey');
+}
+function requireKey(room,s,driver) {
+  fail(hasKey(room,s,driver),'O motorista precisa da Chave do Ferrugem. Fale com Prego na garagem.');
+}
+
 // ---------- the ground under it ----------
 function ground(room) {
   const sec = activeSector(room);
@@ -204,6 +216,7 @@ export function ramTarget(r, p, k, to) {
   const t = r.tokens,
     v = vehicleOf(r, t[k]);
   fail(v && v.veh.driver === k, 'Só quem dirige pode atropelar.');
+  requireKey(r,v.veh,k);
   fail(canGo(v), v.veh.bonus <= 0 ? 'O veículo está quebrado.' : 'Ligue o motor primeiro.');
   const target = t[to];
   fail(target && tokenOnMap(r, target) && !target.hidden && to !== v.id, 'Selecione um alvo.');
@@ -294,7 +307,7 @@ export function travel(room, from, to, log) {
     pull(room, v);
     const d = VEHICLES[v.veh.kind],
       s = v.veh;
-    const why = s.bonus <= 0 ? 'quebrado' : s.dead ? 'motor morto' : d.motor && !(to.journey || from?.journey) && s.fuel < d.fuel ? 'sem combustível' : '';
+    const why = !hasKey(room,s,s.driver) ? 'sem chave' : s.bonus <= 0 ? 'quebrado' : s.dead ? 'motor morto' : d.motor && !(to.journey || from?.journey) && s.fuel < d.fuel ? 'sem combustível' : '';
     const place = () => {
       const start = to.floors?.[to.floor]?.start || to.start || { x: 0, y: 0 };
       const ok = (x, y) => standsAt(room, v, x, y) && !blockedBy(others(room, v), v, x, y);
@@ -340,6 +353,7 @@ export function moveVehicle(room, p, v, x, y, { step, override, march, dir, conf
     fail(s.bonus > 0, 'O veículo está quebrado. Chame um Engenhoqueiro.');
     fail(!d.motor || s.engine, 'Ligue o motor primeiro.');
     fail(s.driver, 'Ninguém está dirigindo.');
+    requireKey(room,s,s.driver);
     const driver = room.tokens[s.driver];
     fail(p.isGM || driver?.owner === p.id, 'Só quem dirige move o veículo.');
     fail(standsAt(room, v, x, y), d.water ? 'Barcos só andam na água.' : 'Não há espaço para o veículo aí.');
@@ -428,6 +442,7 @@ export function vehicleOp(r, p, z) {
       const t = pickToken(r, p, z);
       fail(!t.ride, 'Saia do outro veículo primeiro.');
       fail(near(t, v), 'Chegue perto do veículo.');
+      if (!s.driver) requireKey(r,s,t.id);
       fail(s.riders.length < s.seats, 'Não cabe mais ninguém.');
       fail(!fightActor(r, t.id) || !down(fightActor(r, t.id)) || p.isGM, 'Personagem acabado.');
       manoeuvre(r, p, t);
@@ -461,6 +476,7 @@ export function vehicleOp(r, p, z) {
       // swap seats: take the wheel when nobody holds it
       const t = pickToken(r, p, z);
       fail(t.ride === v.id && !s.driver, 'Alguém já está dirigindo.');
+      requireKey(r,s,t.id);
       manoeuvre(r, p, t);
       s.driver = t.id;
       return t.label + ' assumiu o volante';
@@ -479,6 +495,7 @@ export function vehicleOp(r, p, z) {
         fx(r, v, 'stop');
         return s.pt + ' • motor desligado';
       }
+      requireKey(r,s,s.driver);
       fail(!s.dead, 'O motor não pega: um Engenhoqueiro precisa Fazer Gambiarra (Bancada → Reparar).');
       fail(s.bonus > 0, 'O veículo está quebrado. Chame um Engenhoqueiro.');
       fail(s.fuel > 0, 'Tanque vazio: abasteça com birita ou gasolina.');

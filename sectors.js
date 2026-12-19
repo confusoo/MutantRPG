@@ -1,3 +1,4 @@
+import { installArc, signGarage } from './first-arc.js';
 import { readFileSync, existsSync } from 'node:fs';
 // Zone sectors: large pixel-art tile maps the GM switches between as the
 // group moves through the Zone. Each sector keeps its own tiles, fog and
@@ -1537,6 +1538,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     if (cur) cur.revealed = room.map.revealed;
     else room.map.classic = { cols: room.map.cols, rows: room.map.rows, revealed: room.map.revealed };
     const next = id ? room.sectors[id] : null;
+    if (next) installArc(room,next,uid);
     if (cur?.env === 'arca') {
       room.map.fog = room.map.beforeArkFog ?? true;
       delete room.map.beforeArkFog;
@@ -1746,6 +1748,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     s.order = Date.now();
     room.sectors[s.id] = s;
     populate(room,s);
+    installArc(room,s,uid);
     if (o.stock !== false) stockLocation(room,s);
     if (o.open) switchTo(room, s.id);
     broadcast(room);
@@ -1762,6 +1765,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     const s=getSector(room,id), original=s && loadAtlasSector(s.templateId);
     if(!original)return {error:'Este mapa não pertence ao atlas.'};
     ensureFloors(s);
+    if (s.firstArc && s.env==='arca') signGarage(original.floors[0]);
     // Apply the same exception to preview and restore. The template is a private copy.
     if (s.env==='arca' && s.discovered) {
       const surface=original.floors.find(f=>f.level===0), k=hatch.y*s.cols+hatch.x;

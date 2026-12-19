@@ -28,7 +28,7 @@ export function arkUnderstands(c, item) {
 
 export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emitTo }) {
   // Give a found thing to a player: artifact or scrap, by key, or rolled when key is empty.
-  function giveLoot(room, pid, src, key, roll) {
+  function giveLoot(room, pid, src, key, roll, variant) {
     const sheet = room.sheets[pid];
     const p = room.players[pid];
     if (!sheet || !p) return { error: 'No such player.' };
@@ -43,6 +43,8 @@ export function createItemHelpers({ uid, addLog, broadcast, ensureCampaign, emit
     }
     const item = official ? salvage(roll, d6, uid()) : itemFrom(src, key, d6, uid());
     if (!item) return { error: 'Unknown item.' };
+    if (variant === 'vorhan' && src === 'gear' && key === 'scraprifle')
+      Object.assign(item,{pt:'Rifle de Vorhan (dois canos)',bonus:2,bonusMax:2});
     if (sheet.items.length >= MAX_ITEMS && !Object.keys(item.res).length) return { error: 'Inventory is full.' };
     if (src === 'artifact') {
       item.understood = arkUnderstands(c, item);

@@ -36,6 +36,7 @@ export const HEALS = ['', 'str', 'agi', 'wit', 'emp', 'all', 'str3'];
 // [key, EN, PT, kind, skill, bonus, damage, range, weight, extra]
 const T = (key, name, pt, kind, skill, bonus, dmg, range, weight, extra = {}) => ({ key, name, pt, kind, skill, bonus, dmg, range, weight, ...extra });
 export const GEAR = [
+  T('arkkey', 'Ark car key', 'Chave do Ferrugem', 'gear', '', 0, 0, '', 0),
   T('chain', 'Bicycle chain', 'Corrente de bicicleta', 'weapon', 'fight', 1, 1, 'near', 1),
   T('scrapknife', 'Scrap knife', 'Faca de sucata', 'weapon', 'fight', 1, 2, 'arm', 0.5),
   T('machete', 'Machete', 'Facão', 'weapon', 'fight', 2, 2, 'arm', 1),
@@ -65,7 +66,7 @@ export const RECIPES = [
  R('suit','Rot suit','Traje anti-Podridão',1,true,G({prot:3,weight:1})),
  R('camo','Camouflage','Camuflagem',1,true,G({skill:'sneak',bonus:2,weight:1})),
  R('still','Still','Destilador',1,true,G({weight:1,notePt:'D6 doses em algumas horas'})),
-  ...GEAR.filter((g) => !g.line && g.key !== 'scrapcannon').map((g) => R(g.key, g.name, g.pt, g.weight >= 2 ? 3 : g.weight >= 1 ? 2 : 1, false, g)),
+  ...GEAR.filter((g) => !g.line && g.key !== 'arkkey' && g.key !== 'scrapcannon').map((g) => R(g.key, g.name, g.pt, g.weight >= 2 ? 3 : g.weight >= 1 ? 2 : 1, false, g)),
   R('scrapcannon', 'Scrap cannon', 'Canhão de sucata', 4, false, GEAR.find((g) => g.key === 'scrapcannon'), 'A long pipe and a few days of work', 'Um cano comprido e alguns dias de trabalho'),
   R('signshield', 'Road-sign shield', 'Escudo de placa de trânsito', 1, false, { kind: 'armor', prot: 3, weight: 1, name: 'Road-sign shield', pt: 'Escudo de placa de trânsito' }),
   R('warmclothes', 'Warm clothes', 'Roupas quentes', 1, true, G({ name: 'Warm clothes', pt: 'Roupas quentes', skill:'endure',bonus:3,notePt:'Somente contra frio' })),

@@ -103,6 +103,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     );
   const nav = {
     start: 'Início',
+    more: 'Mais',
     fight: 'Conflito',
     shop: 'Feira',
     trade: 'Trocas',
@@ -208,7 +209,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     const personal = s
       ? group(
           `<div class="mv-hero">${avatarHtml(s, 'mv-portrait')}<div><small>${e(specialist[s.role]?.[0] || 'Sobrevivente')}</small><h2>${e(s.name)}</h2>${stats(s)}</div></div>`,
-          wallet(s),
+          gm ? wallet(s) : '<details><summary>Recursos</summary>' + wallet(s) + '</details>',
         )
       : '';
     const focus = t
@@ -241,8 +242,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
           ['ark', 'toolbox', 'Assembleia', 'Projetos do Povo'],
         ]
       : [
-          ['fight', 'shield', 'Conflito', 'Turnos e façanhas'],
-          ['checks', 'map', 'Testes', 'Ações e exploração'],
+          ['items', 'map', 'Mochila', 'Itens e armas'],
           ['trade', 'hubcap', 'Trocas', 'Entre jogadores'],
           s?.role === 'Gearhead'
             ? ['bench', 'toolbox', 'Bancada', 'Evoluções, gambiarras e reparos']
@@ -265,7 +265,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       (!gm && s?.role === 'Dog Handler' && !S.hasDog
         ? row(b('Colocar meu cão', 'placeDog', {}, 'hot'))
         : '') +
-      `<div class="mv-tiles">${shortcuts.map(([k, img, n, desc]) => go((k === 'fight' ? iconSvg('ghoul', 42) : ico(img)) + `<b>${n}</b><small>${desc}</small>`, k)).join('')}</div>` +
+      `<div class="mv-tiles">${shortcuts.map(([k, img, n, desc]) => (k === 'items' ? tab : go)((k === 'fight' ? iconSvg('ghoul', 42) : ico(img)) + `<b>${n}</b><small>${desc}</small>`, k)).join('')}</div>` +
       (gm && x
         ? box(
             'Grupo',
@@ -276,13 +276,13 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
               .join(''),
           )
         : '') +
-      row(
+      (gm ? row(
         tab('Itens', 'items'),
         tab('Dados', 'log'),
         tab('Zona', 'zone'),
         tab('Mesa', 'table'),
-        gm ? tab('Mestre', 'rules') : '',
-      )
+        tab('Mestre', 'rules'),
+      ) : '')
     );
   }
   function fight() {
@@ -328,7 +328,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       t = coords(k),
       own = (x) => gm || coords(x)?.owner === me,
       turn = f.turn[k];
-    let h = (gm ? '' : vitals(S, me)) + `<div class="mv-track">${track()}</div>`;
+    let h = (gm ? '' : mobile() ? vitals(S, me) : '<details><summary>Estado do personagem</summary>' + vitals(S, me) + '</details>') + `<div class="mv-track">${track()}</div>`;
     const pair = (x, y) => `<div class="mv-duel">${face(x)}<b>${title(x)} → ${title(y)}</b>${face(y)}</div>`;
     if (q) {
       const guard = q.step === 'guard',
@@ -403,7 +403,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       h += box(
         'Vez de ' + title(k),
         row(
-          `<b>${turn.action ? '●' : '○'} Ação</b><b>${turn.moves ? '●' : '○'} Manobra</b>`,
+          `<b class="mv-budget">Ação ${turn.action ? 'disponível' : 'gasta'} · Manobras ${turn.moves}</b>`,
           turn.cover ? 'Proteção ' + turn.cover : '',
           turn.aim ? 'Mira +' + turn.aim : '',
         ) +
@@ -775,7 +775,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       return gm
         ? box(
             'Arca do Povo',
-            b('Abrir Arca · 128 × 96', 'openArk', {}, 'hot'),
+            b('Abrir Arca do Povo', 'openArk', {}, 'hot'),
             'Abre a Arca existente ou cria a primeira com moradores e trilhas. Para criar outra, use a aba Zona.',
           )
         : '';
@@ -1266,7 +1266,14 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     );
   }
 
-  const screens = { start, fight, shop, trade, checks, bench, store, ark, cards, rest, session, history };
+  const primary = ['start','checks','fight','more'];
+  function more() {
+    return '<div class="mv-index">' + Object.entries(nav)
+      .filter(([k]) => !primary.includes(k) && k !== 'shop')
+      .map(([k,v])=>go(v,k)).join('') + '</div>' +
+      row(tab('Itens','items'),tab('Dados','log'),tab('Zona','zone'),tab('Mesa','table'));
+  }
+  const screens = { more, start, fight, shop, trade, checks, bench, store, ark, cards, rest, session, history };
   const mobile = () => matchMedia('(max-width:820px)').matches;
   function leaveShop() {
     if (!gm && screen === 'shop') {
@@ -1316,10 +1323,9 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
     $('#mv-sub').textContent =
       'SESSÃO ' + m.session + '   /   DIA ' + m.day + '   /   ' + String(m.hour).padStart(2, '0') + 'H';
     $('#mv-nav').innerHTML = m.book
-      ? Object.entries(nav)
-          .filter(([k]) => gm || k !== 'shop')
+      ? (gm ? Object.entries(nav).filter(([k])=>k!=='more') : primary.map(k=>[k,nav[k]]))
           .filter(([k]) => !gm || !['trade', 'bench', 'store', 'cards', 'rest'].includes(k))
-          .map(([k, v]) => go(k === 'shop' ? 'Estoque' : v, k, k === screen ? 'chosen' : ''))
+          .map(([k, v]) => go(k === 'shop' ? 'Estoque' : v, k, k === screen || (k==='more' && !primary.includes(screen)) ? 'chosen' : ''))
           .join('')
       : '';
     const jobs = Object.entries(m.jobs)
@@ -1332,7 +1338,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       : queue() +
         jobs +
         screens[screen]() +
-        (!jobs && latest && screen === 'start' ? box('Última ação', note(e(latest.line))) : '');
+        (gm && !jobs && latest && screen === 'start' ? box('Última ação', note(e(latest.line))) : '');
     scroll.querySelectorAll('input,select,details').forEach((el, i) => {
       const v = fields[i];
       if (!v || el.name !== v[0]) return;

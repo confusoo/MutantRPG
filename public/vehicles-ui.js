@@ -416,6 +416,7 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
       const driving = inside && s.driver === my.id;
       html += card(v);
       const row = [];
+      if (s.keyRequired && !s.engine) row.push('<span class="vd-hint">Chave com Prego na garagem. O motorista entra primeiro.</span>');
       if ((driving || S0.isGM) && d.motor && s.kind !== 'steamcar')
         row.push(btn('lights',s.lights === false ? 'Ligar faróis' : 'Apagar faróis','title="Os faróis acendem com o motor ligado"'));
       if (inside) {

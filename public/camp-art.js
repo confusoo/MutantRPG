@@ -543,6 +543,32 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
       }
     }
   dressCamp(ctx, tiles, cols, brush, seeded, hash);
+  // Open repair bay by the workshop. Keep the centre clear for the car token.
+  if (cols === 176) {
+    ctx.save();
+    ctx.translate(49*16,52*16);
+    b.rect(0,0,64,52,'#261e1ac9');
+    for (let i=0;i<8;i++) {
+      b.rect(i*8,0,7,51,i%2 ? '#574f41' : '#50493f');
+      b.rect(i*8+1,3,1,39,'#766853');
+      b.line(i*8,45,i*8+5,50,gold,3);
+    }
+    for (const x of [3,57]) {
+      b.rect(x,1,4,42,dark);
+      b.rect(x+1,2,2,40,rust);
+      for (let y=5;y<42;y+=9) b.rect(x+1,y,2,2,light);
+    }
+    b.rect(-2,-9,68,14,dark);
+    for(let i=0;i<16;i++){
+      b.rect(i*4,-8,4,10,i%5===0 ? rust : steel);
+      b.rect(i*4,-8,1,10,'#b5b59c');
+      b.rect(i*4+2,-7,1,9,'#453c35');
+    }
+    b.rect(17,-4,30,7,dark);
+    b.rect(19,-3,26,3,gold);
+    b.rect(22,-3,20,1,light);
+    ctx.restore();
+  }
   forGarlands(tiles, cols, (left,right) => garland(b,left,right));
 }
 

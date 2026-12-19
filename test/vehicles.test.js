@@ -306,3 +306,22 @@ test('GM controls a car without a character, lights obey the driver, cars cannot
   assert.equal(beam(r.tokens[id]),null);
   assert.equal(r.tokens[id].veh.driver,'a');
 });
+
+test('Ferrugem requires a real key for the driver only and rechecks ignition', () => {
+  const {r,car,only}=game();
+  car('spawn','gm',{kind:'car',x:5,y:5});
+  const v=only('car'), ref={id:v.id};
+  v.veh.keyRequired=true;
+  Object.assign(r.tokens.a,{x:v.x-1,y:v.y});
+  Object.assign(r.tokens.b,{x:v.x-1,y:v.y+1});
+  assert.throws(()=>car('board','a',ref),/Chave/);
+  const key=itemFrom('gear','arkkey',null,'key');
+  r.sheets.a.items.push(key);
+  car('board','a',ref);
+  car('board','b',ref);
+  r.sheets.a.items.pop();
+  assert.throws(()=>car('engine','a',ref),/Chave/);
+  r.sheets.a.items.push(key);
+  car('engine','a',ref);
+  assert.equal(only('car').veh.engine,true);
+});

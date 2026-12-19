@@ -1,5 +1,7 @@
 # Zone Table
 
+**Mestre** · [Roteiro do primeiro arco — A última gota](docs/primeiro-arco.md) (contém segredos).
+
 A private, real-time virtual table for our Mutant: Year Zero campaign. Everyone joins from their own browser (phone or desktop) while we talk over a voice call.
 
 ## Mesa assistida em português

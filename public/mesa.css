@@ -588,3 +588,33 @@ body.gm #game.mv-book .it-add {
   .vitals-bars {gap:6px}
   .vitals-line {gap:3px 6px}
 }
+
+/* Painted steel and worn warning stripes from the Ark workshop. */
+#mesa > header {
+  background: url('./oxidation.svg'), linear-gradient(110deg,#38352a,#191e19);
+  border-left: 5px solid #d88a39;
+}
+#mesa #mv-nav .chosen {
+  background: #e8ad53;
+  color: #201b13;
+  border-color: #ffda84;
+  box-shadow: inset 0 -3px #a95a27;
+}
+.mv-index {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+#mesa .mv-index button {min-height:44px;text-align:left}
+#mesa .mv-tiles button {
+  background-image:url('./oxidation.svg'),linear-gradient(125deg,#32382c,#1c211d);
+  border-radius:3px;
+  min-height:96px;
+  padding:10px;
+}
+#mesa .mv-budget {
+  border-left:5px solid var(--gold);
+  padding:6px 10px;
+  background:#191e19;
+  color:#ffe0a2;
+}

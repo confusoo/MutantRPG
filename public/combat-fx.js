@@ -167,28 +167,39 @@ export class CombatFx {
       const travel = kindShot === 'flame' ? 420 : Math.min(420, 90 + dist * 28);
       // recoil
       this.move(last.from, 220, (k) => {
-        const p = -0.1 * Math.sin(Math.PI * k);
+        const kick = kindShot === 'bullet' ? .16 : .06;
+        const p = -kick * (k < .18 ? ease.out(k/.18) : (1-k)**2/.82**2);
         return { dx: ux * p, dy: uy * p };
       });
       sfx(kindShot === 'arrow' ? 'arrow' : kindShot === 'flame' ? 'flame' : 'shot', panA);
       if (kindShot !== 'arrow') this.add(120, (ctx, k) => this.muzzle(ctx, A, ux, uy, k));
       // a miss flies past the target, slightly off line
       const off = hit ? 0 : (Math.random() < 0.5 ? -1 : 1) * 0.6;
-      const ex = D.x + (hit ? 0 : ux * 2.2 - uy * off),
-        ey = D.y + (hit ? 0 : uy * 2.2 + ux * off);
-      this.add(travel + (hit ? 0 : 180), (ctx, k) => this.projectile(ctx, A, ex, ey, ux, uy, k, kindShot));
-      this.impact(last, D, ux, uy, hit, dmg, travel, panD);
+      const contact = {x:D.x-uy*off,y:D.y+ux*off};
+      this.add(travel, (ctx,k)=>this.projectile(ctx,A,contact.x,contact.y,ux,uy,k,kindShot));
+      if (!hit && kindShot !== 'flame') {
+        // Continue through the miss along the same bearing as the incoming shot.
+        const dx = contact.x-A.x-ux*.4, dy = contact.y-A.y-uy*.4;
+        const extra = 2.2/Math.max(.5,Math.hypot(dx,dy));
+        this.add(Math.min(240,travel*extra),(ctx,k)=>{
+          ctx.save();
+          ctx.globalAlpha=1-k;
+          this.projectile(ctx,A,contact.x+dx*extra*k,contact.y+dy*extra*k,ux,uy,1,kindShot);
+          ctx.restore();
+        },travel);
+      }
+      this.impact(last, D, ux, uy, hit, dmg, travel, panD, off);
     }
   }
-  impact(last, D, ux, uy, hit, dmg, at, pan) {
+  impact(last, D, ux, uy, hit, dmg, at, pan, off = .56) {
     const kind = !hit ? 'dust' : dmg ? 'wound' : 'metal';
-    const contact = hit ? D : {...D,x:D.x-uy*.56,y:D.y+ux*.56};
+    const contact = hit ? D : {...D,x:D.x-uy*off,y:D.y+ux*off};
     this.add(510,(ctx,k)=>debris(ctx,contact,ux,uy,k,kind),at);
     if (hit) {
       this.later(() => sfx(dmg ? 'hit' : 'block', pan, Math.min(1.5, 0.7 + dmg * 0.25)), at);
       // knocked back and shaking, with a red flash
       this.move(last.to, 420, (k) => {
-        const p = 0.22 * Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k);
+        const p = (dmg ? Math.min(.38,.16+.06*dmg) : .08) * Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k);
         const shake = Math.sin(k * 60) * 0.05 * (1 - k);
         return { dx: ux * p + shake, dy: uy * p, flash: k < 0.35 };
       }, at);
@@ -197,9 +208,9 @@ export class CombatFx {
       this.later(() => sfx('miss', pan), at);
       // dodges to the side
       this.move(last.to, 380, (k) => {
-        const p = 0.3 * Math.sin(Math.PI * k);
+        const p = -Math.sign(off) * .32 * Math.sin(Math.PI * Math.sqrt(k));
         return { dx: -uy * p, dy: ux * p };
-      }, at - 60);
+      }, Math.max(0,at - 95));
     }
     const text = hit ? (dmg ? '−' + dmg + ' FORÇA' : 'BLOQUEOU') : 'ERROU';
     this.add(1300, (ctx, k, now, z) => this.floatText(ctx, D, text, hit ? (dmg ? '#ff8a6a' : '#e8dcc4') : '#bcf3c9', k, z), at);
@@ -244,7 +255,7 @@ export class CombatFx {
   projectile(ctx, A, ex, ey, ux, uy, k, kind) {
     const sx = A.x + ux * 0.4,
       sy = A.y + uy * 0.4;
-    const kk = ease.out(k);
+    const kk = kind === 'flame' ? ease.out(k) : k;
     const x = sx + (ex - sx) * kk,
       y = sy + (ey - sy) * kk;
     if (kind === 'flame') {

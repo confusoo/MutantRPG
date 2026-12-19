@@ -102,8 +102,8 @@ test('terrain cache: sent once, sent again on change, floor switch, reconnect an
   await emit(t.gm, 'map:settings', { dynamicLight: true, lightRadius: 5 });
   // the terrain went out when the location opened; placing a token did not resend it
   assert.equal(t.first.sector.cachedTerrain, true);
-  // a move only: the client already has the terrain
-  let wait = nextState(t.pl);
+  // Ignore any delayed map:settings broadcast. Check caching on the actual move.
+  let wait = nextState(t.pl, s => s.tokens.some(k => k.id === t.token.id && k.x === t.token.x + 1));
   await emit(t.gm, 'token:move', { id: t.token.id, x: t.token.x + 1, y: t.token.y });
   let st = await wait;
   assert.equal(st.sector.cachedTerrain, true);
