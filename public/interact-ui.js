@@ -40,7 +40,10 @@ export function initInteract({ $, esc: e, send, toast, getState, mapView, shop }
   function screenOf(spot) {
     const { cam, g, c } = mapView;
     const r = c.getBoundingClientRect(), w = wrap.getBoundingClientRect();
-    return { x: (spot.x + spot.w / 2) * g * cam.z + cam.x + r.left - w.left, top: spot.y * g * cam.z + cam.y + r.top - w.top, bottom: (spot.y + spot.h) * g * cam.z + cam.y + r.top - w.top };
+    const centre=mapView.project(spot.x+spot.w/2,spot.y+spot.h/2);
+    const span=mapView.world?.axes.extent(spot.w,spot.h)||spot;
+    const h=span.h*g*cam.z/2, cy=centre.y+r.top-w.top;
+    return {x:centre.x+r.left-w.left,top:cy-h,bottom:cy+h,width:span.w*g*cam.z};
   }
   function hint(spot, text) {
     const p = screenOf(spot);
@@ -169,15 +172,16 @@ export function initInteract({ $, esc: e, send, toast, getState, mapView, shop }
     const w = card.offsetWidth, h = card.offsetHeight, W = wrap.clientWidth, H = wrap.clientHeight;
     const { cam, g, c } = mapView;
     const cr = c.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
-    const unit = g * cam.z, ox = cr.left - wr.left + cam.x, oy = cr.top - wr.top + cam.y;
+    const unit=g*cam.z;
     const pad = 10;
     // things the card must not hide: the spot itself, the player's own tokens and the floating sheet
-    const avoid = [{ l: p.x - (current.spot.w * unit) / 2, t: p.top, r: p.x + (current.spot.w * unit) / 2, b: p.bottom }];
+    const avoid = [{ l: p.x - p.width / 2, t: p.top, r: p.x + p.width / 2, b: p.bottom }];
     const S = getState();
     for (const t of S?.tokens || []) {
       if (S.isGM ? !t.owner : t.owner !== S.me) continue;
       const sz = (t.size || 1) * unit;
-      const l = t.x * unit + ox, tp = t.y * unit + oy;
+      const pos=mapView.project(t.x+t.size/2,t.y+t.size/2);
+      const l=pos.x-sz/2+cr.left-wr.left,tp=pos.y-sz/2+cr.top-wr.top;
       if (l > W || tp > H || l + sz < 0 || tp + sz < 0) continue;
       avoid.push({ l: l - 6, t: tp - 6, r: l + sz + 6, b: tp + sz + 6 });
     }
@@ -190,8 +194,8 @@ export function initInteract({ $, esc: e, send, toast, getState, mapView, shop }
     const midY = (p.top + p.bottom) / 2;
     const tries = [
       [p.x - w / 2, p.top - h - 18], // above
-      [p.x + (current.spot.w * unit) / 2 + 18, midY - h / 2], // right
-      [p.x - (current.spot.w * unit) / 2 - w - 18, midY - h / 2], // left
+      [p.x + p.width / 2 + 18, midY - h / 2], // right
+      [p.x - p.width / 2 - w - 18, midY - h / 2], // left
       [p.x - w / 2, p.bottom + 18], // below
       [pad, pad], [W - w - pad, pad], [W - w - pad, H - h - pad], [pad, H - h - pad], // corners
     ];

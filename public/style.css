@@ -95,6 +95,9 @@ label.check { flex-direction: row; align-items: center; gap: 6px; color: var(--t
 /* tool column: wraps into a second column instead of running under the tab bar on short screens */
 .tools { position: absolute; left: max(10px, env(safe-area-inset-left)); top: 10px; display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 42px); grid-auto-columns: 42px; align-content: start; gap: 6px; max-height: calc(100% - 20px); z-index: 2; }
 .tool { display: grid; place-items: center; padding: 0; line-height: 1; appearance: none; width: 42px; height: 42px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); font-size: 20px; cursor: pointer; }
+.quality3d { position:relative; }
+.quality3d select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.quality3d:focus-within { outline:2px solid var(--base); }
 .tool.on { background: var(--rust); border-color: var(--base); }
 
 #panel { width: 390px; display: flex; flex-direction: column; background: var(--panel); border-left: 2px solid var(--line); min-height: 0; }

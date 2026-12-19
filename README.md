@@ -4,6 +4,10 @@
 
 A private, real-time virtual table for our Mutant: Year Zero campaign. Everyone joins from their own browser (phone or desktop) while we talk over a voice call.
 
+## Mapa 3D em avaliação
+
+Na barra do mapa, toque em **3D**. Gire a mesa em passos de 90° com **Q** e **E** ou com as setas curvas. Use a engrenagem para escolher a qualidade. Toque em **3D** novamente para voltar ao mapa clássico. Cada jogador controla a própria câmera. [Controles, geração de modelos e testes](docs/world3d.md).
+
 ## Mesa assistida em português
 
 Uma sala nova criada pelo navegador abre no modo Livro. Em mesas antigas, o Mestre pode entrar em **Ações** e ativar o modo Livro. Confira as opções da campanha antes de começar. A tabela alternativa de sucata, as melhorias caseiras, os artefatos livres e o El Tigre podem ser ativados separadamente.

@@ -244,12 +244,12 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
     lastSound = now;
     const S0 = S();
     if (!S0) return;
-    const w = view.c.clientWidth || 1, h = view.c.clientHeight || 1, unit = view.cam.z * view.g;
+    const w = view.c.clientWidth || 1, h = view.c.clientHeight || 1;
     const running = S0.tokens.filter((t) => t.veh && t.veh.engine && t.veh.bonus > 0 && VEHICLES[t.veh.kind]?.motor);
     const keep = new Set();
     running
       .map((t) => {
-        const sx = (t.x + t.size / 2) * unit + view.cam.x, sy = (t.y + t.size / 2) * unit + view.cam.y;
+        const {x:sx,y:sy}=view.project(t.x+t.size/2,t.y+t.size/2);
         const dist = Math.hypot(sx - w / 2, sy - h / 2) / Math.max(w, h);
         return { t, sx, near: Math.max(0, 1 - dist * 1.4) };
       })
@@ -279,7 +279,7 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
   function play(e) {
     const t = S().tokens.find((x) => x.id === e.veh);
     const x = (t?.x ?? e.x) + (e.size || 1) / 2, y = (t?.y ?? e.y) + (e.size || 1) / 2;
-    const pan = ((x * view.g * view.cam.z + view.cam.x) / Math.max(1, view.c.clientWidth)) * 2 - 1;
+    const pan = (view.project(x,y).x / Math.max(1, view.c.clientWidth)) * 2 - 1;
     const kind = t?.veh?.kind;
     switch (e.kind) {
       case 'start':

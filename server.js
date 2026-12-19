@@ -353,6 +353,8 @@ createAdmin({
     save();
   },
 }).routes(app, express);
+app.use('/vendor/addons', express.static(path.join(__dirname, 'node_modules/three/examples/jsm')));
+app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three/build')));
 app.use(express.static(path.join(__dirname, 'public')));
 for (const f of ['sheet.js', 'items.js', 'sector-rules.js', 'salvage.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
 // sector-rules.js imports the camp's props from ./public/camp.js

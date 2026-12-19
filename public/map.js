@@ -1,3 +1,5 @@
+import { controls, upright, viewport } from './world3d/controls.js';
+import { around } from './world3d/projection.js';
 import { covers, cameraAxis, interiorAt, roomLight, shadeExterior } from './exploration.js';
 import { drawRoofs } from './world-art.js';
 import { Perspective } from './perspective.js';
@@ -48,6 +50,7 @@ export class MapView {
     this.walker = new Walker(this);
     this.fx = new CombatFx(this);
 
+    controls(this);
     new ResizeObserver(() => this.resize()).observe(canvas);
     canvas.addEventListener('pointerdown', (e) => this.down(e));
     canvas.addEventListener('pointermove', (e) => this.move(e));
@@ -75,6 +78,7 @@ export class MapView {
       }
       frameStart = undefined;
       const flicker = (this.night || this.animSeen || this.state?.table?.fight) && !this.reducedMotion.matches && now - this.lastLight >= interval && canvas.clientWidth;
+      this.world?.tick(now);
       this.walker.tick(now);
       if (!this.tactics?.tick?.(now)) this.chaseCam(now);
       if (this.glides.size || this.fx.busy || this.vehicles?.busy) this.dirty = true;
@@ -91,7 +95,8 @@ export class MapView {
         frameStart = now;
         const idle = this.night && !this.mood?.mist && !this.dirty && !this.pings.length;
         this.ctx.save();
-        this.draw(idle, now);
+        try { this.draw(idle && !this.world, now); }
+        catch(error) { if (!this.world) throw error; this.flatFallback(error); }
         this.ctx.restore();
         this.lastLight = now;
       }
@@ -183,32 +188,11 @@ export class MapView {
       this.groundKey = key;
       this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
       this.hover = null;
-      this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols) : animLayer(sec, state.map.cols)) : null;
       arcAmbient(sec); // the sounds of a Compêndio place, or silence
       this.mood = moodOf(sec);
       this.animSeen = 0;
-      this.layers = [];
-      const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
-      this.ground = null;
-      if (sec?.camp) {
-        // the camp paints across the whole map at once: draw it whole, then cut it up
-        const source = renderSector(opts), chunks = [];
-        for (let y = 0; y < source.height; y += 512) for (let x = 0; x < source.width; x += 512) {
-          const canvas = document.createElement('canvas'); canvas.width = Math.min(512, source.width - x); canvas.height = Math.min(512, source.height - y);
-          canvas.getContext('2d').drawImage(source, x, y, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
-          chunks.push({ canvas, x: x / 16, y: y / 16, w: canvas.width / 16, h: canvas.height / 16 });
-        }
-        this.ground = chunks;
-      } else if (sec) {
-        // other maps: 32×32-cell pieces drawn the first time they come into view,
-        // so opening a large map or painting a tile never redraws all of it
-        const chunks = [];
-        for (let y = 0; y < opts.rows; y += 32) for (let x = 0; x < opts.cols; x += 32)
-          chunks.push({ canvas: null, x, y, w: Math.min(32, opts.cols - x), h: Math.min(32, opts.rows - y) });
-        for (const c of chunks) c.make = () => renderSector({ ...opts, layers: null, region: { x: c.x, y: c.y, w: c.w, h: c.h } });
-        this.ground = chunks;
-      }
-      this.sceneryMasks = [...this.layers.flatMap(layer => layer.masks || []), ...(this.anim?.masks || [])];
+      if(this.world)this.releaseFlatArt();
+      else this.prepareFlatArt();
       // the walking rules (solid objects, kept-open gaps) cost a few hundred ms
       // on a slow phone: work them out while idle, not on the first step
       if (sec) {
@@ -227,6 +211,43 @@ export class MapView {
     else if (eye && this.lastEye && position !== this.lastEye) this.chasing = true;
     this.lastEye = position;
     this.dirty = true;
+  }
+
+  releaseFlatArt() {
+    this.anim=null;
+    this.animSeen=0;
+    this.ground=null;
+    this.layers=[];
+    this.sceneryMasks=[];
+  }
+
+  prepareFlatArt() {
+    const state=this.state;
+    if(!state)return;
+    const sec=state.sector;
+    this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols) : animLayer(sec, state.map.cols)) : null;
+    this.layers = [];
+    const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
+    this.ground = null;
+    if (sec?.camp) {
+      // the camp paints across the whole map at once: draw it whole, then cut it up
+      const source = renderSector(opts), chunks = [];
+      for (let y = 0; y < source.height; y += 512) for (let x = 0; x < source.width; x += 512) {
+        const canvas = document.createElement('canvas'); canvas.width = Math.min(512, source.width - x); canvas.height = Math.min(512, source.height - y);
+        canvas.getContext('2d').drawImage(source, x, y, canvas.width, canvas.height, 0, 0, canvas.width, canvas.height);
+        chunks.push({ canvas, x: x / 16, y: y / 16, w: canvas.width / 16, h: canvas.height / 16 });
+      }
+      this.ground = chunks;
+    } else if (sec) {
+      // other maps: 32×32-cell pieces drawn the first time they come into view,
+      // so opening a large map or painting a tile never redraws all of it
+      const chunks = [];
+      for (let y = 0; y < opts.rows; y += 32) for (let x = 0; x < opts.cols; x += 32)
+        chunks.push({ canvas: null, x, y, w: Math.min(32, opts.cols - x), h: Math.min(32, opts.rows - y) });
+      for (const c of chunks) c.make = () => renderSector({ ...opts, layers: null, region: { x: c.x, y: c.y, w: c.w, h: c.h } });
+      this.ground = chunks;
+    }
+    this.sceneryMasks = [...this.layers.flatMap(layer => layer.masks || []), ...(this.anim?.masks || [])];
   }
 
   // show a token walking from (fx, fy) to where it is now
@@ -284,7 +305,7 @@ export class MapView {
     const p = t && (this.glidePos(t.id, now) || t);
     const level = s.sector?.floors?.[s.sector.floor]?.level ?? 0;
     const eye = player && (this.glidePos(player.id,now) || player);
-    const room = explore && this.perspective?.active && level === 0 && player && !player.ride &&
+    const room = explore && (this.world||this.perspective?.active) && level === 0 && player && !player.ride &&
       interiorAt(s.sector.buildings, eye.x+player.size/2, eye.y+player.size/2);
     const prev = this.roomFade || 0;
     const fade = this.reducedMotion.matches ? 1 : dt/270;
@@ -434,13 +455,15 @@ export class MapView {
     const W = this.state.map.cols * this.g, H = this.state.map.rows * this.g;
     const cw = this.c.clientWidth, ch = this.c.clientHeight;
     if (!cw || !ch) return;
-    const z = Math.min(cw / W, ch / H) * 0.95;
+    const bounds=this.world?.axes.extent(W,H);
+    const z = Math.min(cw / (bounds?.w || W), ch / (bounds?.h || H)) * 0.95;
     this.cam = { z, x: (cw - W * z) / 2, y: (ch - H * z) / 2 };
     this.dirty = true;
   }
 
   zoomAt(sx, sy, f) {
-    const z = Math.max(0.15, Math.min(4, this.cam.z * f));
+    ({x:sx,y:sy}=around(this,sx,sy,true));
+    const z = Math.max(this.world ? .01 : 0.15, Math.min(4, this.cam.z * f));
     f = z / this.cam.z;
     this.cam.x = sx - (sx - this.cam.x) * f;
     this.cam.y = sy - (sy - this.cam.y) * f;
@@ -453,7 +476,7 @@ export class MapView {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
   toWorld(e) {
-    const p = this.local(e);
+    const raw = this.local(e), p=around(this,raw.x,raw.y,true);
     return { x: (p.x - this.cam.x) / this.cam.z, y: (p.y - this.cam.y) / this.cam.z };
   }
 
@@ -473,17 +496,20 @@ export class MapView {
     const toks = this.state?.tokens || [], g = this.g;
     // riders are inside their vehicle: tapping there picks the vehicle
     if (this.underRoof(w.x/g,w.y/g)) return null;
-    const under = toks.filter((t) => !t.ride && w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
+    const under = toks.filter((t) => (!this.world||this.world.shown?.has(t.id)) && !t.ride && w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
     // if a stack sits here, grab the token you can move rather than the one drawn on top
     for (let i = under.length - 1; i >= 0; i--) if (this.canMove(under[i])) return under[i];
-    return under[under.length - 1] || null;
+    return under[under.length - 1] || this.world?.pick(w) || null;
   }
 
   // the interactive spot at a world point, if the viewer can see it
   spotHit(w) {
     const x = w.x / this.g, y = w.y / this.g;
+    if(this.world&&!this.state.isGM&&(this.state.map.dynamicLight||this.state.map.fog)&&
+      this.state.map.revealed?.[Math.floor(x)+','+Math.floor(y)]!==1)return null;
     const item = this.state.sector?.items.find(i => i.x === Math.floor(x) && i.y === Math.floor(y));
-    const s = spotAt(this.spots || [], x, y) || (item && findCard(item));
+    const raised=this.world?.pick(w,true);
+    const s = raised || spotAt(this.spots || [], x, y) || (item && findCard(item));
     return s && this.spotSeen(s) ? s : null;
   }
   spotSeen(s) {
@@ -548,30 +574,29 @@ export class MapView {
       if (!label) continue;
       // the name tag floats above, at a constant size on screen
       const text = this.state.sector?.spotTitles?.[s.id] || spotTitle(s, SHOPS), sub = s.shop ? 'loja' : s.act && s.act !== 'egg' ? 'usar' : 'examinar';
-      ctx.save();
-      ctx.translate(x + w / 2, y);
-      ctx.scale(1 / z, 1 / z);
-      ctx.font = '700 14px "Barlow Condensed", system-ui, sans-serif';
-      const tw = ctx.measureText(text).width;
-      ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
-      const sw = ctx.measureText(sub.toUpperCase()).width;
-      const bw = tw + sw + 30, bh = 24, bx = -bw / 2, by = -bh - 8;
-      ctx.fillStyle = 'rgba(22,17,12,.92)';
-      ctx.strokeStyle = 'rgba(255,196,96,.9)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 5) : ctx.rect(bx, by, bw, bh);
-      ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-5, by + bh); ctx.lineTo(0, by + bh + 6); ctx.lineTo(5, by + bh); ctx.closePath();
-      ctx.fillStyle = 'rgba(255,196,96,.9)'; ctx.fill();
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffd890';
-      ctx.font = '700 14px "Barlow Condensed", system-ui, sans-serif';
-      ctx.fillText(text, bx + 10, by + bh / 2 + 1);
-      ctx.fillStyle = s.shop ? '#7fe0cf' : '#c9b48f';
-      ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
-      ctx.fillText(sub.toUpperCase(), bx + 18 + tw, by + bh / 2 + 1);
-      ctx.restore();
+      upright(ctx,x+w/2,y,()=>{
+        ctx.scale(1 / z, 1 / z);
+        ctx.font = '700 14px "Barlow Condensed", system-ui, sans-serif';
+        const tw = ctx.measureText(text).width;
+        ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
+        const sw = ctx.measureText(sub.toUpperCase()).width;
+        const bw = tw + sw + 30, bh = 24, bx = -bw / 2, by = -bh - 8;
+        ctx.fillStyle = 'rgba(22,17,12,.92)';
+        ctx.strokeStyle = 'rgba(255,196,96,.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, 5) : ctx.rect(bx, by, bw, bh);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-5, by + bh); ctx.lineTo(0, by + bh + 6); ctx.lineTo(5, by + bh); ctx.closePath();
+        ctx.fillStyle = 'rgba(255,196,96,.9)'; ctx.fill();
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffd890';
+        ctx.font = '700 14px "Barlow Condensed", system-ui, sans-serif';
+        ctx.fillText(text, bx + 10, by + bh / 2 + 1);
+        ctx.fillStyle = s.shop ? '#7fe0cf' : '#c9b48f';
+        ctx.font = '600 11px "Barlow Condensed", system-ui, sans-serif';
+        ctx.fillText(sub.toUpperCase(), bx + 18 + tw, by + bh / 2 + 1);
+      });
     }
     ctx.restore();
     if (this.flash) this.dirty = true; // the tap ripple fades over a few frames
@@ -679,8 +704,10 @@ export class MapView {
       this.drag.wy = w.y - this.drag.oy;
     } else {
       const p = this.local(e);
-      this.cam.x = this.drag.cx + p.x - this.drag.sx;
-      this.cam.y = this.drag.cy + p.y - this.drag.sy;
+      const dx=p.x-this.drag.sx,dy=p.y-this.drag.sy;
+      const delta=this.world?.axes.inverse(dx,dy) || {x:dx,y:dy};
+      this.cam.x=this.drag.cx+delta.x;
+      this.cam.y=this.drag.cy+delta.y;
     }
     this.dirty = true;
   }
@@ -761,9 +788,13 @@ export class MapView {
   }
 
   // where a cell's centre is on the page (for browser checks)
+  project(x,y) {
+    const u=this.g*this.cam.z;
+    return around(this,this.cam.x+x*u,this.cam.y+y*u);
+  }
   cellToScreen(x, y) {
-    const r = this.c.getBoundingClientRect(), u = this.g * this.cam.z;
-    return { x: r.left + this.cam.x + (x + 0.5) * u, y: r.top + this.cam.y + (y + 0.5) * u };
+    const r=this.c.getBoundingClientRect(), point=this.project(x+.5,y+.5);
+    return {x:r.left+point.x,y:r.top+point.y};
   }
   focusCell(x,y) {
     this.cam.z = Math.max(this.cam.z,0.65);
@@ -777,7 +808,7 @@ export class MapView {
     const dpr = window.devicePixelRatio || 1;
     const unit = this.cam.z * this.g;
     const left = -this.cam.x/unit, top = -this.cam.y/unit;
-    const view = { left, top, right: left+c.clientWidth/unit, bottom: top+c.clientHeight/unit };
+    const view = this.world ? viewport(this) : { left, top, right: left+c.clientWidth/unit, bottom: top+c.clientHeight/unit };
     if (idle) {
       ctx.resetTransform();
       this.night.clipIdle(ctx, dpr*unit, view);
@@ -792,42 +823,54 @@ export class MapView {
       H = map.rows * g;
     ctx.setTransform(dpr * this.cam.z, 0, 0, dpr * this.cam.z, dpr * this.cam.x, dpr * this.cam.y);
 
-    // ground
-    if (this.ground) {
-      ctx.imageSmoothingEnabled = false;
-      const { right, bottom } = view;
-      // a few new pieces per frame at most; the rest follow on the next frames
-      let budget = 6;
-      for (const chunk of this.ground) if (chunk.x + chunk.w >= left && chunk.x <= right && chunk.y + chunk.h >= top && chunk.y <= bottom) {
-        if (!chunk.canvas && budget-- > 0) chunk.canvas = chunk.make();
-        if (chunk.canvas) ctx.drawImage(chunk.canvas, chunk.x * g, chunk.y * g, chunk.w * g, chunk.h * g);
-        else this.dirty = true;
+    if (this.world) {
+      this.world.render(clock);
+      ctx.resetTransform();
+      ctx.clearRect(0,0,c.width,c.height);
+      const {a,b,c:k,d}=this.world.axes;
+      ctx.scale(dpr,dpr);
+      ctx.translate(c.clientWidth/2,c.clientHeight/2);
+      ctx.transform(a,b,k,d,0,0);
+      ctx.translate(this.cam.x-c.clientWidth/2,this.cam.y-c.clientHeight/2);
+      ctx.scale(this.cam.z,this.cam.z);
+    } else {
+      // ground
+      if (this.ground) {
+        ctx.imageSmoothingEnabled = false;
+        const { right, bottom } = view;
+        // a few new pieces per frame at most; the rest follow on the next frames
+        let budget = 6;
+        for (const chunk of this.ground) if (chunk.x + chunk.w >= left && chunk.x <= right && chunk.y + chunk.h >= top && chunk.y <= bottom) {
+          if (!chunk.canvas && budget-- > 0) chunk.canvas = chunk.make();
+          if (chunk.canvas) ctx.drawImage(chunk.canvas, chunk.x * g, chunk.y * g, chunk.w * g, chunk.h * g);
+          else this.dirty = true;
+        }
+        for (const draw of this.layers) draw(ctx, g, view);
+        // flames, lamp glow, bubbles: still when the device asks for less motion
+        if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
+        // buildings standing up (perspective.js); the old flat roofs when it is off
+        if (this.perspective?.active) {
+          const eyes = tokens.filter((t) => isGM ? t.owner : t.owner === this.state.me).map((t) => {
+            const at = this.glidePos(t.id,clock) || t;
+            return { x: at.x + t.size / 2, y: at.y + t.size / 2 };
+          });
+          if (this.perspective.draw(ctx, g, { eyes, isGM, unit: g * this.cam.z, view })) this.dirty = true;
+        } else drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM,g*this.cam.z,view);
+        // the place's own light: a swamp is dark, grey-green and misty (mood.js)
+        ctx.imageSmoothingEnabled = true;
+        if (this.mood && drawMood(ctx, this.mood, g, this.reducedMotion.matches ? 0 : performance.now(), view, map.cols, map.rows, !!this.night)) this.animSeen = this.animSeen || 1;
+      } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
+      else {
+        ctx.fillStyle = '#2a241b';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        for (let x = 0; x < map.cols; x++)
+          for (let y = 0; y < map.rows; y++) if ((x * 7 + y * 13) % 5 === 0) ctx.fillRect(x * g + 6, y * g + 9, g * 0.4, g * 0.25);
       }
-      for (const draw of this.layers) draw(ctx, g, view);
-      // flames, lamp glow, bubbles: still when the device asks for less motion
-      if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
-      // buildings standing up (perspective.js); the old flat roofs when it is off
-      if (this.perspective?.active) {
-        const eyes = tokens.filter((t) => isGM ? t.owner : t.owner === this.state.me).map((t) => {
-          const at = this.glidePos(t.id,clock) || t;
-          return { x: at.x + t.size / 2, y: at.y + t.size / 2 };
-        });
-        if (this.perspective.draw(ctx, g, { eyes, isGM, unit: g * this.cam.z, view })) this.dirty = true;
-      } else drawRoofs(ctx,this.state.sector?.buildings,g,tokens.filter(t=>t.owner===this.state.me),isGM,g*this.cam.z,view);
-      // the place's own light: a swamp is dark, grey-green and misty (mood.js)
-      ctx.imageSmoothingEnabled = true;
-      if (this.mood && drawMood(ctx, this.mood, g, this.reducedMotion.matches ? 0 : performance.now(), view, map.cols, map.rows, !!this.night)) this.animSeen = this.animSeen || 1;
-    } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
-    else {
-      ctx.fillStyle = '#2a241b';
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      for (let x = 0; x < map.cols; x++)
-        for (let y = 0; y < map.rows; y++) if ((x * 7 + y * 13) % 5 === 0) ctx.fillRect(x * g + 6, y * g + 9, g * 0.4, g * 0.25);
+
+      if (this.night) this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), view);
+
     }
-
-    if (this.night) this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), view);
-
     if (this.roomFade) roomLight(ctx, this.room, g, this.roomFade);
 
     // tiles being painted (preview until the server confirms)
@@ -874,20 +917,22 @@ export class MapView {
 
     // grid
     const editing = isGM && ['wall','paint','item','break','hide','reveal'].includes(this.tool);
-    const showGrid = !this.ground || isGM || this.drag?.type === "token" || this.state.table?.fight || this.tactics?.moving;
-    const alpha = gridAlpha(editing, this.drag?.type === 'token', this.state.table?.fight?.active);
-    ctx.strokeStyle = !showGrid ? 'transparent' : this.night ? `rgba(232,220,196,${alpha})` : this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
-    ctx.lineWidth = 1 / this.cam.z;
-    ctx.beginPath();
-    for (let x = 0; x <= map.cols; x++) {
-      ctx.moveTo(x * g, 0);
-      ctx.lineTo(x * g, H);
+    if (!this.world) {
+      const showGrid = !this.ground || isGM || this.drag?.type === "token" || this.state.table?.fight || this.tactics?.moving;
+      const alpha = gridAlpha(editing, this.drag?.type === 'token', this.state.table?.fight?.active);
+      ctx.strokeStyle = !showGrid ? 'transparent' : this.night ? `rgba(232,220,196,${alpha})` : this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
+      ctx.lineWidth = 1 / this.cam.z;
+      ctx.beginPath();
+      for (let x = 0; x <= map.cols; x++) {
+        ctx.moveTo(x * g, 0);
+        ctx.lineTo(x * g, H);
+      }
+      for (let y = 0; y <= map.rows; y++) {
+        ctx.moveTo(0, y * g);
+        ctx.lineTo(W, y * g);
+      }
+      ctx.stroke();
     }
-    for (let y = 0; y <= map.rows; y++) {
-      ctx.moveTo(0, y * g);
-      ctx.lineTo(W, y * g);
-    }
-    ctx.stroke();
 
     // fog
     const light = map.dynamicLight && !isGM;
@@ -1022,7 +1067,8 @@ export class MapView {
         y = dragging ? this.drag.wy : ((p ? p.y : t.y) + (o?.dy || 0)) * g;
       // two steps, each half a stride on one foot, then standing
       const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
-      if (t.veh && this.vehicles) this.vehicles.draw(ctx, t, x, y, g, p, clock);
+      if (this.world) this.world.badge(ctx,t,x,y);
+      else if (t.veh && this.vehicles) this.vehicles.draw(ctx, t, x, y, g, p, clock);
       else {
         const front = dragging || o?.wings ? [] : masks.filter(m => covers(m,x/g,y/g,t.size));
         if (!dragging && !o?.wings && this.perspective?.active)
@@ -1031,7 +1077,7 @@ export class MapView {
         else this.drawToken(t,x,y,g*t.size,foot,o);
       }
     }
-    this.drawDepartures(clock);
+    if (!this.world) this.drawDepartures(clock);
     this.vehicles?.over(ctx, g);
     this.tactics?.drawOver?.(ctx, g, this.cam.z);
     this.fx.drawOver(ctx, g, this.cam.z, clock);
@@ -1112,9 +1158,12 @@ export class MapView {
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         const w = ctx.measureText(text).width + fs * 0.5;
         ctx.fillStyle = 'rgba(20,17,13,0.82)';
-        ctx.fillRect(cx - w / 2, y + g + 2, w, fs * 1.3);
-        ctx.fillStyle = '#f2c14e';
-        ctx.fillText(text, cx, y + g + 2 + fs * 0.65);
+        if(this.world&&this.g*this.cam.z<10)continue;
+        upright(ctx,cx,y+g+2,()=>{
+          ctx.fillRect(-w/2,0,w,fs*1.3);
+          ctx.fillStyle='#f2c14e';
+          ctx.fillText(text,0,fs*.65);
+        });
       }
     }
     // the GM is linking a passage: the first end, on its floor
@@ -1245,7 +1294,7 @@ export class MapView {
       const x = it.x * g, y = it.y * g;
       ctx.globalAlpha = it.found ? 1 : 0.55;
       if (it.found) { ctx.fillStyle = 'rgba(242,193,78,0.22)'; ctx.fillRect(x + 2, y + 2, g - 4, g - 4); }
-      ctx.drawImage(itemIcon(it.kind), x + o, y + o, s, s);
+      if (!this.world) ctx.drawImage(itemIcon(it.kind), x + o, y + o, s, s);
       if (isGM && !it.found) {
         ctx.strokeStyle = '#f2c14e';
         ctx.lineWidth = 2 / this.cam.z;
@@ -1267,10 +1316,13 @@ export class MapView {
         if (this.state.sector.env === 'arca' && g * this.cam.z < 7 && !l.secret) continue;
         const w = ctx.measureText(l.text).width + fs * 0.6;
         const x = l.x * g, y = l.y * g + g / 2;
-        ctx.fillStyle = 'rgba(20,17,13,0.82)';
-        ctx.fillRect(x, y - fs * 0.7, w, fs * 1.4);
-        ctx.fillStyle = '#f2c14e';
-        ctx.fillText(l.text, x + fs * 0.3, y);
+        if(this.world&&!this.world.labelFits(x/g,y/g,w*this.cam.z,fs*this.cam.z*1.4))continue;
+        upright(ctx,x,y,()=>{
+          ctx.fillStyle = 'rgba(20,17,13,0.82)';
+          ctx.fillRect(0, -fs * 0.7, w, fs * 1.4);
+          ctx.fillStyle = '#f2c14e';
+          ctx.fillText(l.text, fs * 0.3, 0);
+        });
       }
     }
     const gate = this.state.sector.departure?.gate;

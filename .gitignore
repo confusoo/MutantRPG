@@ -14,3 +14,6 @@ review/lake/
 
 # browser-check screenshots (scripts/swamp-review.cjs)
 review/swamp/
+
+# Local 3D atlas renders
+review/zone3d/

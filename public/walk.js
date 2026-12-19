@@ -1,3 +1,4 @@
+import { direction as orient } from './world3d/projection.js';
 // Walking with the keyboard (arrows / WASD) or an on-screen joystick (touch).
 // The token goes square by square in eight directions, gliding between squares,
 // and keeps going while the key or stick is held. Each square is one step the
@@ -106,9 +107,10 @@ export class Walker {
     if (!direction || this.stuck || !this.view.state || now < this.next || this.inflight >= 2) return;
     const tok = this.token();
     if (!tok) return;
-    const input = intent(this.held, this.stick, !tok.veh && !tok.ride && !this.view.state.table?.fight);
+    const rotate=d=>orient(d,this.view.world?.turn);
+    const input = intent(this.held.map(rotate), this.stick?.map(rotate), !tok.veh && !tok.ride && !this.view.state.table?.fight);
     const step = stride(input, (x,y) => this.free(tok,tok.x+x,tok.y+y));
-    const d = step?.dir || direction;
+    const d = step?.dir || rotate(direction);
     const turned = tok.dir !== d;
     tok.dir = d;
     this.view.dirty = true;

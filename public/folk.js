@@ -62,7 +62,7 @@ const DIR = (dx, dy) => (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left
 const LOOK = ['down', 'left', 'down', 'right'];
 
 // where one of them is at time t (ms): position in squares, facing, step
-function pose(f, t) {
+export function pose(f, t) {
   const pts = f.path;
   if (pts.length < 2) return { x: pts[0][0], y: pts[0][1], dir: LOOK[Math.floor(t / 3500 + f.p) % 4], step: 0 };
   const route = f.loop ? [...pts, pts[0]] : [...pts, ...pts.slice(0, -1).reverse()];
@@ -93,11 +93,15 @@ function pose(f, t) {
   return { x: last[0], y: last[1], dir: 'down', step: 0 };
 }
 
-export function folkLayer(sec) {
+export function folkRoute(sec) {
   const level = sec?.floors?.[sec.floor]?.level ?? 0;
   const list = FOLK[`${sec?.env}:${level}`], at = FOLK_AT[sec?.env];
-  if (!list || !at) return null;
-  const folk = list.map((f, n) => ({ ...f, p: n * 1.7 + level, path: f.path.map(([i, j]) => [i + at[0], j + at[1]]) }));
+  if (!list || !at) return [];
+  return list.map((f, n) => ({ ...f, p: n * 1.7 + level, path: f.path.map(([i, j]) => [i + at[0], j + at[1]]) }));
+}
+export function folkLayer(sec) {
+  const folk=folkRoute(sec);
+  if(!folk.length)return null;
   const draw = (ctx, g, t, view) => {
     let n = 0;
     for (const f of folk) {

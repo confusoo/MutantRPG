@@ -77,9 +77,9 @@ export class CombatFx {
     return { t, x: p.x + t.size / 2, y: p.y + t.size / 2, s: t.size };
   }
   // where a square is on screen, from -1 (left) to 1 (right), to pan the sound
-  pan(x) {
+  pan(x,y) {
     const v = this.view;
-    const sx = x * v.g * v.cam.z + v.cam.x;
+    const sx = v.project(x,y).x;
     return (sx / Math.max(1, v.c.clientWidth)) * 2 - 1;
   }
   get pace() { return this.view.state?.table?.fight ? this.view.battleSpeed || 1 : 1; }
@@ -145,10 +145,12 @@ export class CombatFx {
     const sheet = A.t.owner ? S.sheets?.[A.t.owner] : S.table?.npc?.[A.t.id];
     const tool = sheet?.items?.find((i) => i.id === last.attack?.tool);
     const ranged = last.kind === 'shoot';
+    this.view.world?.rigs.play(from,ranged?'shoot':'swing',(ranged?340:620)/this.pace,Math.atan2(ux,uy));
+    if(last.hit)this.view.world?.rigs.play(last.to,'hit',520/this.pace);
     const hit = last.hit,
       dmg = last.damage || 0;
-    const panA = this.pan(A.x),
-      panD = this.pan(D.x);
+    const panA = this.pan(A.x,A.y),
+      panD = this.pan(D.x,D.y);
     // Saurians hiss, thrust, whip their tails, roar (saurian-fx.js)
     saurianAttack(this, last, A, D, ux, uy);
     if (!ranged) {
@@ -333,7 +335,7 @@ export class CombatFx {
     const T = (fx.to && fx.to !== fx.token && this.tok(fx.to)) || null;
     const style = fx.effect === 'Pousar' ? 'land' : fx.effect === 'Encerrar' ? 'end' : STYLE[fx.key]?.[fx.effect] || STYLE[fx.key]?.['*'] || 'generic';
     const color = mutationColor(fx.key) || '#aeb969';
-    sfx(SOUND[style] || 'cast', this.pan(A.x));
+    sfx(SOUND[style] || 'cast', this.pan(A.x,A.y));
     if (style !== 'land' && style !== 'end') {
       // the mutation's name flashes over the mutant in its colour
       this.add(1400, (ctx, k, now, z) => this.floatText(ctx, A, fx.key.toUpperCase(), color, k, z));

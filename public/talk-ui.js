@@ -119,8 +119,8 @@ export function initTalk({ $, esc, send, toast, getState, mapView }) {
       const tk = S.tokens.find((x) => x.id === el.dataset.tok);
       if (!tk) continue;
       const p = mapView.glidePos(tk.id) || tk;
-      const cx = (p.x + tk.size / 2) * g * z + mapView.cam.x;
-      const top = p.y * g * z + mapView.cam.y;
+      const {x:cx,y:cy}=mapView.project(p.x+tk.size/2,p.y+tk.size/2);
+      const top=cy-tk.size*g*z*(mapView.world?.shown.has(tk.id)?.83:.5);
       const w = el.offsetWidth;
       const left = Math.max(4, Math.min(W - w - 4, cx - w / 2));
       const y = el.classList.contains("tk-k-opts") ? top + tk.size * g * z + 8 : top - el.offsetHeight - 10;

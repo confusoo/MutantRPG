@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Vector3, OrthographicCamera } from 'three';
+import { yaw, elevation, projection, around, direction } from '../public/world3d/projection.js';
+import { inventory } from '../scripts/assets3d/inventory.mjs';
+import { heightAt, allowed } from '../public/world3d/land.js';
+
+test('3D ground and HUD match the WebGL frustum throughout a turn', () => {
+  for (let turn = 0; turn < 4; turn += 0.125) {
+    const a = yaw(turn),
+      axes = projection(a);
+    const cam = new OrthographicCamera(-16, 16, 10, -10, 0.1, 200);
+    cam.position
+      .set(Math.sin(a) * Math.cos(elevation), Math.sin(elevation), Math.cos(a) * Math.cos(elevation))
+      .multiplyScalar(100);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    for (const [x, y] of [
+      [-2.7, 8],
+      [6.5, -11],
+      [13.2, 0],
+      [0, 0],
+    ]) {
+      const p = axes.project(x, y),
+        q = axes.inverse(p.x, p.y),
+        clip = new Vector3(x, 0, y).project(cam);
+      assert.ok(Math.hypot(p.x - 16 * clip.x, p.y + 10 * clip.y) < 1e-8);
+      assert.ok(Math.hypot(q.x - x, q.y - y) < 1e-8);
+    }
+    const view = { c: { clientWidth: 375, clientHeight: 742 }, world: { axes } };
+    const screen = around(view, 138, 162);
+    const back = around(view, screen.x, screen.y, true);
+    assert.ok(Math.hypot(back.x - 138, back.y - 162) < 1e-7);
+  }
+  assert.equal(yaw(4), yaw(0));
+  assert.equal(yaw(-1), yaw(3));
+  assert.deepEqual(
+    [0, 1, 2, 3].map((q) => direction('up', q)),
+    ['up', 'left', 'down', 'right'],
+  );
+});
+test('3D building edges, holes and tall volumes preserve encoded storeys', () => {
+  const b = { w: 2, h: 2, hs: '01:A' };
+  assert.deepEqual(
+    [heightAt(b, -1, 1), heightAt(b, 0, 0), heightAt(b, 2, 0), heightAt(b, 0, 1), heightAt(b, 1, 1)],
+    [0, 0, 0, 10, 17],
+  );
+});
+test('3D visibility requires full sight for player objects', () => {
+  const state = { map: { fog: true, revealed: { '2,1': 1, '3,1': 0.5 } } };
+  assert.ok(allowed(state, 2, 1));
+  assert.ok(!allowed(state, 3, 1));
+  assert.ok(!allowed(state, 0, 0));
+  state.map.fog = false;
+  state.map.dynamicLight = true;
+  assert.ok(!allowed(state, 0, 0));
+  state.isGM = true;
+  assert.ok(allowed(state, 0, 0));
+});
+test('3D inventory validates all installed maps, object recipes, vehicles, tokens and GLBs', () => {
+  const report = inventory();
+  assert.ok(report.units.length >= 88 && report.assets.length >= 133 && report.maps.length >= 24);
+  assert.ok(report.files.filter((f) => f.joints >= 11).length >= 11);
+});

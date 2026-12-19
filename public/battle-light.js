@@ -1,3 +1,4 @@
+import { around } from './world3d/projection.js';
 // Screen-space dust and edge shading stay independent of the fog buffer.
 // World lights are drawn only over the visible map, before tactical labels.
 function pool(ctx,x,y,r,color,strength) {
@@ -33,7 +34,8 @@ export function atmosphere(ctx,view,now) {
   if (actor && (actor.owner===state.me || !view.underRoof(actor.x+actor.size/2,actor.y+actor.size/2))) {
     const p=view.glidePos(actor.id,now)||actor;
     const u=g*cam.z;
-    pool(ctx,cam.x+(p.x+actor.size/2)*u,cam.y+(p.y+actor.size/2)*u,
+    const pt=around(view,cam.x+(p.x+actor.size/2)*u,cam.y+(p.y+actor.size/2)*u);
+    pool(ctx,pt.x,pt.y,
       Math.min(230,u*(1.9+.08*Math.sin(seconds*2))),night?'#83ceed':'#ffce83',.16);
   }
   if (!still) {

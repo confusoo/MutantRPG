@@ -281,6 +281,9 @@ const FOOTPRINT = {
     return out;
   },
 };
+export function campFootprint(p) {
+  return FOOTPRINT[p.kind](propWidth(p));
+}
 // tall props also hide what is behind them
 const TALL = new Set(['tent', 'bus', 'hulk', 'stack']);
 

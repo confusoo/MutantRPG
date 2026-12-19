@@ -1,0 +1,503 @@
+import { PROP_INFO } from '../world-art.js';
+import { ARK_SPOTS } from '../ark-spots.js';
+import { campaignModels } from './compendium.js';
+import { folkRoute } from '../folk.js';
+import * as T from 'three';
+import { arena, camp, campDetails, campFootprint, propShown } from '../camp.js';
+import { SCENE, DECOR, TOWERS, LINES, PLOTS, pieceShown, sceneOn } from '../ark-scene.js';
+import { enclosed } from '../exploration.js';
+import { Batch } from './batch.js';
+import {
+  tree,
+  prop,
+  seed,
+  iron,
+  zinc,
+  soot,
+  timber,
+  oak,
+  linen,
+  moss,
+  teal,
+  rust,
+  brass,
+  glass,
+} from './models.js';
+
+const palette = {
+  '.': '8f7250',
+  ',': '98894d',
+  ';': '687342',
+  '"': '526840',
+  T: '5e6a3d',
+  t: '867450',
+  '~': '407779',
+  w: '244a54',
+  '%': '655642',
+  j: '48634a',
+  a: '77716b',
+  s: '4c4136',
+  r: '776959',
+  o: '716756',
+  '=': '967a59',
+  x: '576365',
+  _: '545459',
+  '-': '636263',
+  l: '8b8880',
+  d: 'a28259',
+  R: '7b9638',
+  N: 'a1744d',
+  I: 'a69d84',
+  P: '353238',
+  Z: '28272a',
+  J: '796044',
+  Q: '856b4b',
+  k: '926e46',
+  A: '706760',
+  X: '524e48',
+};
+export const tileModels = {
+  c: 'car',
+  e: 'chair',
+  m: 'generator',
+  p: 'pipe',
+  F: 'fire',
+  D: 'tent',
+  L: 'ladder',
+  H: 'vent',
+  C: 'smokestack',
+  u: 'mushroom',
+  b: 'bone',
+  G: 'glass',
+  z: 'roots',
+  y: 'barrel',
+  E: 'signal',
+  g: 'crate',
+  S: 'rack',
+  K: 'containers',
+  j: 'reeds',
+  o: 'stone',
+  r: 'rubble',
+  O: 'ashpit',
+  n: 'sack',
+  R: 'rotpool',
+  '"': 'grass',
+};
+export const allowed = (state, x, y) =>
+  state.isGM ||
+  !(state.map.fog || state.map.dynamicLight) ||
+  state.map.revealed?.[Math.floor(x) + ',' + Math.floor(y)] === 1;
+export function heightAt(b, x, y) {
+  if (x < 0 || y < 0 || x >= b.w || y >= b.h) return 0;
+  return b.hs.charCodeAt(x + y * b.w) - 48;
+}
+export function disposeLayer(group) {
+  group.traverse((m) => {
+    if (m.isInstancedMesh) m.dispose();
+    m.userData.privateMaterial?.dispose();
+    if (m.userData.own) {
+      m.geometry.dispose();
+      m.material.map?.dispose();
+      m.material.dispose();
+    }
+  });
+  group.removeFromParent();
+}
+
+function ground(view) {
+  const { map, sector: s } = view.state,
+    { cols, rows } = map;
+  const cv = document.createElement('canvas'),
+    u = Math.max(1, Math.min(16, Math.floor(4096 / Math.max(cols, rows))));
+  cv.width = cols * u;
+  cv.height = rows * u;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#25211d';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!s && view.bg) ctx.drawImage(view.bg, 0, 0, (view.bg.width * u) / view.g, (view.bg.height * u) / view.g);
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++) {
+      const i = y * cols + x,
+        t = s?.tiles[i],
+        a = x * u,
+        b = y * u;
+      if (t === '?') {
+        ctx.fillStyle = '#0d0b09';
+        ctx.fillRect(a, b, u, u);
+        continue;
+      }
+      if (!s) continue;
+      ctx.fillStyle = '#' + (palette[t] || '827052');
+      ctx.fillRect(a, b, u, u);
+      if (t === 'Z' && s.below?.[i]) {
+        ctx.fillStyle = '#' + (palette[s.below[i]] || '57483c');
+        ctx.fillRect(a, b, u, u);
+        ctx.fillStyle = '#12131a90';
+        ctx.fillRect(a, b, u, u);
+      }
+      const water = '~w'.includes(t);
+      for (let n = 0; n < 14; n++) {
+        ctx.fillStyle = n % 2 ? '#ffebaf19' : '#20181220';
+        ctx.fillRect(
+          a + seed(x, y, n) * u,
+          b + seed(y, x, n + 3) * u,
+          water ? 4 : 1 + (n % 3),
+          water ? 0.61 : 1 + (n % 2),
+        );
+      }
+      if ('NxIk='.includes(t)) {
+        ctx.fillStyle = '#231b1950';
+        for (let j = 0; j < u; j += t === 'I' ? u : u / 4) ctx.fillRect(a, b + j, u, 1);
+        ctx.fillRect(a, b, 1, u);
+      }
+      if (t === '-') {
+        ctx.fillStyle = '#ceac64';
+        ctx.fillRect(a + 1, b + u * 0.44, u - 2, u * 0.12);
+      }
+      if (t === 'A') {
+        ctx.fillStyle = '#383334';
+        for (const k of [0.2, 0.77]) ctx.fillRect(a + k * u, b, 1, u);
+      }
+    }
+  const tex = new T.CanvasTexture(cv);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const geo = new T.PlaneGeometry(cols, rows, s ? cols : 1, s ? rows : 1);
+  if (s) {
+    const points = geo.attributes.position;
+    for (let i = 0; i < points.count; i++) {
+      const x = i % (cols + 1),
+        y = Math.floor(i / (cols + 1));
+      if (
+        x &&
+        y &&
+        x < cols &&
+        y < rows &&
+        [0, -1, -cols, -cols - 1].every((d) => '.,;Tt'.includes(s.tiles[y * cols + x + d]))
+      )
+        points.setZ(i, -seed(x, y, 4) * 0.068);
+    }
+    geo.computeVertexNormals();
+  }
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ map: tex, roughness: 1 }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(cols / 2, 0, rows / 2);
+  mesh.receiveShadow = true;
+  mesh.userData.own = true;
+  return mesh;
+}
+function buildings(world, s, visible, covered) {
+  const { map } = world.view.state;
+  const walls = new Batch(world.kit),
+    draw = walls.put.bind(walls);
+  for (const b of s.volumes?.blobs || []) {
+    const house = s.buildings?.find((h) => h.id === b.id);
+    const roofed =
+      !s.volumes.base &&
+      house &&
+      enclosed(house) &&
+      house.w === b.w &&
+      house.h === b.h &&
+      house.x === b.x &&
+      house.y === b.y;
+    const pitched = roofed && b.h >= 3 && /^1+$/.test(b.hs);
+    const slope = pitched ? Math.min(0.34, 2.1 / b.h) : 0;
+    const roof = new Batch(world.kit);
+    for (let j = 0; j < b.h; j++)
+      for (let i = 0; i < b.w; i++) {
+        const n = heightAt(b, i, j),
+          x = b.x + i,
+          y = b.y + j;
+        if (!n || !visible(x, y)) continue;
+        covered.add(x + y * map.cols);
+        const h = 1.56 + Math.min(n - 1, 5) * 1.31 + Math.max(n - 6, 0) * 0.13;
+        const paint = [zinc, rust, teal, oak, iron][(Number(b.roof || 0) + (seed(x, y) > 0.75 ? 1 : 0)) % 5];
+        if (roofed || n > 1) {
+          const lift = slope * Math.min(j + 0.5, b.h - j - 0.5);
+          const angle = Math.sign(j + 0.5 - b.h / 2) * Math.atan(slope);
+          roof.at(x + 0.5, h + lift, y + 0.5);
+          const depth = 1.025 / Math.cos(angle);
+          roof.put('box', paint, 0, 0, 0, 1.015, 0.114, depth, angle);
+          for (let k = 0; k < 4; k++) roof.put('box', iron, k * 0.25 - 0.38, 0.061, 0, 0.028, 0.039, depth, angle);
+          if (lift && (i === 0 || i === b.w - 1))
+            roof.put('box', timber, i === 0 ? -0.438 : 0.438, -lift * 0.5, 0, 0.118, lift + 0.147, 1);
+          if (pitched && j === Math.floor(b.h / 2))
+            roof.put('box', zinc, 0, 0.088, b.h / 2 - j - 0.5, 1.014, 0.104, 0.21);
+          if (seed(x, y) > 0.925) {
+            roof.put('round', soot, 0, 0.31, 0, 0.243, 0.604, 0.243);
+            roof.put('round', rust, 0, 0.612, 0, 0.353, 0.081, 0.353);
+          }
+        }
+        for (const [dx, dz, angle] of [
+          [0, 1, 0],
+          [1, 0, Math.PI / 2],
+          [0, -1, Math.PI],
+          [-1, 0, -Math.PI / 2],
+        ]) {
+          const lower = heightAt(b, i + dx, j + dz);
+          if (lower >= n) continue;
+          const door = house?.door?.x === x && house.door.y === y;
+          const base = lower
+            ? 1.56 + Math.min(lower - 1, 5) * 1.31 + Math.max(lower - 6, 0) * 0.13
+            : door
+              ? 1.25
+              : 0;
+          walls.at(x + 0.5 + dx * 0.443, 0, y + 0.5 + dz * 0.443, 1, 1, 1, angle);
+          const color = [timber, iron, 0x806454, 0x90614b][Math.floor(seed(x, y, dx) * 4)];
+          draw('box', color, 0, (base + h) / 2, 0, 1, h - base, 0.122);
+          draw('box', soot, 0.458, h / 2, 0.016, 0.081, h, 0.143);
+          draw('box', oak, 0, h - 0.059, 0.055, 1, 0.087, 0.13);
+          if (door) {
+            draw('box', brass, -0.416, 0.63, 0, 0.093, 1.26, 0.152);
+            draw('box', rust, 0, 1.353, 0.22, 0.93, 0.061, 0.461, 0.18);
+          } else if (!lower && seed(x, y, dz) > 0.42) {
+            draw('box', glass, 0, 0.881, 0.07, 0.63, 0.498, 0.037);
+            draw('box', zinc, 0, 0.622, 0.101, 0.696, 0.068, 0.142);
+            draw('box', iron, 0, 0.88, 0.093, 0.041, 0.5, 0.031);
+            draw('box', iron, 0, 0.88, 0.093, 0.629, 0.039, 0.031);
+          }
+        }
+      }
+    if (roof.pools.size) {
+      const group = roof.seal(),
+        material = world.paint.finish(world.kit.matte.clone());
+      material.alphaHash = true;
+      group.userData.privateMaterial = material;
+      for (const mesh of group.children) mesh.material = material;
+      world.land.add(group);
+      world.roofs.push({ group, b, material });
+    }
+  }
+  world.land.add(walls.seal());
+}
+export function buildLand(world) {
+  const { view, kit } = world,
+    { sector: s, map } = view.state,
+    { cols, rows } = map;
+  const visible = (x, y) => allowed(view.state, x, y);
+  const land = (world.land = new T.Group());
+  world.scene.add(land);
+  world.spotBoxes = [];
+  world.roofs = [];
+  world.forest = world.distant = null;
+  if (!world.surface) {
+    world.surface = ground(view);
+    world.paint.finish(world.surface.material, s ? 'terrain' : 'board');
+    world.scene.add(world.surface);
+  }
+  world.water = !!s && /[w~]/.test(s.tiles);
+
+  world.residents = folkRoute(s);
+  if (!s) return;
+  const covered = new Set(),
+    occupied = new Set(),
+    chunks = new Map();
+  const forest = new Map(),
+    distant = new Batch(kit);
+  world.forest = new T.Group();
+  land.add(world.forest);
+  buildings(world, s, visible, covered);
+  function at(x, z, w = 1, h = 1, d = 1, angle = 0) {
+    const key = (x >> 5) + ',' + (z >> 5);
+    if (!chunks.has(key)) chunks.set(key, new Batch(kit));
+    const batch = chunks.get(key).at(x, 0.009, z, w, h, d, angle);
+    return batch.put.bind(batch);
+  }
+  function hitbox(spot, x, y, w, d, h) {
+    if (!spot) return;
+    const box = new T.Box3(new T.Vector3(x, 0, y), new T.Vector3(x + w, h, y + d));
+    world.spotBoxes.push({ box, spot });
+  }
+  function place(id, x, y, w = 1, d = 1, v = 0, top = []) {
+    if (!visible(x, y)) return;
+    for (let i = 0; i < w; i++)
+      for (let j = 0; j < d; j++) {
+        occupied.add(x + i + (y + j) * cols);
+        if (!visible(x + i, y + j)) return;
+      }
+    const cx = x + w / 2,
+      cz = y + d / 2;
+    const spot = view.spots?.find((p) => p.x === x && p.y === y && !p.ark);
+    if (spot) hitbox(spot, x, y, w, d, id === 'watertower' ? 5.4 : Math.min(2.5, Math.sqrt(w * d) * 0.8));
+    if (s.camp && world.heroes.has(id) && SCENE.some((p) => p[0] === id && p[1] === x && p[2] === y)) {
+      const model = world.heroes.get(id).clone();
+      model.position.set(cx, 0, cz);
+      land.add(model);
+      return;
+    }
+    const h = Math.min(3, Math.sqrt(w * d));
+    const scale = PROP_INFO[id]?.cat === 'small' ? 0.67 : 1;
+    const north = s.tiles[(y - 1) * cols + x],
+      south = s.tiles[(y + 1) * cols + x];
+    const angle = id === 'window' && '#BvhUWSJ'.includes(north) && '#BvhUWSJ'.includes(south) ? Math.PI / 2 : 0;
+    const draw = at(cx, cz, w * scale, h * scale, d * scale, angle);
+    prop(draw, id, v);
+    draw('shade', soot, 0, 0.001, 0, 1.09, 1, 1);
+    if (id === 'counter' && Array.isArray(top))
+      top.forEach((type, index) => {
+        const px = x + (w * (index + 0.5)) / top.length;
+        const batch = new Batch(kit).at(px, 0.43 * h, cz, 0.41, 0.42, 0.41);
+        prop(batch.put.bind(batch), type, v);
+        land.add(batch.seal());
+      });
+  }
+  campaignModels(s, cols, at, occupied, visible);
+  const ark = s.camp && sceneOn(cols, rows);
+  if (ark) {
+    for (const p of SCENE) if (pieceShown(p, s.tiles, cols)) place(...p);
+    for (const [id, x, y, v] of DECOR) place(id, x, y, 1, 1, v);
+    for (const [x, y] of TOWERS) if (s.tiles[x + y * cols] === 'n') place('tower', x, y, 2, 2);
+    for (const [id, x, z, a, b] of LINES) {
+      const len = Math.hypot(a - x, b - z);
+      for (let i = 0; i <= len; i++) {
+        const u = x + ((a - x) * i) / len,
+          v = z + ((b - z) * i) / len;
+        if (!visible(u, v)) continue;
+        const draw = at(u + 0.5, v + 0.5, 1, 1, 1, -Math.atan2(b - z, a - x));
+        const h = 1.9 - 0.33 * Math.sin((i / len) * Math.PI);
+        draw('box', soot, 0, h, 0, 1.03, 0.024, 0.024);
+        if (id === 'lights') draw('glow', i % 2 ? brass : linen, 0, h - 0.087, 0, 0.122, 0.144, 0.122);
+        else draw('box', i % 2 ? teal : rust, 0, h - 0.29, 0, 0.519, 0.565, 0.043);
+      }
+    }
+    for (const [x, y, w, d] of PLOTS)
+      for (let i = 1; i < w; i += 2)
+        for (let j = 1; j < d; j += 2) if (visible(x + i, y + j)) prop(at(x + i + 0.5, y + j + 0.5), 'fern');
+  }
+  if (s.camp) {
+    for (const p of camp) {
+      if (!propShown(p, s.tiles, cols)) continue;
+      const cells = campFootprint(p);
+      const xs = cells.map(([dx]) => p.x + dx),
+        zs = cells.map(([, dz]) => p.y + dz);
+      const x = Math.min(...xs),
+        z = Math.min(...zs);
+      const w = Math.max(...xs) - x + 1,
+        d = Math.max(...zs) - z + 1;
+      for (const [dx, dz] of cells) occupied.add((p.y + dz) * cols + p.x + dx);
+      if (!visible(p.x, p.y)) continue;
+      const height = Math.min(4, Math.max(1.3, Math.sqrt(w * d)));
+      const draw = at(x + w / 2, z + d / 2, w, height, d);
+      const spec = ARK_SPOTS.find((item) => item.at?.[0] === p.x && item.at[1] === p.y && item.kind === p.kind);
+      const spot = spec && view.spots.find((item) => item.id === 'a:' + spec.key);
+      hitbox(spot, x, z, w, d, height * (p.kind === 'tower' ? 1.66 : 1));
+      // A bus's long axis is Z in local space and X on this map.
+      if (p.kind === 'bus' || p.kind === 'boat') {
+        prop(at(x + w / 2, z + d / 2, d * 1.52, w * 0.72, w, Math.PI / 2), p.kind, p.variant);
+      } else {
+        prop(draw, spec?.shop === 'agua' ? 'watertower' : p.kind, p.variant);
+        if (spec?.shop === 'enfermaria') {
+          draw('box', linen, 0, 0.649, 0.447, 0.42, 0.366, 0.057);
+          for (const [w, h] of [
+            [0.267, 0.067],
+            [0.067, 0.267],
+          ])
+            draw('box', rust, 0, 0.649, 0.483, w, h, 0.018);
+        }
+        if (spec?.act === 'radio') {
+          draw('round', zinc, 0, 2.38, 0, 0.041, 1.976, 0.042);
+          for (let i = 0; i < 4; i++) draw('box', iron, 0, 2.416 + i * 0.191, 0, 0.731 - i * 0.097, 0.036, 0.042);
+          draw('glow', rust, 0, 3.396, 0, 0.096, 0.106, 0.096);
+        }
+      }
+    }
+    const clutter = [
+      'barrel',
+      'crate',
+      'fern',
+      'kettle',
+      'bench',
+      'bicycle',
+      'woodpile',
+      'bedroll',
+      'board',
+      'bath',
+      'rack',
+      'lamp',
+    ];
+    for (const { x, y, kind } of campDetails(s.tiles, cols)) place(clutter[kind], x, y);
+    for (const side of [-1, 1])
+      for (let row = 0; row < 3; row++)
+        for (let j = -5; j <= 5; j++) {
+          if (j === 0) continue;
+          const a = j * 0.215,
+            r = 6 + row * 0.729;
+          const x = arena.x + 0.5 + side * r * Math.cos(a),
+            z = arena.y + 0.5 + r * 0.734 * Math.sin(a);
+          if (visible(x, z)) prop(at(x, z, 1.17, 0.77 + row * 0.37, 0.56, (side * Math.PI) / 2 - a), 'bench');
+        }
+    if (visible(arena.x, arena.y)) {
+      const draw = at(arena.x + 0.5, arena.y + 0.5);
+      draw('round', timber, 0, 0.016, 0, 6.52, 0.045, 4.59);
+      draw('base', oak, 0, 0.043, 0, 6.9, 1, 4.83);
+    }
+  }
+  for (const { type, x, y, w = 1, h = 1, v = 0, top } of s.details || []) {
+    if (ark && type.startsWith('ark') && occupied.has(y * cols + x)) continue;
+    place(type, x, y, w, h, v, top);
+  }
+  for (let i = 0; i < s.tiles.length; i++) {
+    const x = i % cols,
+      y = Math.floor(i / cols),
+      t = s.tiles[i];
+    if (!visible(x, y) || occupied.has(i) || t === '?' || t === 'Z') continue;
+    const r = seed(x, y, 1),
+      v = Math.floor(r * 5);
+    if (t === 'T' || t === 't') {
+      if (s.camp && Math.hypot((x - arena.x) / 8, (y - arena.y) / 6) < 1) continue;
+      const key = (x >> 4) + ',' + (y >> 4);
+      if (!forest.has(key)) forest.set(key, new Batch(kit));
+      const args = [x + 0.5, 0, y + 0.5, 0.8 + r * 0.42, 0.74 + r * 0.6, 0.8 + r * 0.42, r * 6];
+      const stand = forest.get(key).at(...args);
+      tree(stand.put.bind(stand), v, t === 't', world.low);
+      stand.put('shade', soot, 0, 0.01, 0, 1.31, 1, 1.28);
+      distant.at(...args);
+      distant.put('cone', timber, 0, 0.81, 0, 0.29, 1.65, 0.3);
+      if (t === 'T') distant.put('stone', v % 2 ? moss : 0x546431, 0, 1.63, 0, 1.53, 1.84, 1.42);
+      else distant.put('cone', timber, 0.176, 0.97, 0, 0.16, 0.84, 0.16, 0, 0, -0.8);
+    } else if ('#BvhUXW'.includes(t)) {
+      if (covered.has(i)) continue;
+      let length = 1;
+      if (t === 'X')
+        while (
+          x + length < cols &&
+          s.tiles[i + length] === 'X' &&
+          visible(x + length, y) &&
+          !occupied.has(i + length) &&
+          !covered.has(i + length)
+        )
+          length++;
+      const draw = at(x + length / 2, y + 0.5);
+      const silver = s.templateId === 'cz_oraculo' && t === '#';
+      draw(
+        'box',
+        silver ? 0xb5c9d2 : t === 'U' ? iron : t === 'h' ? rust : t === 'B' ? 0x995942 : t === 'W' ? timber : iron,
+        0,
+        0.559,
+        0,
+        length - 0.014,
+        1.115,
+        0.991,
+      );
+      draw('box', zinc, 0, 1.124, 0, length, 0.067, 1);
+      if (t === 'U' || silver) {
+        draw('box', t === 'U' ? rust : iron, 0, 0.524, 0, 1.087, 0.139, 1.087);
+        draw('glow', silver ? 0x97fffa : brass, 0, 0.84, 0, 0.275, 0.081, 1.105);
+      }
+      i += length - 1;
+    } else if (t === 'f') {
+      const draw = at(x + 0.5, y + 0.5, 1, 1, 1, s.tiles[i + cols] === 'f' ? Math.PI / 2 : 0);
+      draw('box', timber, 0, 0.44, 0, 0.088, 0.88, 0.092);
+      for (const h of [0.26, 0.656]) draw('box', iron, 0, h, 0, 1.02, 0.083, 0.045);
+    } else if (tileModels[t]) {
+      const draw = at(x + 0.5, y + 0.5);
+      prop(draw, tileModels[t], v);
+    } else if ('.,;'.includes(t) && r > 0.73) {
+      at(x + 0.5, y + 0.5)('stone', t === ';' ? moss : oak, r - 0.67, 0.03, 0, 0.186, 0.113, 0.134);
+    }
+  }
+  for (const chunk of chunks.values()) land.add(chunk.seal());
+  for (const stand of forest.values()) world.forest.add(stand.seal());
+  world.distant = distant.seal();
+  land.add(world.distant);
+}

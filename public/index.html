@@ -8,6 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Zone Table</title>
+  <script type="importmap">{"imports":{"three":"/vendor/three/three.module.min.js"}}</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Pixelify+Sans:wght@400;700&family=Silkscreen:wght@400;700&family=VT323&family=Barlow+Condensed:wght@400;500;700&display=swap" />
   <link rel="stylesheet" href="/blackjack.css" />
@@ -66,6 +67,19 @@
           <button data-tool="reveal" class="tool gm-only" title="Reveal fog">☀</button>
           <button data-tool="hide" class="tool gm-only" title="Cover with fog">☁</button>
           <button id="fit" class="tool" title="Fit map to screen">⤢</button>
+          <button id="mode3d" class="tool" title="Toggle 3D map">3D</button>
+          <button data-turn="-1" class="tool" title="Rotate left (Q)">↶</button>
+          <button data-turn="1" class="tool" title="Rotate right (E)">↷</button>
+          <label class="tool quality3d" title="3D detail" style="display:none">
+            <span aria-hidden="true">⚙</span>
+            <select id="quality3d" title="3D detail">
+              <option value="auto">Automatic</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="ultra">Ultra</option>
+            </select>
+          </label>
           <button id="persp" class="tool" title="Buildings in perspective">🏢</button>
           <button id="night" class="tool gm-only" title="Night on the map (everyone)">🌙</button>
         </div>
