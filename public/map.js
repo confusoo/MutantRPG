@@ -68,13 +68,13 @@ export class MapView {
     let interval = 90, frameStart;
     const loop = (now) => {
       // Only throttle decorative flicker, never input, movement or state.
-      if (frameStart !== undefined && (this.night || this.animSeen) && !document.hidden) {
+      if (frameStart !== undefined && (this.night || this.animSeen || this.state?.table?.fight) && !document.hidden) {
         const elapsed = now - frameStart;
         if (elapsed > 45) interval = Math.min(500, interval + 80);
         else if (elapsed < 25) interval = Math.max(90, interval - 10);
       }
       frameStart = undefined;
-      const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= interval && canvas.clientWidth;
+      const flicker = (this.night || this.animSeen || this.state?.table?.fight) && !this.reducedMotion.matches && now - this.lastLight >= interval && canvas.clientWidth;
       this.walker.tick(now);
       if (!this.tactics?.tick?.(now)) this.chaseCam(now);
       if (this.glides.size || this.fx.busy || this.vehicles?.busy) this.dirty = true;

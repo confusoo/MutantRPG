@@ -470,3 +470,38 @@ header .tx-btn svg { width: 16px; height: 16px; }
   #tactics .tx-target-name { font-size:14px; overflow-wrap:anywhere }
   #tactics .tx-readout { font-size:11px; padding:1px 0 }
 }
+
+/* Baked grain and chipped edges sit behind the lettering. */
+#tactics, .battle-rail button, #tactics .tx-strike, #tactics footer .tx-ico {
+  isolation:isolate;
+}
+#tactics .tx-strike, #tactics footer .tx-ico { position:relative }
+#tactics::before, .battle-rail button::before, #tactics .tx-strike::before,
+#tactics footer .tx-btn:not(.wide) .tx-ico::before {
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  background:url('/oxidation.svg') center/360px 144px repeat;
+  border-radius:inherit;
+  box-shadow:inset 0 1px #ffedc943,inset 0 -2px #0504039c;
+}
+#tactics::before {
+  background-position:0 0;
+  mask-image:linear-gradient(100deg,#000,#0004 19%,#0002 70%,#000);
+}
+#tactics footer .tx-btn:nth-child(even) .tx-ico::before { background-position:10% 85% }
+#tactics footer .tx-btn:nth-child(3n) .tx-ico::before { background-position:85% 22% }
+#tactics svg.field-art {
+  stroke:none; fill:none; overflow:visible; width:24px; height:24px;
+  filter:drop-shadow(0 1px 1px #000b);
+}
+#tactics footer .tx-btn:not(.wide) .tx-ico .field-art {
+  width:82%; height:82%; max-width:38px; max-height:38px;
+}
+#tactics .tx-tag svg.field-art, #tactics header svg.field-art { width:17px; height:17px }
+#tactics .battle-weapon svg.field-art { width:104px; height:37px; flex:none }
+#tactics .battle-weapon {
+  background:linear-gradient(90deg,#090e12ab,transparent 65%);
+  padding-inline:5px; box-shadow:inset 2px 0 #bd713d;
+}
+@container(max-width:520px) {
+  #tactics .battle-weapon svg.field-art { width:70px; height:28px }
+}

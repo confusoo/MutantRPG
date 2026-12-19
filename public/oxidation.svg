@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="144" viewBox="0 0 360 144">
+  <filter id="pitting" x="0%" y="0%" width="100%" height="100%">
+    <feTurbulence baseFrequency=".052 .091" numOctaves="4" seed="41" stitchTiles="stitch"/>
+    <feColorMatrix values="0 0 0 0 .76 0 0 0 0 .34 0 0 0 0 .12 3 0 0 0 -1.65"/>
+  </filter>
+  <filter id="grain" x="0%" y="0%" width="100%" height="100%">
+    <feTurbulence baseFrequency=".45" numOctaves="2" stitchTiles="stitch"/>
+    <feColorMatrix type="saturate" values="0"/>
+  </filter>
+  <rect width="360" height="144" filter="url(#pitting)" opacity=".55"/>
+  <rect width="360" height="144" filter="url(#grain)" opacity=".21"/>
+  <path fill="#f3deb1" opacity=".34" d="M8 16l43-8-30 7zM75 143l29-21-26 20zM95 7l37 1-28 .8zM310 89l47-21-24 12zM341 66l14-5-9 4zM181 40l67-10-49 9zM218 135l73-5-32 4z"/>
+</svg>

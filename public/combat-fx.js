@@ -1,3 +1,4 @@
+import { debris, muzzleLight, atmosphere } from './battle-light.js';
 // Animations on the map for what the server already decided: the attack that
 // was just resolved (melee lunge and slash, or a shot flying across), and the
 // mutation that was just activated (each power has its own look and sound).
@@ -135,13 +136,13 @@ export class CombatFx {
     const from = (ram && this.tok(last.from)?.t.ride) || last.from;
     const A = this.tok(from),
       D = this.tok(last.to);
-    if (!A || !D) return;
+    if (!A || !D || A.t.hidden || D.t.hidden) return;
     const vx = D.x - A.x,
       vy = D.y - A.y,
       dist = Math.hypot(vx, vy) || 1,
       ux = vx / dist,
       uy = vy / dist;
-    const sheet = A.t.owner ? S.sheets?.[A.t.owner] : null;
+    const sheet = A.t.owner ? S.sheets?.[A.t.owner] : S.table?.npc?.[A.t.id];
     const tool = sheet?.items?.find((i) => i.id === last.attack?.tool);
     const ranged = last.kind === 'shoot';
     const hit = last.hit,
@@ -180,6 +181,9 @@ export class CombatFx {
     }
   }
   impact(last, D, ux, uy, hit, dmg, at, pan) {
+    const kind = !hit ? 'dust' : dmg ? 'wound' : 'metal';
+    const contact = hit ? D : {...D,x:D.x-uy*.56,y:D.y+ux*.56};
+    this.add(510,(ctx,k)=>debris(ctx,contact,ux,uy,k,kind),at);
     if (hit) {
       this.later(() => sfx(dmg ? 'hit' : 'block', pan, Math.min(1.5, 0.7 + dmg * 0.25)), at);
       // knocked back and shaking, with a red flash
@@ -230,6 +234,7 @@ export class CombatFx {
     ctx.globalAlpha = 1;
   }
   muzzle(ctx, A, ux, uy, k) {
+    muzzleLight(ctx,A,ux,uy,k);
     const x = A.x + ux * 0.55 * A.s,
       y = A.y + uy * 0.55 * A.s;
     ctx.globalAlpha = 1 - k;
@@ -618,6 +623,7 @@ export class CombatFx {
 
   // auras drawn under the token (ground shadow while flying, a glow)
   drawUnder(ctx, g, now) {
+    atmosphere(ctx,this.view,now);
     const aura = this.view.state?.table?.aura;
     if (!aura) return;
     ctx.save();

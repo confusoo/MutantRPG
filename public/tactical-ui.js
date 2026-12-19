@@ -10,25 +10,7 @@ const BANDS = ['Braço', 'Perto', 'Curto', 'Longo'];
 const out = (s) =>
   s?.status === 'Acabado' || (s?.attrs && Object.keys(s.attrs).some((k) => s.attrs[k] <= s.dmg[k]));
 
-// Small original line icons, drawn on a 24-unit grid in the current text colour.
-const ICON = {
-  move: 'M4 3h8v8l4 3 4 1 1 4H3l1-8zM4 7h8M9 10h3M10 13l3-1M3 16h17M5 19v2m4-2v2m4-2v2m4-2v2',
-  guard: 'M3 11l9-8 9 8-2 9H5zM7 17v-6l5-4 5 4v6M10 16v-4h4v4',
-  target: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 12h.01M12 6a6 6 0 1 0 .01 0',
-  aim: 'M4 12h6M14 12h6M12 4v6M12 14v6M12 8a4 4 0 1 0 .01 0',
-  ready: 'M4 20V8l3-5 3 5v12zM4 10h6M4 17h6M14 20V8l3-5 3 5v12zM14 10h6M14 17h6',
-  stand: 'M12 5a2 2 0 1 0 .01 0M12 9v6M8 11h8M12 15l-3 5M12 15l3 5',
-  cover: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z',
-  fight: 'M5 19L17 7l1-3-3 1L3 17M14 14l5 5M17 21l4-4M7 10L4 7',
-  shoot: 'M3 10h14l2-2h2v5h-6l-2 2v4H9v-4l-2-2H3zM9 13h4',
-  more: 'M4 6h16M4 12h16M4 18h10',
-  next: 'M5 5l8 7-8 7zM15 5v14M19 5v14',
-  focus: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 12h.01',
-  cancel: 'M6 6l12 12M18 6L6 18',
-  mutate: 'M12 12h.01M12 3a3 3 0 0 1 3 4l-3 5-3-5a3 3 0 0 1 3-4zM4 18a3 3 0 0 1 2-5l6-1-3 5a3 3 0 0 1-5 1zM20 18a3 3 0 0 1-5 1l-3-5 6 1a3 3 0 0 1 2 3z',
-};
-const icon = (k) =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg>`;
+import { combatIcon as icon } from './field-art.js';
 const button = (id, label, { off = false, style = '', key = id, hint = '', kbd = '' } = {}) =>
   `<button type="button" data-order="${id}" class="tx-btn ${style}" ${off ? 'disabled' : ''} ${
     hint ? `title="${hint}"` : ''
@@ -352,7 +334,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         (shot ? ' · Tiro '+(modifier(b,'shoot',o.d)>=0?'+':'')+modifier(b,'shoot',o.d)+' dados (distância e mira)' : '')+'</div>';
     }
     dock.innerHTML =
-      plate + weaponStrip(s,b,shot,e) +
+      plate + weaponStrip(s,b,shot || weapon(s,'fight'),e) +
       (card || `<div class="tx-hint">${hint}</div>`) +
       '<footer>' +
       (moving

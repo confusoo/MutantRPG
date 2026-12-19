@@ -1,3 +1,4 @@
+import { weaponArt } from './field-art.js';
 import { portraitUrl } from './portraits.js';
 import { itemIconSvg } from './item-icons.js';
 
@@ -117,6 +118,6 @@ export function battleView(view, dock, escape) {
 export function weaponStrip(s,b,gun,escape) {
   if (!gun) return '';
   const ammo = gun.ammo ? s.res.bullets : gun.key==='flamer' ? s.res.booze : gun.doses;
-  return `<div class="battle-weapon">${itemIconSvg(gun,42)}<b>${escape(gun.pt || gun.name || 'Arma')}</b>
-    <span>Dano ${gun.dmg || 1}</span><strong>${b.reload[gun.id]?'Recarregar':ammo!=null?'Reserva '+ammo:'Pronta'}</strong></div>`;
+  return `<div class="battle-weapon">${weaponArt(gun.key) || itemIconSvg(gun,42)}<b>${escape(gun.pt || gun.name || 'Arma')}</b>
+    <span>Dano ${gun.dmg || 1}</span><strong>${gun.skill==='fight'?'Corpo a corpo':b.reload[gun.id]?'Recarregar':ammo!=null?'Reserva '+ammo:'Pronta'}</strong></div>`;
 }
