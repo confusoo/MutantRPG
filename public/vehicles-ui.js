@@ -1,3 +1,4 @@
+import { upright } from './volume.js';
 // Vehicles in the browser: drawing them on the map (pixel art, turning
 // wheels, exhaust, dust, wake, damage smoke and fire, headlights at night),
 // their sounds (engine hum that revs while moving, crank, horn, crashes) and
@@ -128,7 +129,9 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
       ctx.rotate(dir === 'left' ? 0.05 : -0.05);
       ctx.translate(-(x + s / 2), -(y + s * 0.85));
     }
-    if (dir === 'left') {
+    if (view.volume) {
+      view.volume(ctx,art,x,y+dy,s,s,y+dy+s*.85,'vehicle',dir==='left');
+    } else if (dir === 'left') {
       ctx.translate(x + s, y + dy);
       ctx.scale(-1, 1);
       ctx.drawImage(art, 0, 0, s, s);
@@ -136,6 +139,14 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
     ctx.restore();
     // who rides: a head in each seat, wearing the player's colour
     const seats = seatsFor(kind, dir), riders = v.riders || [];
+    ctx.save();
+    if (view.volume && riders.length) {
+      const foot = y+dy+s*.85;
+      const { shear, scale } = upright(view.projectionView,g,view.lens.d,x+s/2,foot,'vehicle');
+      ctx.translate(0,foot);
+      ctx.transform(1,0,-shear,scale,0,0);
+      ctx.translate(0,-foot);
+    }
     riders.forEach((rid, i) => {
       const seat = seats[i];
       const r = S0.tokens.find((o) => o.id === rid);
@@ -159,6 +170,7 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
         ctx.strokeRect(hx - 3.5 * px, hy - 3.5 * px, 7 * px, 7 * px);
       }
     });
+    ctx.restore();
     // the active fighter's vehicle gets the gold ring
     const f = S0.table?.fight;
     if (f && riders.includes(f.active)) {

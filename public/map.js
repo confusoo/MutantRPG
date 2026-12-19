@@ -1,18 +1,22 @@
 import { controls, upright, viewport } from './world3d/controls.js';
 import { around } from './world3d/projection.js';
+import { volumeCamera } from './volume.js';
+import { prepareObjects, objectLayer } from './objects.js';
+import { lens } from './lens.js';
+import { forest } from './forest.js';
 import { covers, cameraAxis, interiorAt, roomLight, shadeExterior } from './exploration.js';
 import { drawRoofs } from './world-art.js';
 import { Perspective } from './perspective.js';
 import { animLayer } from './world-anim.js';
 import { arcAmbient } from './compendium-anim.js';
-import { arkAnim } from './ark-anim.js';
+import { arkAnim, arkSun } from './ark-anim.js';
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
 import { nightLayer, farLights, gridAlpha } from './night.js';
 import { moodOf, drawMood } from './mood.js';
 import { softSight, guardedAlpha } from './soft-light.js';
-import { renderSector, itemIcon } from './tiles.js';
+import { renderSector, itemIcon, wallLayer, liftTiles } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS, stepMs } from './walk.js';
@@ -27,8 +31,24 @@ import { sightObjects, lineOfSight, reachable, checkMove, effective, campGround,
 export class MapView {
   constructor(canvas, api) {
     this.c = canvas;
+    const depth = document.getElementById('depth');
+    this.depth = localStorage.getItem('zt:depth') !== 'off';
+    const sync = () => {
+      depth.classList.toggle('on', this.depth);
+      depth.setAttribute('aria-pressed', String(this.depth));
+      this.dirty = true;
+    };
+    if (depth) {
+      sync();
+      depth.onclick = () => {
+        this.depth = !this.depth;
+        localStorage.setItem('zt:depth', this.depth ? 'on' : 'off');
+        sync();
+      };
+    }
     this.ctx = canvas.getContext('2d');
     this.api = api; // { moveToken, ping, paintFog, paintTiles, itemClick, breakWall, notice }
+    this.lens = lens(0,0,0);
     this.cam = { x: 40, y: 40, z: 1 };
     this.tool = 'move';
     this.state = null;
@@ -56,7 +76,7 @@ export class MapView {
     canvas.addEventListener('pointermove', (e) => this.move(e));
     canvas.addEventListener('pointerup', (e) => this.up(e));
     canvas.addEventListener('pointercancel', (e) => this.up(e));
-    canvas.addEventListener('pointerleave', () => { this.tactics?.hover(null); if (this.hover) { this.hover = null; this.dirty = true; } });
+    canvas.addEventListener('pointerleave', () => { this.treeFocus = null; this.dirty = true; this.tactics?.hover(null); this.hover = null; });
     canvas.addEventListener('dblclick', (e) => {
       const w = this.toWorld(e);
       this.api.ping(w.x / this.g, w.y / this.g);
@@ -186,6 +206,8 @@ export class MapView {
     }
     if (key !== this.groundKey) {
       this.groundKey = key;
+      this.treeMasks = [];
+      this.treeFocus = null;
       this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
       this.hover = null;
       arcAmbient(sec); // the sounds of a Compêndio place, or silence
@@ -219,15 +241,21 @@ export class MapView {
     this.ground=null;
     this.layers=[];
     this.sceneryMasks=[];
+    this.trees=this.objects=this.walls3d=null;
+    this.treeMasks=[];
   }
 
   prepareFlatArt() {
     const state=this.state;
     if(!state)return;
     const sec=state.sector;
-    this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols) : animLayer(sec, state.map.cols)) : null;
+    const objects = [];
+    const groundDetails = sec && prepareObjects(sec,objects);
+    if (sec) liftTiles(sec,state.map.cols,objects);
+    this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols, objects) : animLayer(sec, state.map.cols)) : null;
     this.layers = [];
-    const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
+    this.trees = sec && forest(sec, state.map.cols);
+    const opts = { objects, layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: groundDetails };
     this.ground = null;
     if (sec?.camp) {
       // the camp paints across the whole map at once: draw it whole, then cut it up
@@ -247,6 +275,8 @@ export class MapView {
       for (const c of chunks) c.make = () => renderSector({ ...opts, layers: null, region: { x: c.x, y: c.y, w: c.w, h: c.h } });
       this.ground = chunks;
     }
+    this.walls3d = wallLayer(sec,state.map.cols);
+    this.objects = objectLayer(objects);
     this.sceneryMasks = [...this.layers.flatMap(layer => layer.masks || []), ...(this.anim?.masks || [])];
   }
 
@@ -465,15 +495,18 @@ export class MapView {
     ({x:sx,y:sy}=around(this,sx,sy,true));
     const z = Math.max(this.world ? .01 : 0.15, Math.min(4, this.cam.z * f));
     f = z / this.cam.z;
-    this.cam.x = sx - (sx - this.cam.x) * f;
-    this.cam.y = sy - (sy - this.cam.y) * f;
+    const anchor = this.lens.project(sx,sy);
+    const next = lens(this.c.clientWidth,this.c.clientHeight,this.depth && this.ground ? z*this.g : 0);
+    const p = next.inverse(anchor.x,anchor.y);
+    this.cam.x = p.x - (sx - this.cam.x) * f;
+    this.cam.y = p.y - (sy - this.cam.y) * f;
     this.cam.z = z;
     this.dirty = true;
   }
 
   local(e) {
-    const r = this.c.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    const r = this.c.parentElement.getBoundingClientRect();
+    return this.lens.inverse(e.clientX-r.left, e.clientY-r.top);
   }
   toWorld(e) {
     const raw = this.local(e), p=around(this,raw.x,raw.y,true);
@@ -499,7 +532,18 @@ export class MapView {
     const under = toks.filter((t) => (!this.world||this.world.shown?.has(t.id)) && !t.ride && w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
     // if a stack sits here, grab the token you can move rather than the one drawn on top
     for (let i = under.length - 1; i >= 0; i--) if (this.canMove(under[i])) return under[i];
-    return under[under.length - 1] || this.world?.pick(w) || null;
+    if (under.length) return under.at(-1);
+    if (this.world) return this.world.pick(w) || null;
+    // Raised heads extend above their squares. Give the actual footprint
+    // priority when a second token stands behind the miniature.
+    if (this.volume && this.tool==='move') {
+      for (const t of toks) {
+        if (t.ride || t.img || this.underRoof(t.x,t.y)) continue;
+        const x=(w.x/g-t.x)/t.size, y=(w.y/g-t.y)/t.size;
+        if (x>.23 && x<.77 && y>-.6*this.lens.d && y<0) return t;
+      }
+    }
+    return null;
   }
 
   // the interactive spot at a world point, if the viewer can see it
@@ -686,7 +730,11 @@ export class MapView {
 
   move(e) {
     if (this.tactics?.moving && e.pointerType === 'mouse') this.tactics.hover(this.toWorld(e));
-    if (e.pointerType === 'mouse' && !this.pointers.size) this.hoverAt(e);
+    if (e.pointerType === 'mouse' && !this.pointers.size) {
+      this.hoverAt(e);
+      this.treeFocus = this.local(e);
+      if (this.trees && this.lens.d) this.dirty = true;
+    }
     if (!this.pointers.has(e.pointerId)) return;
     this.pointers.set(e.pointerId, this.local(e));
     if (this.pinch && this.pointers.size === 2) {
@@ -790,10 +838,11 @@ export class MapView {
   // where a cell's centre is on the page (for browser checks)
   project(x,y) {
     const u=this.g*this.cam.z;
-    return around(this,this.cam.x+x*u,this.cam.y+y*u);
+    const point=around(this,this.cam.x+x*u,this.cam.y+y*u);
+    return this.lens.project(point.x,point.y);
   }
   cellToScreen(x, y) {
-    const r=this.c.getBoundingClientRect(), point=this.project(x+.5,y+.5);
+    const r=this.c.parentElement.getBoundingClientRect(), point=this.project(x+.5,y+.5);
     return {x:r.left+point.x,y:r.top+point.y};
   }
   focusCell(x,y) {
@@ -807,8 +856,13 @@ export class MapView {
     const { ctx, c } = this;
     const dpr = window.devicePixelRatio || 1;
     const unit = this.cam.z * this.g;
+    const optics = lens(c.clientWidth,c.clientHeight,this.depth && this.ground ? unit : 0);
+    if (this.lens.css !== optics.css) c.style.transform = optics.css;
+    this.lens = optics;
     const left = -this.cam.x/unit, top = -this.cam.y/unit;
     const view = this.world ? viewport(this) : { left, top, right: left+c.clientWidth/unit, bottom: top+c.clientHeight/unit };
+    this.projectionView = view;
+    view.volume = this.volume = volumeCamera(view,this.g,optics.d);
     if (idle) {
       ctx.resetTransform();
       this.night.clipIdle(ctx, dpr*unit, view);
@@ -846,8 +900,16 @@ export class MapView {
           else this.dirty = true;
         }
         for (const draw of this.layers) draw(ctx, g, view);
-        // flames, lamp glow, bubbles: still when the device asks for less motion
-        if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
+        this.walls3d?.(ctx,g,view,optics.d);
+        this.objects.begin();
+        const treeTime = this.reducedMotion.matches ? 0 : clock;
+        const focus = this.treeFocus && {
+          x:left+this.treeFocus.x/unit, y:top+this.treeFocus.y/unit
+        };
+        this.treeMasks = this.trees?.(ctx,g,view,unit,optics.d,treeTime,focus,this.objects) || [];
+        this.objects(ctx,g,view);
+        this.animSeen = this.anim?.draw(ctx, g, treeTime, view) || 0;
+        if (this.treeMasks.length) this.animSeen = 1;
         // buildings standing up (perspective.js); the old flat roofs when it is off
         if (this.perspective?.active) {
           const eyes = tokens.filter((t) => isGM ? t.owner : t.owner === this.state.me).map((t) => {
@@ -868,8 +930,23 @@ export class MapView {
           for (let y = 0; y < map.rows; y++) if ((x * 7 + y * 13) % 5 === 0) ctx.fillRect(x * g + 6, y * g + 9, g * 0.4, g * 0.25);
       }
 
+      if (optics.d && !this.night && !this.roomFade) {
+        ctx.save();
+        if (this.state.sector?.env === 'arca' && unit>22 && c.clientHeight) {
+          arkSun(ctx,g,view,this.reducedMotion.matches ? 0 : clock);
+          this.animSeen = 1;
+        }
+        const haze = ctx.createLinearGradient(0,top*g,0,view.bottom*g);
+        haze.addColorStop(0,'#a1c9be50');
+        haze.addColorStop(.42,'#e5ad5609');
+        haze.addColorStop(.72,'#38241a00');
+        haze.addColorStop(1,'#110e1c4d');
+        ctx.globalAlpha = optics.d;
+        ctx.fillStyle = haze;
+        ctx.fillRect(left*g,top*g,c.clientWidth/this.cam.z,c.clientHeight/this.cam.z);
+        ctx.restore();
+      }
       if (this.night) this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), view);
-
     }
     if (this.roomFade) roomLight(ctx, this.room, g, this.roomFade);
 
@@ -1035,7 +1112,7 @@ export class MapView {
       ctx.lineWidth = 3;
       ctx.stroke();
     }
-    if (this.state.sector) this.drawItems(this.state.sector.items, g, isGM);
+    if (this.state.sector) this.drawItems(this.state.sector.items, g, isGM, view);
     if (this.state.sector?.doors?.length || this.doorPending) this.drawDoors(ctx, g, isGM);
 
     const duel = this.state.table?.fight?.pending;
@@ -1056,7 +1133,7 @@ export class MapView {
     // tokens
     // lower on the screen = in front
     const order = tokens.map((t) => ({ t, p: this.glidePos(t.id, clock) })).sort((a, b) => (a.p?.y ?? a.t.y) + a.t.size - ((b.p?.y ?? b.t.y) + b.t.size));
-    const masks = this.sceneryMasks || [];
+    const masks = (this.sceneryMasks || []).concat(this.treeMasks || [],this.objects?.masks || []);
     this.fx.drawUnder(ctx, g, clock);
     for (const { t, p } of order) {
       if (t.owner !== this.state.me && this.underRoof((p?.x??t.x)+t.size/2,(p?.y??t.y)+t.size/2)) continue;
@@ -1065,6 +1142,8 @@ export class MapView {
       const o = dragging ? null : this.fx.offset(t.id, clock);
       const x = dragging ? this.drag.wx : ((p ? p.x : t.x) + (o?.dx || 0)) * g,
         y = dragging ? this.drag.wy : ((p ? p.y : t.y) + (o?.dy || 0)) * g;
+      if (!t.veh && (x/g+2*t.size<view.left || x/g-t.size>view.right ||
+          y/g+2*t.size<view.top || y/g-2*t.size>view.bottom)) continue;
       // two steps, each half a stride on one foot, then standing
       const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
       if (this.world) this.world.badge(ctx,t,x,y);
@@ -1285,16 +1364,28 @@ export class MapView {
     return f;
   }
 
-  drawItems(items, g, isGM) {
+  drawItems(items, g, isGM, view) {
     const { ctx } = this;
     ctx.imageSmoothingEnabled = false;
     const s = g * 0.62, o = (g - s) / 2;
     for (const it of items) {
+      if (it.x<view.left-2 || it.x>view.right+1 || it.y<view.top-2 || it.y>view.bottom+2) continue;
       if (this.underRoof(it.x,it.y)) continue;
       const x = it.x * g, y = it.y * g;
       ctx.globalAlpha = it.found ? 1 : 0.55;
-      if (it.found) { ctx.fillStyle = 'rgba(242,193,78,0.22)'; ctx.fillRect(x + 2, y + 2, g - 4, g - 4); }
-      if (!this.world) ctx.drawImage(itemIcon(it.kind), x + o, y + o, s, s);
+      if (it.found) {
+        const glow = ctx.createRadialGradient(x+g/2,y+g/2,0,x+g/2,y+g/2,g*.68);
+        glow.addColorStop(0,'#ffb937aa');
+        glow.addColorStop(1,'#ffa02700');
+        ctx.fillStyle = glow;
+        ctx.fillRect(x-g*.2,y-g*.2,g*1.4,g*1.4);
+        ctx.fillStyle = '#1b1017bc';
+        ctx.beginPath();
+        ctx.ellipse(x+g*.53,y+g*.78,g*.29,g*.08,0,0,Math.PI*2);
+        ctx.fill();
+      }
+      if (this.volume) this.volume(ctx,itemIcon(it.kind),x+o,y+o,s,s,y+o+s,'item');
+      else if (!this.world) ctx.drawImage(itemIcon(it.kind), x + o, y + o, s, s);
       if (isGM && !it.found) {
         ctx.strokeStyle = '#f2c14e';
         ctx.lineWidth = 2 / this.cam.z;
@@ -1418,7 +1509,27 @@ export class MapView {
     this.drawToken(t,x,y,s,foot,o,c);
     c.globalCompositeOperation = 'destination-out';
     c.imageSmoothingEnabled = false;
+    // Combine overlapping crowns before fading the character. A dense
+    // forest should not make a token vanish through repeated alpha cuts.
+    if (front.some(m => m.foliage)) {
+      const leaves = this.foliageBuffer ||= document.createElement('canvas');
+      if (leaves.width < width) leaves.width = width;
+      if (leaves.height < height) leaves.height = height;
+      const layer = leaves.getContext('2d');
+      layer.clearRect(0,0,width,height);
+      layer.save();
+      layer.setTransform(a,0,0,a,e-left,f-top);
+      layer.imageSmoothingEnabled = false;
+      for (const m of front) if (m.foliage) m.paint(layer,g);
+      layer.restore();
+      c.save();
+      c.resetTransform();
+      c.globalAlpha = .64;
+      c.drawImage(leaves,0,0);
+      c.restore();
+    }
     for (const m of front) {
+      if (m.foliage) continue;
       c.globalAlpha = m.alpha ?? (m.depth===Infinity ? 1 : .8);
       if (m.paint) m.paint(c,g,m.time || 0);
       else c.drawImage(m.sprite,m.left*g,m.top*g,m.w*g,m.h*g);
@@ -1476,6 +1587,7 @@ export class MapView {
         layDown();
         foot = 0;
       }
+      if (!defeated) ctx.save();
       if (!defeated && o?.wings) this.drawWings(cx, cy - lift, s, o.wings);
       if (!defeated && o?.tilt) {
         ctx.translate(cx, y + s * 0.85);
@@ -1484,12 +1596,25 @@ export class MapView {
       }
       if (o?.flash) ctx.filter = 'brightness(1.6) sepia(1) saturate(6) hue-rotate(-40deg)';
       const saur = !defeated && isSaurian(t.icon) && !this.reducedMotion.matches ? saurianFrame(t.icon, saurianSeed(t.id), performance.now()) : null;
-      if (walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', lift ? 1 + (Math.floor(performance.now() / 120) % 2) : foot), x, y - s * 0.05 - lift, s, s);
-      else if (saur) ctx.drawImage(saur, x, y - s * 0.05 - lift, s, s);
-      else if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05 - lift, s, s);
-      ctx.filter = 'none';
+      const art = walks(t.icon) ? frameCanvas(t.icon, t.dir || 'down', lift ? 1 + (Math.floor(performance.now()/120)%2) : foot)
+        : saur || (im.complete && im.naturalWidth ? im : null);
+      if (art) {
+        const top = y - s*.05 - lift;
+        if (!defeated && this.volume) this.volume(ctx,art,x,top,s,s,y+s*.87-lift,'actor');
+        else ctx.drawImage(art,x,top,s,s);
+      }
+      if (!defeated) ctx.restore();
     } else {
       if (defeated) layDown();
+      else if (this.volume) {
+        // Uploaded portraits stay on an enamel counter with a brass bevel.
+        for (let i=4;i>0;i--) {
+          ctx.fillStyle = i===4 ? '#151317' : i===1 ? '#c6924e' : '#65432c';
+          ctx.beginPath();
+          ctx.arc(cx,cy+i*s*.027*this.lens.d,r,0,Math.PI*2);
+          ctx.fill();
+        }
+      }
       ctx.shadowColor = 'rgba(0,0,0,0.7)';
       ctx.shadowBlur = 8;
       ctx.beginPath();

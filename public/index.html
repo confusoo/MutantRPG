@@ -54,13 +54,23 @@
       <button id="copy-link" class="chip" title="Copy invite link"><span class="lbl">Code </span><b id="room-code"></b></button>
       <span id="phase-banner" class="phase"></span>
       <button id="mv-open" data-noi18n>✦ Ações</button>
+      <button class="chip" id="call-open" data-noi18n aria-expanded="false" title="Voz e vídeo">☎ <span>Chamada</span></button>
       <div id="who" class="who"></div>
       <span id="lang-top"></span>
     </header>
 
+    <aside id="call" data-noi18n class="hidden">
+      <div><strong>Voz e vídeo</strong><button class="chip" id="call-hide" aria-label="Minimizar">−</button></div>
+      <section id="call-intro">Entre para ouvir. Microfone e câmera começam desligados. Todos na chamada da mesa poderão ouvir e ver o que você ativar.
+        <button class="btn primary" id="call-join">Entrar na chamada</button>
+      </section>
+      <div id="call-controls" class="hidden"><button class="btn" id="audio-toggle">Microfone</button><button class="btn" id="video-toggle">Câmera</button><button class="btn" id="call-leave">Sair</button></div>
+      <small role="status" id="call-status"></small>
+      <section id="call-grid"></section>
+    </aside>
     <main class="layout">
       <div id="mapwrap">
-        <canvas id="map"></canvas>
+        <div style="position:absolute;inset:0;overflow:clip"><canvas id="map"></canvas></div>
         <div id="tools" class="tools">
           <button data-tool="move" class="tool on" title="Move and pan">✋</button>
           <button data-tool="ping" class="tool" title="Ping a spot">◎</button>
@@ -80,6 +90,7 @@
               <option value="ultra">Ultra</option>
             </select>
           </label>
+          <button id="depth" class="tool on" title="Câmera em perspectiva" aria-pressed="true">◩</button>
           <button id="persp" class="tool" title="Buildings in perspective">🏢</button>
           <button id="night" class="tool gm-only" title="Night on the map (everyone)">🌙</button>
         </div>

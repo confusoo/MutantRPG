@@ -10,6 +10,7 @@ import { initItems } from './items-ui.js';
 import { initSounds } from './sounds.js';
 import { initBlackjack } from './blackjack-ui.js';
 import { initTalk } from './talk-ui.js';
+import { initCall } from './call.js';
 import { initVoice } from './voice-ui.js';
 import { initCharMenu } from './charmenu.js';
 import { watchRolls } from './roll-watch.js';
@@ -141,6 +142,7 @@ $$('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
 const sectors = initSectors({ $, $$, esc, send, toast, mapView, getState: () => S, setTool });
 const blackjack = initBlackjack({ $, send, toast, getState: () => S });
 const talk = initTalk({ $, esc, send, toast, getState: () => S, mapView });
+initCall(socket);
 const voice = initVoice({ $, esc, socket, toast, getState: () => S });
 $('#fit').onclick = () => mapView.fit();
 // buildings standing up (perspective.js) or flat roofs, kept on this device

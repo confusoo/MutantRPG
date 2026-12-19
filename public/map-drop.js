@@ -27,11 +27,17 @@ export function initMapDrop(view, getState, send, tokenData) {
     if (!pos) return marker.remove();
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
-    const r = canvas.getBoundingClientRect(), g = view.g * view.cam.z;
-    const point=view.cellToScreen(pos.x-.5,pos.y-.5);
-    const axes=view.world?.axes;
-    Object.assign(marker.style,{left:point.x+'px',top:point.y+'px',width:g+'px',height:g+'px',
-      transformOrigin:'0 0', transform:axes ? `matrix(${axes.a},${axes.b},${axes.c},${axes.d},0,0)` : 'none'});
+    if (view.world) {
+      const g = view.g * view.cam.z;
+      const point=view.cellToScreen(pos.x-.5,pos.y-.5);
+      const axes=view.world?.axes;
+      Object.assign(marker.style,{left:point.x+'px',top:point.y+'px',width:g+'px',height:g+'px',
+        transformOrigin:'0 0', transform:axes ? `matrix(${axes.a},${axes.b},${axes.c},${axes.d},0,0)` : 'none'});
+    } else {
+      const a = view.cellToScreen(pos.x-.5,pos.y-.5);
+      const b = view.cellToScreen(pos.x+.5,pos.y+.5);
+      Object.assign(marker.style, { transform:'none', left:a.x+'px', top:a.y+'px', width:b.x-a.x+'px', height:b.y-a.y+'px' });
+    }
     if (!marker.isConnected) document.body.append(marker);
   });
   canvas.addEventListener('drop', e => {

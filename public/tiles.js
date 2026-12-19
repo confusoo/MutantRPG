@@ -54,6 +54,7 @@ const green = (P) => {
 };
 const brush = (P) => {
   green(P);
+  P.ground?.();
   for (let i = 0; i < 4; i++) {
     const cx = (P.r() * 12 + 2) | 0, cy = (P.r() * 12 + 2) | 0;
     P.disc(cx, cy, 2, '#36421f');
@@ -124,6 +125,7 @@ function deadTree(P) {
 }
 function log(P) {
   P.r() < 0.5 ? dirt(P) : green(P);
+  P.ground?.();
   const y = 5 + ((P.r() * 4) | 0);
   P.rect(0, y + 1, 16, 5, 'rgba(0,0,0,0.3)');
   P.rect(0, y, 16, 5, '#5a3f28');
@@ -133,6 +135,7 @@ function log(P) {
 }
 function reeds(P) {
   P.r() < 0.5 ? mud(P) : water(false)(P);
+  P.ground?.();
   for (let i = 0; i < 9; i++) {
     const x = (P.r() * 15) | 0, h = 4 + ((P.r() * 6) | 0), y = 15 - ((P.r() * 4) | 0);
     P.line(x, y, x + (P.r() < 0.5 ? 1 : 0), y - h, i % 2 ? '#7d7a3e' : '#61602f');
@@ -141,6 +144,7 @@ function reeds(P) {
 }
 function rocks(P) {
   dirt(P);
+  P.ground?.();
   for (let i = 0; i < 3; i++) {
     const x = (P.r() * 10 + 3) | 0, y = (P.r() * 10 + 3) | 0, s = 1 + ((P.r() * 2) | 0);
     P.disc(x + 1, y + 1, s, 'rgba(0,0,0,0.35)');
@@ -189,6 +193,7 @@ function scrapWall(P) {
 }
 function furniture(P) {
   floor(P);
+  P.ground?.();
   const k = (P.r() * 3) | 0;
   if (k === 0) { P.rect(3, 4, 10, 8, 'rgba(0,0,0,0.3)'); P.rect(2, 3, 10, 7, '#5a4030'); P.rect(2, 3, 10, 1, '#74543e'); P.rect(3, 10, 1, 3, '#3e2c20'); P.rect(10, 10, 1, 3, '#3e2c20'); }
   else if (k === 1) { P.rect(2, 2, 12, 4, '#4d4f52'); for (let x = 3; x < 14; x += 2) P.rect(x, 3, 1, 2, P.r() < 0.5 ? '#8a4a2a' : '#6a7a5a'); P.rect(2, 6, 12, 1, '#35373a'); }
@@ -201,6 +206,7 @@ function lane(P) {
 }
 function car(P) {
   asphalt(P);
+  P.ground?.();
   const horiz = P.r() < 0.5;
   const body = P.r() < 0.5 ? '#7a3e26' : P.r() < 0.5 ? '#4e5a52' : '#5a5040';
   const [x, y, w, h] = horiz ? [1, 3, 14, 10] : [3, 1, 10, 14];
@@ -213,6 +219,7 @@ function car(P) {
 }
 function machine(P) {
   P.r() < 0.5 ? metal(P) : dirt(P);
+  P.ground?.();
   P.rect(3, 3, 12, 12, 'rgba(0,0,0,0.4)');
   P.rect(2, 2, 12, 11, '#5a5e60');
   P.rect(2, 2, 12, 2, '#7a7e80');
@@ -230,6 +237,7 @@ function rotPool(P) {
 }
 function fire(P) {
   dirt(P);
+  P.ground?.();
   for (let a = 0; a < 8; a++) P.disc(8 + Math.round(Math.cos(a * 0.785) * 5), 8 + Math.round(Math.sin(a * 0.785) * 5), 1, '#6e6a64');
   P.disc(8, 8, 3, '#2a221c');
   P.disc(8, 8, 2, '#c4572a');
@@ -238,6 +246,7 @@ function fire(P) {
 }
 function tent(P) {
   dirt(P);
+  P.ground?.();
   P.rect(2, 4, 13, 11, 'rgba(0,0,0,0.35)');
   for (let y = 0; y < 11; y++) { const w = Math.round(y * 0.6) + 1; P.rect(8 - w, 3 + y, w, 1, '#8a7a5a'); P.rect(8, 3 + y, w, 1, '#6a5a40'); }
   P.rect(7, 10, 2, 4, '#2a221c');
@@ -250,6 +259,7 @@ function stairs(P) {
 }
 function hatch(P) {
   dirt(P);
+  P.ground?.();
   P.disc(8, 8, 6, 'rgba(0,0,0,0.35)');
   P.disc(8, 8, 6, '#4f5355');
   P.disc(8, 8, 5, '#666a6c');
@@ -318,6 +328,7 @@ function cracked(P) {
 // a ring of pale Zone mushrooms, some of them glowing faintly
 function mushrooms(P) {
   P.r() < 0.5 ? mud(P) : green(P);
+  P.ground?.();
   const glow = P.r() < 0.4;
   for (let i = 0; i < 6; i++) {
     const x = (P.r() * 12 + 2) | 0, y = (P.r() * 11 + 3) | 0, big = P.r() < 0.35;
@@ -332,6 +343,7 @@ function mushrooms(P) {
 // bleached bones of something that didn't make it
 function bones(P) {
   P.r() < 0.5 ? dirt(P) : ash(P);
+  P.ground?.();
   const b = '#d8d0bc', s = '#a89f8c';
   const x = (P.r() * 7 + 2) | 0, y = (P.r() * 6 + 2) | 0;
   // skull
@@ -388,6 +400,7 @@ function tiled(P) {
 // a tangle of thorny bramble: you can push through it, slowly and scratched
 function thorns(P) {
   dry(P);
+  P.ground?.();
   for (let i = 0; i < 6; i++) {
     let x = (P.r() * 16) | 0, y = (P.r() * 16) | 0;
     for (let k = 0; k < 7; k++) {
@@ -424,6 +437,7 @@ function rails(P, n) {
 // rusty drums, one of them leaking
 function barrels(P) {
   P.r() < 0.5 ? dirt(P) : asphalt(P);
+  P.ground?.();
   const spots = [[4, 4], [11, 5], [7, 11], [13, 12]].filter(() => P.r() < 0.8);
   if (!spots.length) spots.push([8, 8]);
   for (const [x, y] of spots) {
@@ -439,6 +453,7 @@ function barrels(P) {
 // a low wall of sandbags: cover to hide behind, not a wall to see through
 function sandbags(P) {
   dirt(P);
+  P.ground?.();
   P.rect(0, 5, 16, 8, 'rgba(0,0,0,0.3)');
   for (let row = 0; row < 2; row++)
     for (let x = row ? -3 : 0; x < 16; x += 6) {
@@ -451,6 +466,7 @@ function sandbags(P) {
 // an old power pole lying on its side or still standing, wires everywhere
 function pylon(P) {
   dry(P);
+  P.ground?.();
   P.line(9, 9, 15, 15, 'rgba(0,0,0,0.35)');
   P.rect(6, 6, 4, 4, '#3a2e24');
   P.rect(6, 6, 4, 1, '#5a4636');
@@ -473,6 +489,7 @@ function sinkhole(P) {
 // a stack of crates
 function crates(P) {
   P.r() < 0.5 ? floor(P) : dirt(P);
+  P.ground?.();
   P.rect(2, 2, 14, 14, 'rgba(0,0,0,0.35)');
   for (const [x, y] of [[1, 1], [8, 1], [1, 8], [8, 8]]) {
     const c = P.r() < 0.5 ? '#8a6a40' : '#7a5c36';
@@ -486,6 +503,7 @@ function crates(P) {
 // tall metal shelving with whatever was left on it
 function shelves(P) {
   floor(P);
+  P.ground?.();
   P.rect(1, 2, 15, 13, 'rgba(0,0,0,0.35)');
   P.rect(0, 1, 15, 13, '#3a3c3e');
   for (let y = 2; y < 13; y += 4) {
@@ -524,6 +542,39 @@ const DRAW = {
   l: sidewalk, d: cracked, u: mushrooms, b: bones, G: glass, P: oil, N: planks, I: tiled, z: thorns, A: railBed,
   y: barrels, n: sandbags, E: pylon, O: sinkhole, g: crates, S: shelves, W: plankWall, K: container,
 };
+
+// Replay the original seeded tile painter once per variant. The ground
+// callback splits its strokes without changing the order of random draws.
+const separate = new Map();
+const raised = 'ekcmjyngSDEuboz"FH';
+function splitTile(ch, variant) {
+  const key = ch + variant;
+  if (!separate.has(key)) {
+    const sprite = document.createElement('canvas'), base = document.createElement('canvas');
+    sprite.width = sprite.height = base.width = base.height = T;
+    const c = sprite.getContext('2d');
+    const p = painter(c, 0, 0, (index[ch]+1)*7919 + variant*104729);
+    p.ground = () => {
+      base.getContext('2d').drawImage(sprite, 0, 0);
+      c.clearRect(0, 0, T, T);
+    };
+    DRAW[ch](p);
+    separate.set(key, {sprite, base});
+  }
+  return separate.get(key);
+}
+
+export function liftTiles(sec, cols, objects) {
+  if (sec.camp) return;
+  getAtlas();
+  for (let i=0; i<sec.tiles.length; i++) {
+    const ch = sec.tiles[i];
+    if (!raised.includes(ch)) continue;
+    const x = i%cols, y = Math.floor(i/cols);
+    const {sprite} = splitTile(ch, hash(x,y)%VARIANTS);
+    objects.push({sprite,left:x,top:y,w:1,h:1,depth:y+1,kind:'kboH'.includes(ch)?'low':'egSmyc'.includes(ch)?'solid':'prop'});
+  }
+}
 
 let atlas = null;
 const index = {};
@@ -610,7 +661,7 @@ function contours(ctx,atlas,at,ch,x,y) {
   }
 }
 
-export function renderSector({ tiles, cols, rows, below, camp, layers, details, region }) {
+export function renderSector({ objects, tiles, cols, rows, below, camp, layers, details, region }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
   const r = region && !camp ? region : { x: 0, y: 0, w: cols, h: rows };
@@ -650,11 +701,13 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details, 
   for (let y = r.y; y < Math.min(rows, r.y + r.h); y++)
     for (let x = r.x; x < Math.min(cols, r.x + r.w); x++) {
       let ch = at(x, y);
+      if (objects && (ch === "T" || ch === "t")) ch = under(x,y);
       if (ch === '?') continue;
       if (ch === 'Q' || ch === 'J') ch = under(x, y);
       const row = index[ch] ?? index['.'];
       const v = hash(x, y) % VARIANTS;
-      ctx.drawImage(a, v * T, row * T, T, T, x * T, y * T, T, T);
+      if (objects && !camp && raised.includes(ch)) ctx.drawImage(splitTile(ch,v).base,x*T,y*T);
+      else ctx.drawImage(a, v * T, row * T, T, T, x * T, y * T, T, T);
       // open air on an upper floor: the ground far below, dim
       if (ch === 'Z' && below && below.length === tiles.length) {
         const bi = index[below[y * cols + x]] ?? index['.'];
@@ -672,13 +725,14 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details, 
       contours(ctx, a, at, ch, x, y);
     }
   if (camp) {
-    paintCamp(ctx, at, rnd, hash, tiles, cols);
-    paintArk(ctx, at, tiles, cols, rows);
-    const draw = campLayer(tiles, cols, rnd, hash);
+    paintCamp(ctx, at, rnd, hash, tiles, cols, objects);
+    paintArk(ctx, at, tiles, cols, rows, objects);
+    const draw = campLayer(tiles, cols, rnd, hash, objects);
     if (layers) layers.push(draw);
     else draw(ctx, T);
   }
   // props that reach into this piece (a prop may straddle two pieces)
+  if (objects && details) details = details.filter(d => d.type !== "bigtree");
   drawDetails(ctx, region && details ? details.filter((d) => d.x < r.x + r.w && d.x + (d.w || 1) > r.x && d.y < r.y + r.h && d.y + (d.h || 1) > r.y) : details, T);
   return cv;
 }
@@ -722,4 +776,58 @@ export function itemIcon(kind) {
   cv.width = cv.height = T;
   (ICONS[kind] || ICONS.note)(painter(cv.getContext('2d'), 0, 0, 1));
   return (iconCache[kind] = cv);
+}
+
+// Joined walls share the same top plane. Project its corners away from the
+// camera and draw only exposed masonry faces, leaving door gaps open.
+export function wallLayer(sec,cols) {
+  if(!sec || sec.camp) return null;
+  const tiles=sec.tiles, wall='#BvhWCKU';
+  const cells=new Set();
+  for(let i=0;i<tiles.length;i++) if(wall.includes(tiles[i])) cells.add(i);
+  const windows=new Set((sec.details||[]).filter(p=>p.type==='window').map(p=>p.y*cols+p.x));
+  for (const i of windows) cells.add(i);
+  if(!cells.size) return null;
+  return (ctx,g,v,d)=>{
+    if(!d) return;
+    const a=getAtlas(), cx=(v.left+v.right)/2;
+    const lift=.56*d, scale=1+d*.28/Math.max(7,v.bottom-v.top);
+    const start=Math.max(0,Math.floor(v.left)-1), end=Math.min(cols,Math.ceil(v.right)+1);
+    ctx.save();
+    ctx.scale(g,g);
+    ctx.lineWidth=.025;
+    ctx.strokeStyle='#191920';
+    const quad=(x,y,u,w,color)=>{
+      ctx.fillStyle=color;
+      ctx.beginPath();
+      ctx.moveTo(x,y); ctx.lineTo(u,w);
+      ctx.lineTo(cx+(u-cx)*scale,w-lift);ctx.lineTo(cx+(x-cx)*scale,y-lift);
+      ctx.closePath();ctx.fill();ctx.stroke();
+    };
+    for(let y=Math.max(0,Math.floor(v.top));y<Math.min(tiles.length/cols,v.bottom+1);y++) {
+      for(let x=start;x<end;x++) {
+        const i=y*cols+x;
+        if(!cells.has(i)) continue;
+        const ch=windows.has(i)?'#':tiles[i], sx=cx+(x-cx)*scale;
+        if(!cells.has(i+cols)) {
+          ctx.fillStyle='#160f186b';
+          ctx.fillRect(x+.09,y+1,1,.28*d);
+          quad(x,y+1,x+1,y+1,ch==='B'||ch==='W'?'#573527':'#383438');
+          ctx.fillStyle='#211b20';
+          ctx.fillRect(x,y+1-.08*d,1,.08*d);
+          ctx.fillStyle='#a18b68';
+          ctx.fillRect(x+.09,y+1-.42*d,.055,.05*d);
+          ctx.fillRect(x+.84,y+1-.42*d,.055,.05*d);
+        }
+        if(x<cx&&!cells.has(i+1)) quad(x+1,y,x+1,y+1,'#302831');
+        if(x>cx&&!cells.has(i-1)) quad(x,y,x,y+1,'#776351');
+        ctx.drawImage(a,(hash(x,y)%VARIANTS)*T,index[ch]*T,T,T,sx,y-lift,scale+.008,1.008);
+        if(!cells.has(i+cols)) {
+          ctx.fillStyle='#d3b88a88';
+          ctx.fillRect(sx,y+1-lift-.055,scale,.055);
+        }
+      }
+    }
+    ctx.restore();
+  };
 }

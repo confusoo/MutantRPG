@@ -475,7 +475,7 @@ function rotPool(b, x, y, h) {
   b.oval(X - 1, Y - 1, 3, 1, '#86a232');
   b.rect(X + 2 - (h % 4), Y + 1, 1, 1, '#d2e070');
 }
-export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
+export function paintCamp(ctx, at, seeded, hash, tiles, cols, objects) {
   const b = brush(ctx, seeded(88));
   // Twilight cast and soft, worn edges on the footpaths.
   b.rect(0, 0, ctx.canvas.width, ctx.canvas.height, '#26162630');
@@ -489,26 +489,31 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
         u = x * 16 + 8,
         v = y * 16 + 8;
       if (ch === 'c' && !camp.some((p) => p.x === x && p.y === y)) {
-        // The Zone's car icon fits a single tile. Give wrecks a full silhouette here.
-        ctx.save();
-        ctx.translate(u, v + 5);
-        const scale = (propWidth({ kind: 'car', size: 1 }) * 16) / 36;
-        ctx.scale(scale, scale);
-        const body = r() < 0.5 ? '#884426' : '#596254';
-        b.oval(1, 0, 18, 3, '#20171599');
-        b.rect(-18, -8, 36, 8, dark);
-        b.rect(-17, -7, 34, 5, body);
-        b.rect(-11, -13, 20, 6, dark);
-        b.rect(-10, -14, 18, 2, body);
-        for (const i of [-9, 1]) b.rect(i, -12, 7, 4, '#40505a');
-        for (const i of [-11, 10]) {
-          b.oval(i, -1, 4, 4, dark);
-          b.oval(i, -1, 2, 2, wood);
-        }
-        b.rect(14, -7, 3, 2, '#d0a864');
-        b.line(-5, -5, 2, -4, rust);
-        ctx.restore();
-      } else if (ch === 'T' || ch === 't') {
+        const wreck = (ctx,b) => {
+          // The Zone's car icon fits a single tile. Give wrecks a full silhouette here.
+          ctx.save();
+          ctx.translate(u, v + 5);
+          const scale = (propWidth({ kind: 'car', size: 1 }) * 16) / 36;
+          ctx.scale(scale, scale);
+          const body = r() < 0.5 ? '#884426' : '#596254';
+          b.oval(1, 0, 18, 3, '#20171599');
+          b.rect(-18, -8, 36, 8, dark);
+          b.rect(-17, -7, 34, 5, body);
+          b.rect(-11, -13, 20, 6, dark);
+          b.rect(-10, -14, 18, 2, body);
+          for (const i of [-9, 1]) b.rect(i, -12, 7, 4, '#40505a');
+          for (const i of [-11, 10]) {
+            b.oval(i, -1, 4, 4, dark);
+            b.oval(i, -1, 2, 2, wood);
+          }
+          b.rect(14, -7, 3, 2, '#d0a864');
+          b.line(-5, -5, 2, -4, rust);
+          ctx.restore();
+        };
+        if (objects) objects.push({...silhouette(x-1,y-1,3,3,y+13/16,
+          c=>wreck(c,brush(c,r))),kind:'solid'});
+        else wreck(ctx,b);
+      } else if (!objects && (ch === 'T' || ch === 't')) {
         b.oval(u + 4, v + 5, 9, 4, '#221b1d66');
         b.line(u, v + 5, u - 2, v - 10, dark, 3);
         b.line(u, v, u + 7, v - 9, wood, 2);
@@ -526,23 +531,36 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
       } else if (x < OLD.cols && y < OLD.rows && FENCE.includes(ch)) {
         scrapFence(b, tile, x, y, hash(x, y) >>> 0);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'r') {
-        heap(b, x, y, hash(x, y) >>> 0);
+        if (objects) objects.push({...silhouette(x-.25,y-.25,1.5,1.5,y+.9,
+          c=>heap(brush(c,r), x, y, hash(x,y) >>> 0)),kind:'low'});
+        else heap(b, x, y, hash(x, y) >>> 0);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'o' && !camp.some((p) => p.x === x && p.y === y)) {
-        stones(b, x, y, hash(x, y) >>> 0);
+        if (objects) objects.push({...silhouette(x-.25,y-.25,1.5,1.5,y+.9,
+          c=>stones(brush(c,r), x, y, hash(x,y) >>> 0)),kind:'low'});
+        else stones(b, x, y, hash(x, y) >>> 0);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'm' && !camp.some((p) => p.x === x && p.y === y)) {
-        engine(b, tile, x, y, hash(x, y) >>> 0);
+        if (objects) objects.push({...silhouette(x-.25,y-.25,1.5,1.5,y+.9,
+          c=>engine(brush(c,r), tile, x, y, hash(x,y) >>> 0)),kind:'solid'});
+        else engine(b, tile, x, y, hash(x, y) >>> 0);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'p') {
         pipeRun(b, tile, x, y);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'R') {
         rotPool(b, x, y, hash(x, y) >>> 0);
       } else if (ch === ';' && x >= 13 && x <= 24 && y >= 12 && y <= 20) {
         for (let j = 0; j < 2; j++) {
-          b.oval(u, v + j * 7 - 5, 6, 4, '#344021');
-          b.oval(u - 2, v + j * 7 - 6, 4, 3, '#91a544');
+          const root = u + Math.floor(r()*3)-1, soil = v+j*7-3;
+          b.oval(root+1,soil,6,3,'#201817a8');
+          for (let i=-2; i<=2; i++) {
+            const tip = soil-3-Math.floor(r()*5)+Math.abs(i);
+            b.line(root,soil,root+i*3,tip,'#253622',2);
+            b.line(root,soil-1,root+i*3,tip-1,i<0?'#889743':'#586932');
+            b.rect(root+i*3-1,tip-2,2,1,'#b4b653');
+          }
+          if (r()<.32) b.rect(root-2,soil-4,2,2,'#de7435');
         }
       }
     }
-  dressCamp(ctx, tiles, cols, brush, seeded, hash);
+  dressCamp(ctx, tiles, cols, brush, seeded, hash, objects);
   // Open repair bay by the workshop. Keep the centre clear for the car token.
   if (cols === 176) {
     ctx.save();
@@ -587,7 +605,7 @@ function forGarlands(tiles,cols,paint) {
 
 // Cache at source resolution so signs and seams stay legible when zooming in.
 // The projected size is in cells, using the same transform as the tokens.
-export function campLayer(tiles, cols, seeded, hash) {
+export function campLayer(tiles, cols, seeded, hash, objects) {
   const arenaFloor = drawArena(brush, seeded);
   const props = [], masks = [];
   forGarlands(tiles,cols,(a,b) => {
@@ -608,6 +626,11 @@ export function campLayer(tiles, cols, seeded, hash) {
     else if (kind === 'hulk' || kind === 'stack') ruins(p, kind);
     else details(p, kind);
     const scale = propWidth(prop) / dimensions[kind][0];
+    if (objects && kind!=='line') {
+      objects.push({sprite,left:x+.5-56*scale,top:y+13/16-68*scale,w:112*scale,h:80*scale,
+        depth:y+13/16,kind:['tower','hulk','stack'].includes(kind)?'structure':kind==='bus'?'solid':'prop'});
+      continue;
+    }
     props.push({ sprite, left: x + 0.5 - 56 * scale, top: y + 13 / 16 - 68 * scale, scale });
     masks.push({...props.at(-1), w:112*scale, h:80*scale, depth:kind==='line'?Infinity:y+1});
   }

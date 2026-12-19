@@ -14,6 +14,7 @@ export function controls(view) {
     for (const b of buttons) b.style.display = view.world ? '' : 'none';
     quality.parentElement.style.display = view.world ? '' : 'none';
     flat.style.display = view.world ? 'none' : '';
+    document.querySelector('#depth').style.display = flat.style.display;
     view.dirty = true;
   }
   function stop() {

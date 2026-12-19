@@ -315,7 +315,8 @@ export function arcLayer(sec, cols) {
     ctx.imageSmoothingEnabled = false;
     for (const b of big) {
       if (!seen(b.x, b.y, b.w, b.h)) continue; n++;
-      ctx.drawImage(b.canvas || art(b.kind), b.x * g, b.y * g, b.w * g, b.h * g);
+      if(view.volume && !b.canvas) view.volume(ctx,art(b.kind),b.x*g,b.y*g,b.w*g,b.h*g,(b.y+b.h)*g,'structure');
+      else ctx.drawImage(b.canvas || art(b.kind), b.x * g, b.y * g, b.w * g, b.h * g);
     }
     for (const it of items) {
       switch (it.kind) {

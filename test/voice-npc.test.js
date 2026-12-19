@@ -97,3 +97,34 @@ test('the GM talks as an NPC to everyone or to one player only', async () => {
   await closed;
   a.disconnect(); b.disconnect();
 });
+
+test('player calls isolate tables and invalidate departed participants', async (t) => {
+  const a = io(url), b = io(url), c = io(url);
+  t.after(() => [a,b,c].forEach(s => s.disconnect()));
+  const room = await emit(a, 'room:create', { name: 'GM' });
+  const other = await emit(c, 'room:create', { name: 'GM' });
+  for (const [s, code] of [[a, room.code], [b, room.code], [c, other.code]]) {
+    await emit(s, 'room:join', { code, name: 'Player' });
+  }
+  async function join(s) {
+    const started = next(s, 'call:start');
+    s.emit('call:join');
+    return started;
+  }
+  const id = await join(a);
+  const peer = next(a, 'call:peer');
+  const target = await join(b);
+  assert.equal((await peer).id, target);
+  await join(c);
+  const signal = { to: target, type: 'offer', data: 'test' };
+  const received = next(b, 'call:signal');
+  a.emit('call:signal', signal);
+  assert.equal((await received).from, id);
+  const left = next(b, 'call:left');
+  a.emit('call:leave');
+  assert.equal(await left, id);
+  const quiet = none(b, 'call:signal');
+  c.emit('call:signal', signal);
+  a.emit('call:signal', signal);
+  await quiet;
+});
