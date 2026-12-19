@@ -62,3 +62,28 @@ test('3D inventory validates all installed maps, object recipes, vehicles, token
   assert.ok(report.units.length >= 88 && report.assets.length >= 133 && report.maps.length >= 24);
   assert.ok(report.files.filter((f) => f.joints >= 11).length >= 11);
 });
+
+import { actor, prop, vehicle } from '../public/world3d/models.js';
+
+// Compare coordinates without paint so recolours cannot masquerade as a new model.
+function distinct(rows, build) {
+  const seen = new Map();
+  for (const { id } of rows) {
+    const geometry = [];
+    build((shape, color, ...args) => {
+      assert.ok(args.every(Number.isFinite) && args.slice(3, 6).every(n => n > 0), id);
+      geometry.push([shape, ...args]);
+    }, id);
+    assert.ok(geometry.length, id);
+    const key = JSON.stringify(geometry);
+    assert.ok(!seen.has(key), id + ' duplicates ' + seen.get(key));
+    seen.set(key, id);
+  }
+}
+test('every unrigged token and vehicle has distinct geometry at rest and in motion', () => {
+  const { units, vehicles } = inventory();
+  for (const phase of [0, .51, -.51]) {
+    distinct(units.filter(t => !t.rig), (draw, id) => actor(draw, id, 0, phase, phase*.03, Math.abs(phase)));
+    distinct(vehicles, (draw, id) => vehicle(draw, id, 0, phase));
+  }
+});

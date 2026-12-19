@@ -139,7 +139,7 @@ export function vehicle(draw, type, c = rust, phase = 0) {
 export function actor(draw, id, c, step, breath, attack = 0) {
   const box = (...a) => draw('box', ...a),
     ball = (...a) => draw('ball', ...a);
-  if (creature(draw, id, c, step, breath)) return;
+  if (creature(draw, id, c, step, breath, attack)) return;
   if (/tree/.test(id)) {
     tree(draw, 2);
     for (const i of sides) {
@@ -175,7 +175,6 @@ export function actor(draw, id, c, step, breath, attack = 0) {
     ball(soot, 0.06, 0.48, 0.45, 0.22, 0.24, 0.12);
     return;
   }
-  const saur = id.startsWith('saur');
   if (id === 'twinbrute') {
     ball(c, 0.235, 0.787, -0.053, 0.341, 0.426, 0.364);
     ball(0x99754f, 0.249, 0.983, 0, 0.264, 0.321, 0.272);
@@ -193,7 +192,7 @@ export function actor(draw, id, c, step, breath, attack = 0) {
   }
   const robot = /mech$|automaton|eggdrone/.test(id),
     heavy = /boss|enforcer|guard|brute|king|chief/.test(id);
-  const skin = robot ? zinc : saur ? 0x829954 : /ghoul|morlock|rotant/.test(id) ? 0x9b9973 : 0xc38d66;
+  const skin = robot ? zinc : /ghoul|morlock|rotant/.test(id) ? 0x9b9973 : 0xc38d66;
   const h = 0.63 + breath,
     accent = /medic/.test(id) ? linen : /stalker|pirate|cultist/.test(id) ? blood : brass;
   for (const i of sides) {
@@ -211,11 +210,7 @@ export function actor(draw, id, c, step, breath, attack = 0) {
   box(oak, 0, h + 0.09, -0.24, 0.31, 0.08, 0.051);
   box(accent, 0, h + 0.147, 0, 0.38, 0.098, 0.312);
   ball(skin, 0, h + 0.316, 0, 0.375, 0.385, 0.353);
-  if (saur) {
-    ball(skin, 0, h + 0.274, 0.168, 0.29, 0.156, 0.272);
-    draw('cone', skin, 0, 0.38, -0.318, 0.22, 0.602, 0.215, -2.16);
-    for (let j = 0; j < 3; j++) draw('cone', rust, 0, h + 0.503, -0.105 + j * 0.082, 0.09, 0.177, 0.088);
-  } else {
+  {
     ball(heavy ? iron : robot ? teal : timber, 0, h + 0.426, -0.033, 0.4, 0.215, 0.387);
     if (/gearhead|mechanic|medic|stalker|enforcer/.test(id)) {
       draw('round', accent, 0, h + 0.428, 0, 0.438, 0.073, 0.433);
