@@ -71,7 +71,7 @@ function distinct(rows, build) {
   for (const { id } of rows) {
     const geometry = [];
     build((shape, color, ...args) => {
-      assert.ok(args.every(Number.isFinite) && args.slice(3, 6).every(n => n > 0), id);
+      assert.ok(args.every(Number.isFinite) && args.slice(3, 6).every((n) => n > 0), id);
       geometry.push([shape, ...args]);
     }, id);
     assert.ok(geometry.length, id);
@@ -82,8 +82,14 @@ function distinct(rows, build) {
 }
 test('every unrigged token and vehicle has distinct geometry at rest and in motion', () => {
   const { units, vehicles } = inventory();
-  for (const phase of [0, .51, -.51]) {
-    distinct(units.filter(t => !t.rig), (draw, id) => actor(draw, id, 0, phase, phase*.03, Math.abs(phase)));
+  for (const phase of [0, 0.51, -0.51]) {
+    distinct(
+      units.filter((t) => !t.rig),
+      (draw, id) => actor(draw, id, 0, phase, phase * 0.03, Math.abs(phase)),
+    );
     distinct(vehicles, (draw, id) => vehicle(draw, id, 0, phase));
   }
+});
+test('each map prop has distinct geometry before paint', () => {
+  distinct(inventory().assets, (draw, id) => prop(draw, id, 0));
 });

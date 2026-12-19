@@ -1,3 +1,4 @@
+import { fittings } from './fittings.js';
 import { workshop } from './workshop.js';
 import { creature } from './beasts.js';
 // Local front is +Z. Materials follow the Ark's zinc, primer and painted sheet palette.
@@ -86,7 +87,8 @@ export function vehicle(draw, type, c = rust, phase = 0) {
   if (type === 'bicycle') {
     for (const i of sides) {
       draw('ring', soot, 0, 0.16, i * 0.315, 0.336, 0.336, 0.336, 0, half);
-      for (let j = 0; j < 4; j++) draw('box', zinc, 0, 0.16, i * 0.315, 0.014, 0.261, 0.008, phase + j * 0.785);
+      for (let j = 0; j < 4; j++)
+        draw('box', zinc, 0, 0.16, i * 0.315, 0.014, 0.261, 0.008, phase + j * 0.785);
       draw('box', c, 0, 0.238, i * 0.168, 0.043, 0.044, 0.374, i * 0.411);
     }
     draw('box', soot, 0, 0.409, -0.122, 0.132, 0.047, 0.18);
@@ -171,7 +173,15 @@ export function actor(draw, id, c, step, breath, attack = 0) {
   }
   if (/worm|leech|fish|rothotspot/.test(id)) {
     for (let i = 0; i < 8; i++)
-      ball(i % 2 ? c : rust, Math.sin(i) * 0.1, 0.19 + 0.42 * (i / 8) ** 3, i * 0.106 - 0.4, 0.36, 0.38, 0.28);
+      ball(
+        i % 2 ? c : rust,
+        Math.sin(i) * 0.1,
+        0.19 + 0.42 * (i / 8) ** 3,
+        i * 0.106 - 0.4,
+        0.36,
+        0.38,
+        0.28,
+      );
     ball(soot, 0.06, 0.48, 0.45, 0.22, 0.24, 0.12);
     return;
   }
@@ -230,12 +240,37 @@ export function actor(draw, id, c, step, breath, attack = 0) {
   }
 }
 
+const stacks = {
+  barrels: ['barrel', 2, 0, 0.53],
+  crates: ['crate', 2, 0, 0.51],
+  cots: ['bed', 2, 0, 0.5],
+  engines: ['engine', 2, 0, 0.496],
+  tires: ['tire', 3, 1, 0.88, 0.226],
+  nets: ['net', 2, 2, 0.61],
+};
 export function prop(draw, id, v = 0) {
   const box = (...a) => draw('box', ...a),
     drum = (...a) => draw('round', ...a),
     stone = (...a) => draw('stone', ...a);
   const c = [teal, rust, moss, oak, iron][v % 5] || rust;
-  if (workshop(draw, id, v, c)) return;
+  const group = stacks[id];
+  if (group) {
+    const [unit, count, axis, scale, spacing = scale] = group;
+    for (let i = 0; i < count; i++) {
+      const offset = axis === 1 ? i * spacing : (i - (count - 1) / 2) * scale;
+      prop(
+        (shape, color, x, y, z, w, h, d, ...rot) => {
+          const pos = [x * scale, y * scale, z * scale];
+          pos[axis] += offset;
+          draw(shape, color, ...pos, w * scale, h * scale, d * scale, ...rot);
+        },
+        unit,
+        v + i,
+      );
+    }
+    return;
+  }
+  if (fittings(draw, id, c) || workshop(draw, id, v, c)) return;
   const posts = (width, depth, h, r = 0.067) => {
     for (const i of sides) for (const j of sides) box(timber, i * width, h / 2, j * depth, r, h, r);
   };
@@ -318,7 +353,8 @@ export function prop(draw, id, v = 0) {
       bars(8, 0.382, -0.37, 0.11, 0.764, 0.06, timber);
       if (/stall|bar|arklow/.test(id)) {
         box(woodColor(v), 0, 0.166, 0.345, 0.9, 0.329, 0.189);
-        for (let j = 0; j < 6; j++) drum(j % 2 ? brass : teal, (j - 2.5) * 0.123, 0.382, 0.347, 0.08, 0.102, 0.08);
+        for (let j = 0; j < 6; j++)
+          drum(j % 2 ? brass : teal, (j - 2.5) * 0.123, 0.382, 0.347, 0.08, 0.102, 0.08);
       } else for (const i of sides) box(oak, i * 0.33, 0.34, 0.35, 0.23, 0.67, 0.05);
       return;
     case 'line':
@@ -351,7 +387,8 @@ export function prop(draw, id, v = 0) {
       box(timber, -0.16, 0.5, 0, 0.07, 1, 0.08);
       box(id === 'window' ? glass : c, 0, 0.8, 0, 0.94, 0.499, 0.08);
       if (id === 'clock') drum(linen, 0, 0.8, 0.053, 0.4, 0.036, 0.4, half);
-      else for (let j = 0; j < 3; j++) box(linen, -0.05, 0.94 - 0.11 * j, 0.051, 0.71 - 0.16 * j, 0.034, 0.014);
+      else
+        for (let j = 0; j < 3; j++) box(linen, -0.05, 0.94 - 0.11 * j, 0.051, 0.71 - 0.16 * j, 0.034, 0.014);
       return;
     case 'barrel':
     case 'barrels':
