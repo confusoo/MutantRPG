@@ -13,7 +13,7 @@ import { ROLE_ICON } from './tokens.js';
 import { frameCanvas, walks, DIRS } from './walkers.js';
 import { mutationGlyph, mutationColor } from './mutation-art.js';
 import { protectionLayers, weapon } from './combat-stats.js';
-import { goods, mutations, split, talentList, has, skillLabels, specialist, names, resources, mishaps } from './livro.js';
+import { goods, mutations, traumaByPower, defensivePowers, manualPowers, split, talentList, has, skillLabels, specialist, names, resources, mishaps } from './livro.js';
 import { sfx, sfxMuted, setSfxMuted } from './sfx.js';
 
 const TABS = [
@@ -398,7 +398,10 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
                   .map((x, i) => {
                     const tag = x.startsWith('R ') ? '<em class="r">Reação</em>' : x.startsWith('A ') ? '<em class="a">Aprimora</em>' : f ? '<em>Ação</em>' : '';
                     const label = x.replace(/^[RA] /, '');
-                    return `<button type="button" class="cm-effect" ${canEdit() && book() && s.mp > 0 ? '' : 'disabled'} data-cm="cast" data-key="${e(n)}" data-index="${i}" title="Ativar ${e(label)}">${tag}<span>${e(label)}</span></button>`;
+                    const detail = traumaByPower.has(x) ? ' · −1 ' + names[traumaByPower.get(x)] + '/PM'
+                      : defensivePowers.has(x) ? ' · bloqueia 1 dano/PM'
+                      : manualPowers.has(x) ? ' · com o Mestre' : '';
+                    return `<button type="button" class="cm-effect" ${canEdit() && book() && s.mp > 0 ? '' : 'disabled'} data-cm="cast" data-key="${e(n)}" data-index="${i}" title="Ativar ${e(label)}">${tag}<span>${e(label + detail)}</span></button>`;
                   })
                   .join('')}</div>
               </div>
@@ -412,11 +415,12 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
       <div class="cm-cast-opts">
         <label>PM a gastar<span class="cm-step"><button type="button" data-cm="cost" data-d="-1">−</button><b data-cost>1</b><button type="button" data-cm="cost" data-d="1">+</button></span></label>
         <label>Alvo<select data-cm="target">${Object.entries(tgt).map(([k, v]) => `<option value="${k}" ${k === mutTarget ? 'selected' : ''}>${e(v)}</option>`).join('')}</select></label>
+        ${list.includes('Parasita') ? `<label>Atributo de Parasita<select data-cm="attribute">${ATTRS.map(([k]) => `<option value="${k}">${names[k]}</option>`).join('')}</select></label>` : ''}
         <label title="Se sair o revés 1, este atributo perde um ponto para sempre">Risco permanente<select data-cm="risk">${ATTRS.map(([k]) => `<option value="${k}" ${k === riskDefault ? 'selected' : ''}>${names[k]}</option>`).join('')}</select></label>
       </div>
       ${!book() ? '<p class="cm-hint">Ative o modo Livro (Mestre) para usar mutações com custo e revés automáticos.</p>' : ''}
       <div class="cm-mut-list">${cards}</div>
-      <p class="cm-hint">Cada PM vira um dado: um 1 causa um revés (${e(mishaps.slice(1, 4).join(' · '))}…). ${f ? 'No conflito, efeitos comuns gastam sua ação; Reações e Aprimoramentos não.' : ''}</p>
+      <p class="cm-hint">Combine os efeitos narrativos com o Mestre. Cada PM vira um dado: um 1 causa um revés (${e(mishaps.slice(1, 4).join(' · '))}…). ${f ? 'No conflito, efeitos comuns gastam sua ação; Reações e Aprimoramentos não.' : ''}</p>
     </div>`;
   }
 
@@ -570,7 +574,8 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
     const card = mutations.find((c) => c[0] === key);
     const label = card[2].split('|')[index].replace(/^[RA] /, '');
     const risk = body.querySelector('[data-cm="risk"]')?.value || 'str';
-    const z = { op: 'cast', key, index, cost: n, to: mutTarget || owner, attr: risk };
+    const attribute = body.querySelector('[data-cm="attribute"]')?.value;
+    const z = { op: 'cast', attribute, key, index, cost: n, to: mutTarget || owner, attr: risk };
     if (S().isGM && owner !== S().me) return toast('Ative pela conta do jogador.');
     const res = await mesa(z);
     if (res?.ok) {

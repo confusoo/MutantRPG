@@ -60,7 +60,7 @@ export const SHOPS = {
     sign: 'OFICINA',
     keeper: { name: 'Engenhoqueiro', icon: 'mechanic', title: 'mãos de graxa' },
     goods: ['toolbox', 'rope', 'hook', 'lighter', 'torch', 'lamp', 'flashlight', 'hoe', 'mechanic', 'echo1', 'rift1', 'dawn1', 'trace1'],
-    extras: ['reforge'],
+    extras: ['commission', 'reforge'],
     accent: '#ff8643',
     greet: [
       'Encosta aí. Se não tem conserto, tem gambiarra.',

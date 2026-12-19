@@ -79,6 +79,11 @@ export const RECIPES = [
   R('bomb', 'Scrap bomb', 'Bomba de sucata', 1, true, G({ kind: 'weapon', skill: 'shoot', bonus: 0, dmg: 2, range: 'short', name: 'Scrap bomb', pt: 'Bomba de sucata', note: 'Blast. Thrown once, then it is gone.' }), 'An explosive charge', 'Uma carga explosiva'),
 ];
 
+// The Ark mechanic charges one bullet per scrap part for permanent gear.
+export const COMMISSIONS = RECIPES.filter(r =>
+  ['scrapknife', 'machete', 'bow', 'scrapaxe', 'signshield'].includes(r.key)
+).map(r => ({ ...r, price: [r.cost, r.cost] }));
+
 // ---------- artifacts, D666 ----------
 // dev: [type, needed level] to understand without a roll. bonus: DEV gained when given to the Ark.
 const A = (lo, hi, key, name, pt, o) => ({ lo, hi, key, name, pt, kind: 'artifact', weight: 1, ...o });

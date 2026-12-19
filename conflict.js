@@ -111,14 +111,13 @@ export function march(r, p, t, x, y, step = false, veh = null, dist = null, conf
       delete r.table.aura[key];
       f.fled.push(key);
     }
-    for (const u of Object.values(r.table.used)) u.blocked = false;
     if (!i.list.some(e => r.tokens[e.id].owner)) closeFight(r);
     else if (i.turn >= i.list.length) {
       i.round++;
       startRound(r, i.list);
     } else f.active = i.list[i.turn].id;
     if (r.table.fight) {
-      delete f.turn[f.active].guarding;
+      enterTurn(r);
       settleFight(r);
     }
     return { message: message + 'fugiu' + (r.table.fight ? '' : ' • Conflito encerrado') };
@@ -216,6 +215,10 @@ function result(r, q) {
   ];
   const strike = (s, target, to, n, choices, ranged) => {
     const car = shell(r, to);
+    if (to === q.to && q.absorb) {
+      out.push('Mutação • bloqueio ' + Math.min(n, q.absorb));
+      n = Math.max(0, n - q.absorb);
+    }
     const x = protect(target, f.turn[to], n, ranged, d6, car);
     if (car) keepVehicle(r, car);
     if (to === q.to) q.damage = x.amount;
@@ -272,6 +275,13 @@ function closeFight(r) {
   for (const u of Object.values(m.used)) u.blocked = false;
 }
 
+function enterTurn(r) {
+  const f = r.table.fight;
+  delete f.turn[f.active].guarding;
+  const owner = r.tokens[f.active]?.owner;
+  if (owner && r.table.used[owner]) r.table.used[owner].blocked = false;
+}
+
 function advance(r) {
   const f = r.table.fight, i = r.campaign.init, b = f.turn[f.active];
   b.action = false;
@@ -282,13 +292,14 @@ function advance(r) {
     i.round++;
     startRound(r, i.list);
   } else f.active = i.list[i.turn].id;
-  delete f.turn[f.active].guarding;
+  enterTurn(r);
 }
 
 // Finish only after the whole exchange, including counters and pushed dice.
 export function settleFight(r) {
   const m = r.table, f = m?.fight;
   if (!f || f.pending || Object.keys(m.jobs).length) return;
+  release(r);
   const ids = Object.keys(f.turn);
   const player = k => !!r.tokens[k]?.owner;
   const standing = ids.filter(k => !down(fightActor(r, k)));

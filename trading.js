@@ -1,6 +1,6 @@
 import { nextRelic } from './public/relics.js';
 import { goods, resources } from './public/livro.js';
-import { RES, sanitizeItem } from './items.js';
+import { RES, COMMISSIONS, sanitizeItem } from './items.js';
 import { id, num, fail, text, change, take, getItem, give, teachable } from './mesa-core.js';
 function part(offer, s) {
   const res = Object.fromEntries(RES.map((k) => [k, num(offer?.res?.[k] || 0, 0, s.res[k])]));
@@ -31,11 +31,12 @@ export function commerce(r, p, z) {
     gs = goods(a);
   const home = ['ark', 'home'].includes(r.campaign.phase);
   const product = gs.find((g) => g.key === z.key);
-  if (z.op === 'reforge') {
+  if (z.op === 'reforge' || z.op === 'commission') {
     fail(s && home && !m.fight && !m.jobs[who], 'Volte à Arca e termine a ação.');
-    const item = getItem(s, z.item),
-      next = nextRelic(item);
-    fail(next && item.understood && !item.spent && item.src === 'gear', 'Sem evolução disponível.');
+    const crafting = z.op === 'commission';
+    const item = crafting ? null : getItem(s, z.item);
+    const next = crafting ? COMMISSIONS.find(x => x.key === z.key) : nextRelic(item);
+    fail(next && (crafting || (item.understood && !item.spent && item.src === 'gear')), 'Peça indisponível.');
     const [parts, currency] = next.price;
     fail(Array.isArray(z.scrap), 'Selecione as sucatas.');
     const ids = new Set(z.scrap);
@@ -46,12 +47,18 @@ export function commerce(r, p, z) {
     }
     fail(
       !Object.values(m.offers).some((o) =>
-        [o.from?.item, o.to?.item].some((k) => k === item.id || ids.has(k)),
+        [o.from?.item, o.to?.item].some((k) => (item && k === item.id) || ids.has(k)),
       ),
-      'Conclua a troca antes de evoluir.',
+      'Conclua a troca antes de usar a bancada.',
     );
     change(s, 'bullets', -currency);
     for (const k of ids) take(s, k);
+    if (crafting) {
+      const made = sanitizeItem({ ...next.item, key: next.key, src: 'craft', pt: next.pt, name: next.name }, id());
+      made.maker = 'Engenhoqueiro da Arca';
+      give(s, made);
+      return made.maker + ' fabricou ' + made.pt + ' • −' + parts + ' sucata(s), −' + currency + ' bala(s)';
+    }
     const upgraded = sanitizeItem({ ...next, slot: item.slot, upgrades: next.tier }, item.id);
     // Keep wear on the new tier; repair still belongs to the Gearhead.
     upgraded.bonus = Math.max(0, upgraded.bonusMax - (item.bonusMax - item.bonus));

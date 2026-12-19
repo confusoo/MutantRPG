@@ -159,7 +159,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     const from = find(q.from), to = find(q.to);
     const unit = react || guard ? to : from;
     const name = t => t ? title(t) : 'Oponente';
-    const pair = '<header><b>' + name(from) + ' → ' + name(to) + '</b></header>';
+    const reaction = to?.owner === S.me ? button('reaction', 'Mutação', { style: 'mut', key: 'mutate' }) : '';
+    const pair = '<header><b>' + name(from) + ' → ' + name(to) + '</b>' + reaction + '</header>';
     if (!S.isGM && unit?.owner !== S.me) return pair + '<div class="tx-hint">Aguardando ' + name(unit) + '…</div>';
     let hint, actions;
     if (react) {
@@ -407,6 +408,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     const cmd = ev.target.closest('button')?.dataset.order;
     if (!cmd || busy) return;
     if (cmd === 'more') return details();
+    if (cmd === 'reaction')
+      return document.dispatchEvent(new CustomEvent('cm:open', { detail: { tab: 'mut', who: state.me, target: state.me } }));
     if (quick[cmd]) return submit('mesa', { ...quick[cmd], id: state.table.fight.pending.id, seq: state.table.seq });
     if (!actor) return;
     if (cmd === 'guard') return submit('mesa', { op: 'guard', seq: state.table.seq });

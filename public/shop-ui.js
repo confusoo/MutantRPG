@@ -6,7 +6,7 @@
 // Phones get a bottom sheet with big touch targets; desktops a centred panel.
 import { goods, completed, resources, names } from './livro.js';
 import { nextRelic, relics } from './relics.js';
-import { RES } from '/shared/items.js';
+import { RES, COMMISSIONS } from '/shared/items.js';
 import { itemIconSvg } from './item-icons.js';
 import { spriteUrl } from './sprites.js';
 import { SHOPS, CATEGORIES, categoryOf, shopGoods } from './shops.js';
@@ -18,7 +18,7 @@ const ICON_ALIAS = { jacket: 'warmclothes', boots: 'shoes', suit: 'hazmat', pot:
 const SPRITE = { dog: 'companion', mount: 'beast', pig: 'rat', guide: 'stalker', poet: 'chronicler', medic: 'medic', mechanic: 'mechanic', guard: 'enforcer' };
 const TAB_ICON = {
   tudo: '✦', comida: '🍲', ferramentas: '🔧', luz: '🔦', roupa: '🧥', bichos: '🐕', servicos: '🤝', reliquias: '◈', outros: '📦',
-  reforge: '⚒', clinic: '✚', trade: '⇄', orders: '✉',
+  commission: '⚙', reforge: '⚒', clinic: '✚', trade: '⇄', orders: '✉',
 };
 
 export function initShop({ $, esc: e, send, toast, getState }) {
@@ -83,7 +83,7 @@ export function initShop({ $, esc: e, send, toast, getState }) {
     const cats = CATEGORIES.filter(([k]) => list.some((g) => categoryOf(g.key) === k));
     const extra = [...(c.shop.extras || [])];
     if (c.gm && Object.keys(c.m.orders || {}).length) extra.unshift('orders');
-    const all = [['tudo', 'Tudo'], ...cats.map(([k, n]) => [k, n]), ...extra.map((k) => [k, { reforge: 'Bancada', clinic: 'Tratamento', trade: 'Escambo', orders: 'Propostas' }[k]])];
+    const all = [['tudo', 'Tudo'], ...cats.map(([k, n]) => [k, n]), ...extra.map((k) => [k, { commission: 'Fabricar', reforge: 'Bancada', clinic: 'Tratamento', trade: 'Escambo', orders: 'Propostas' }[k]])];
     if (list.some((g) => categoryOf(g.key) === 'outros')) all.splice(all.length - extra.length, 0, ['outros', 'Outros']);
     if (!all.some(([k]) => k === tab)) tab = 'tudo';
     return `<nav class="sh-tabs" role="tablist">${all
@@ -130,28 +130,29 @@ export function initShop({ $, esc: e, send, toast, getState }) {
     if (!shown.length) return `<p class="sh-empty">Prateleira vazia.</p>`;
     return `<div class="sh-grid">${shown.map((g) => card(g, c, closed)).join('')}</div>`;
   }
-  function reforge(c) {
+  function reforge(c, crafting = false) {
+    if (crafting && c.gm) return `<p class="sh-empty">O Engenhoqueiro fabrica equipamentos para os jogadores por sucata e balas.</p>`;
     if (c.gm) return `<p class="sh-empty">Os jogadores evoluem suas relíquias aqui, com sucata e balas.</p>`;
     const owned = (c.s?.items || []).filter((i) => i.src === 'gear' && relics.some((r) => r.key === i.key));
     const parts = (c.s?.items || []).filter((i) => i.kind === 'scrap' && !i.slot && !i.spent);
     const anvil = `<svg viewBox="0 0 48 32" aria-hidden="true"><path fill="#4a4f55" d="M4 6h30c6 0 10 2 12 6H34v4h-6v6h6v4H12v-4h6v-6h-6v-4C7 12 4 9 4 6z"/><path fill="#6c737a" d="M6 6h28c5 0 8 2 10 4H32v2H12C8 11 6 9 6 6z"/><path fill="#ff8643" d="M38 2h2v3h-2zM42 4h2v2h-2zM34 0h2v2h-2z"/></svg>`;
     const bench = `<button type="button" class="sh-btn" data-open-bench>Abrir a bancada de criação</button>`;
-    if (!owned.length)
+    if (!crafting && !owned.length)
       return `<div class="sh-anvil">${anvil}<p>Nenhuma relíquia da Zona na mochila.<br>Compre uma no balcão (nível I) e volte com sucata para evoluir.</p>${bench}</div>`;
-    return `<div class="sh-bench">${owned
+    return `<div class="sh-bench">${(crafting ? COMMISSIONS : owned)
       .map((i) => {
-        const next = nextRelic(i);
+        const next = crafting ? i : nextRelic(i);
         if (!next) return `<article class="sh-card relic max"><div class="sh-art">${icon(i)}<span class="sh-tier">III</span></div><div class="sh-info"><h3>${e(i.pt)}</h3><p>Nível máximo.</p></div></article>`;
         const [need, cost] = next.price;
         const short = parts.length < need || (c.s.res.bullets || 0) < cost;
-        return `<form class="sh-card relic up" data-reforge="${e(i.id)}" data-need="${need}">
-          <div class="sh-art">${icon(i)}</div>
-          <div class="sh-info"><h3>${e(i.pt)} <span class="sh-arrow">→</span> ${e(next.pt)}</h3><p>${e(next.note)}</p>
+        return `<form class="sh-card relic up" data-reforge="${e(crafting ? i.key : i.id)}" data-op="${crafting ? 'commission' : 'reforge'}" data-need="${need}">
+          <div class="sh-art">${icon(crafting ? i.item : i)}</div>
+          <div class="sh-info"><h3>${crafting ? e(i.pt) : `${e(i.pt)} → ${e(next.pt)}`}</h3><p>${crafting ? (i.item.prot ? 'Proteção ' + i.item.prot : 'Bônus +' + i.item.bonus + ' · Dano ' + i.item.dmg) : e(next.note)}</p>
             <div class="sh-tags"><span class="ask">${need} sucatas</span><span class="ask">${cost} bala(s)</span></div></div>
           <div class="sh-scrap">${parts.map((x) => `<label class="sh-chip"><input type="checkbox" name="scrap" value="${e(x.id)}">${itemIconSvg(x, 26)}<span>${e(x.understood === false ? 'Sucata estranha' : x.pt || x.name)}</span></label>`).join('') || '<small>Sem sucata solta na mochila.</small>'}</div>
-          <div class="sh-act"><button type="submit" class="sh-btn hot" ${short || !c.home ? 'disabled' : ''}>Evoluir · ${need} sucatas + ${coin(cost)}</button></div></form>`;
+          <div class="sh-act"><button type="submit" class="sh-btn hot" ${short || why(c) ? 'disabled' : ''}>${crafting ? 'Fabricar' : 'Evoluir'} · ${need} sucatas + ${coin(cost)}</button></div></form>`;
       })
-      .join('')}<p class="sh-fine">Escolha exatamente as sucatas que vão para a forja. O desgaste da peça continua.</p>${bench}</div>`;
+      .join('')}<p class="sh-fine">Escolha exatamente as sucatas que vão para a forja. ${crafting ? 'A peça vai direto para a mochila.' : 'O desgaste da peça continua.'}</p>${crafting ? '' : bench}</div>`;
   }
   function clinic(c) {
     const st = c.st;
@@ -242,7 +243,7 @@ export function initShop({ $, esc: e, send, toast, getState }) {
     const pg = pending && all.find((g) => g.key === pending.key);
     const services = !c.gm && c.s?.services?.length ? `<div class="sh-note">Serviços contratados: ${c.s.services.map(e).join(' · ')}</div>` : '';
     const main =
-      tab === 'reforge' ? reforge(c) : tab === 'clinic' ? clinic(c) : tab === 'trade' ? trade() : tab === 'orders' ? orders(c) : shelves(c, list, closed);
+      tab === 'commission' ? reforge(c, true) : tab === 'reforge' ? reforge(c) : tab === 'clinic' ? clinic(c) : tab === 'trade' ? trade() : tab === 'orders' ? orders(c) : shelves(c, list, closed);
     root.innerHTML = `<div class="sh-scrim" data-close></div>
       <section class="shop" style="--accent:${c.shop.accent}" aria-label="${e(c.shop.name)}">
         <header class="sh-head">
@@ -261,7 +262,7 @@ export function initShop({ $, esc: e, send, toast, getState }) {
         ${services}
         ${tabs(c, list)}
         <div class="sh-body">${main}</div>
-        ${tab === 'reforge' || tab === 'clinic' || tab === 'trade' || tab === 'orders' ? '' : cartBar(c, closed)}
+        ${tab === 'commission' || tab === 'reforge' || tab === 'clinic' || tab === 'trade' || tab === 'orders' ? '' : cartBar(c, closed)}
         ${receiptHtml()}
       </section>`;
     for (const el of root.querySelectorAll('input')) {
@@ -387,7 +388,7 @@ export function initShop({ $, esc: e, send, toast, getState }) {
       const need = Number(f.dataset.need);
       if (scrap.length !== need) return toast('Escolha exatamente ' + need + ' sucatas.');
       if (!confirm('Levar a peça para a forja? As sucatas serão consumidas.')) return;
-      const res = await mesa({ op: 'reforge', item: f.dataset.reforge, scrap }, btn);
+      const res = await mesa({ op: f.dataset.op, key: f.dataset.reforge, item: f.dataset.reforge, scrap }, btn);
       if (res?.ok) { coins(4); bubble = 'Olha só isso. Quase não explodiu.'; paint(); }
     }
   });

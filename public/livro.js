@@ -61,6 +61,21 @@ export const mutations = [
   ['Titereiteiro', 81, 'Controlar'],
   ['Velocista', 81, 'A Corrida|Fuga'],
 ];
+// Table defaults for single-target trauma and reactions to an incoming strike.
+export const traumaByPower = new Map([
+  ...['Mordida', 'Ácido', 'Garras', 'Arremesso', 'Chamas', 'Espinhos'].map(x => [x, 'str']),
+  ...['Fadiga', 'Zumbido', 'Ofuscar', 'Atordoar'].map(x => [x, 'agi']),
+  ...['Hipnose', 'Confusão'].map(x => [x, 'wit']),
+  ...['Dúvida', 'Medo', 'Rugido'].map(x => [x, 'emp']),
+]);
+export const defensivePowers = new Set(['R Absorver dano', 'R Carapaça', 'R Casca', 'R Esquiva', 'R Proteção contra metal']);
+// These effects require a scene decision beyond spending MP and rolling a mishap.
+export const manualPowers = new Set([
+  'Respirar na água', 'Dissolver', 'Abrir fechadura', 'Náusea', 'Fuga', 'Mover metal',
+  'Escalar', 'Alimentar-se', 'R Absorver podridão', 'Copiar mutação', 'Emoção coletiva',
+  'Saltar', 'Ignição', 'Aquecer', 'Rastrear', 'Perceber', 'Contorção', 'Ecolocalização',
+  'R Interferir', 'Dispersar', 'Ler mente', 'Sugerir', 'Distrair', 'Ilusão', 'Controlar',
+]);
 export const mishaps = [
   '',
   'Trauma permanente e nova mutação',

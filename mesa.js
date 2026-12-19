@@ -27,7 +27,7 @@ import {
   completed,
   projects,
   missing,
-  mutations,
+  mutations, traumaByPower, defensivePowers, manualPowers, names,
   split,
   mishaps,
   talentList,
@@ -37,7 +37,8 @@ import {
   has,
   foodRate,
 } from './public/livro.js';
-import { activeSector } from './sectors.js';
+import { gap } from './public/tactics.js';
+import { activeSector, tokenVisible } from './sectors.js';
 import { rollArtifact, itemFrom, RES } from './items.js';
 import { salvage } from './salvage.js';
 import { rollD666 } from './items.js';
@@ -70,14 +71,33 @@ function cast(r, p, z) {
     s = r.sheets[p.id],
     f = m.fight;
   const card = mutations.find(([k]) => k === z.key);
-  fail(card && split(s.mutations).includes(z.key) && !down(s));
+  fail(card && split(s.mutations).includes(z.key));
   const effect = card[2].split('|')[num(z.index, 0, 9)],
     cost = num(z.cost, 1, 10);
   const used = (m.used[p.id] ??= {});
   fail(effect && s.mp >= cost && !used[z.key] && !used.blocked, 'Poder bloqueado ou PM insuficientes.');
-  const target = Object.hasOwn(r.sheets, z.to) ? r.sheets[z.to] : Object.hasOwn(m.npc, z.to) ? m.npc[z.to] : s;
+  fail(!down(s) || effect === 'R Reerguer', 'Personagem acabado.');
+  const trauma = traumaByPower.get(effect);
+  const defense = defensivePowers.has(effect);
+  const targeted = trauma || ['Curar dúvida', 'Emitir podridão', 'Transferir trauma', 'Absorver atributo'].includes(effect);
+  const target = defense ? s : Object.hasOwn(r.sheets, z.to) ? r.sheets[z.to] : Object.hasOwn(m.npc, z.to) ? m.npc[z.to] : targeted ? null : s;
+  if (targeted) fail(target && target !== s, 'Selecione outro alvo válido.');
   const actor = Object.values(r.tokens).find((t) => t.owner === p.id);
   const b = f?.turn[actor?.id];
+  if (f) fail(b, 'Você não participa deste conflito.');
+  if (f && targeted) {
+    const t = Object.values(r.tokens).find(t => t.owner ? t.owner === z.to : t.id === z.to);
+    fail(t && f.turn[t.id] && tokenVisible(r, t, p), 'Selecione um participante visível.');
+    if (['Mordida', 'Garras', 'Espinhos', 'Transferir trauma', 'Absorver atributo'].includes(effect))
+      fail(gap(actor, t) <= 1, 'Aproxime-se do alvo.');
+  }
+  let result = manualPowers.has(effect) ? ' • Resolver com o Mestre (p. ' + card[1] + ')' : '';
+  if (defense) {
+    const q = f?.pending;
+    fail(q && q.to === actor?.id, 'Aguarde um ataque contra você.');
+    q.absorb = (q.absorb || 0) + cost;
+    result = ' • Proteção contra este ataque: ' + q.absorb;
+  }
   if (f && !effect.startsWith('R ')) {
     fail(f.active === actor?.id && !f.pending && b);
     if (!effect.startsWith('A ')) {
@@ -89,6 +109,8 @@ function cast(r, p, z) {
       b.moves--;
       b.next = (b.next || 0) + cost * 2;
     }
+    if (['A Salto em conflito', 'A Voo em conflito'].includes(effect))
+      b.stride = (b.stride || 0) + 2 * cost;
     if (effect === 'A Corrida') b.fast = true;
     if (effect === 'A Defesa extra') b.defended = false;
     if (effect === 'A Ação extra') {
@@ -100,6 +122,11 @@ function cast(r, p, z) {
   s.mp -= cost;
   const dice = Array.from({ length: cost }, d6),
     mis = dice.includes(1) ? d6() : 0;
+  if (effect === 'R Reerguer') {
+    fail(s.prone || s.dmg.str >= s.attrs.str, 'Você já está de pé.');
+    s.prone = false;
+    hurt(s, 'str', -cost);
+  }
   if (effect === 'Curar dano') hurt(s, 'str', -cost);
   if (effect === 'Curar dúvida') {
     fail(target !== s);
@@ -112,9 +139,21 @@ function cast(r, p, z) {
     hurt(s, 'str', -cost);
   }
   if (effect === 'Farejar grude') s.tainted = (s.tainted || 0) + d6();
-  if (effect === 'Hipnose' || effect === 'Confusão') hurt(target, 'wit', cost);
-  if (['Dúvida', 'Medo'].includes(effect)) hurt(target, 'emp', cost);
-  if (effect === 'Fadiga') hurt(target, 'agi', cost);
+  if (trauma) {
+    const before = target.dmg[trauma];
+    const injury = hurt(target, trauma, cost, true);
+    result = ' • −' + (target.dmg[trauma] - before) + ' ' + names[trauma] + injury;
+  }
+  if (effect === 'Transferir trauma' || effect === 'Absorver atributo') {
+    const k = z.attribute || z.attr;
+    fail(Object.hasOwn(names, k));
+    const heal = effect === 'Transferir trauma' ? target : s;
+    const harmed = heal === s ? target : s;
+    fail(heal.dmg[k] >= cost && harmed.attrs[k] - harmed.dmg[k] >= cost, 'Trauma ou atributo insuficiente.');
+    hurt(heal, k, -cost);
+    result = ' • ' + names[k] + ' +' + cost + ' para ' + heal.name + ' e −' + cost + ' para ' + harmed.name
+      + hurt(harmed, k, cost, true);
+  }
   if (effect === 'Emitir podridão') {
     fail(s.rot >= cost);
     s.rot -= cost;
@@ -133,7 +172,7 @@ function cast(r, p, z) {
   if (mis === 6) s.mp += cost;
   // what the table animates: who used which power, on whom, and any state it leaves
   const tokenOf = (k) => Object.values(r.tokens).find((t) => t.owner === k)?.id || (r.tokens[k] ? k : null);
-  m.fx = { id: id(), token: actor?.id || null, to: tokenOf(z.to), key: z.key, effect, cost, mis };
+  m.fx = { id: id(), token: actor?.id || null, to: defense ? actor?.id : tokenOf(z.to), key: z.key, effect, cost, mis };
   const aura = AURA[effect];
   if (aura && actor) m.aura[actor.id] = aura;
   return (
@@ -141,7 +180,7 @@ function cast(r, p, z) {
     ' • ' +
     effect +
     ' → ' +
-    target.name +
+    target.name + result +
     ' • ' +
     cost +
     ' PM [' +
@@ -188,11 +227,10 @@ function command(r, p, z) {
   if (m.siege) fail(!['begin', 'endSession', 'clock'].includes(z.op), 'Conclua a defesa da Arca.');
   if (conflictOps.includes(z.op)) {
     const msg = conflict(r, p, z);
-    if (z.op === 'next' || z.op === 'guard') for (const u of Object.values(m.used)) u.blocked = false;
     return msg;
   }
   if (['check', 'push', 'finish'].includes(z.op)) return check(r, p, z);
-  if (['trade', 'offer', 'store', 'price', 'order', 'answer', 'reforge'].includes(z.op)) return commerce(r, p, z);
+  if (['trade', 'offer', 'store', 'price', 'order', 'answer', 'reforge', 'commission'].includes(z.op)) return commerce(r, p, z);
   switch (z.op) {
     case 'drawOrigin':
     case 'create': {

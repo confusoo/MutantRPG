@@ -672,6 +672,8 @@ io.on('connection', (socket) => {
   });
 
   on('mesa', {}, (room, p, z) => {
+    if (z.op === 'commission' && visit(room, p, socket)?.shop !== 'oficina')
+      return { error: 'Visite o Engenhoqueiro na Oficina da Arca.' };
     if (z.op === 'clinic' && (!room.tokens[z.id] || !tokenVisible(room,room.tokens[z.id],p))) return {error:'Médico indisponível.'};
     const v = (z.op === 'order' || (z.op === 'check' && z.kind === 'deal')) && visit(room, p, socket);
     if ((z.op === 'order' || (z.op === 'check' && z.kind === 'deal')) && !v)

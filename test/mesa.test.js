@@ -800,3 +800,82 @@ for (const book of [false, true]) test('rest spends provisions and applies sleep
   assert.equal(r.sheets.a.res.grub, 0);
   assert.equal(r.sheets.a.res.water, 0);
 });
+
+test('acid costs an action, rejects invalid targets and can end combat', () => {
+  const { r, send, start } = game();
+  const [a, b] = start();
+  Object.assign(r.sheets[a], { mp: 5, mutations: 'Cuspe Ácido' });
+  const power = { key: 'Cuspe Ácido', cost: 2, index: 0, attr: 'wit' };
+  assert.throws(() => send(a, 'cast', { ...power, to: 'missing' }));
+  assert.equal(r.sheets[a].mp, 5);
+  r.sheets[b].attrs.str = 2;
+  send(a, 'cast', { ...power, to: b });
+  assert.equal(r.sheets[b].dmg.str, 2);
+  assert.equal(r.sheets[b].wounds.length, 1);
+  assert.ok(!r.table.fight);
+});
+
+test('reactive protection only reduces the pending hit and preserves the action', () => {
+  const { r, send, start } = game();
+  const [a, b] = start();
+  Object.assign(r.sheets[b], { mp: 4, mutations: 'Insetóide' });
+  const power = { key: 'Insetóide', index: 0, cost: 1, attr: 'wit' };
+  assert.throws(() => send(b, 'cast', power));
+  send(a, 'attack', { kind: 'fight', to: b });
+  const id = r.table.fight.pending.id;
+  send(b, 'cast', power);
+  assert.equal(r.table.fight.turn[b].action, true);
+  send(b, 'respond', { id });
+  Object.assign(r.table.fight.pending.attack, { successes: 1, damage: 2 });
+  send(a, 'resolve', { id, list: [] });
+  assert.equal(r.sheets[b].dmg.str, 1);
+  assert.ok(!r.table.fight.pending);
+});
+
+test('Ark mechanic makes permanent equipment for non-Gearheads with exact payment', () => {
+  const { r, send } = game();
+  const s = r.sheets.a;
+  s.role = 'Stalker';
+  const scrap = ['part1', 'part2'];
+  s.items.push(...scrap.map(k => sanitizeItem({ kind: 'scrap', src: 'scrap' }, k)));
+  const order = { key: 'machete', scrap };
+  assert.throws(() => send('a', 'commission', { ...order, key: 'unknown' }));
+  assert.throws(() => send('a', 'commission', { ...order, scrap: ['part1', 'part1'] }));
+  s.res.bullets = 1;
+  assert.throws(() => send('a', 'commission', order));
+  assert.equal(r.sheets.a.items.length, 2);
+  s.res.bullets = 2;
+  send('a', 'commission', order);
+  const [item] = r.sheets.a.items;
+  assert.equal(r.sheets.a.items.length, 1);
+  assert.equal(item.key, 'machete');
+  assert.equal(item.dmg, 2);
+  assert.equal(item.oneUse, false);
+  assert.equal(r.sheets.a.res.bullets, 0);
+});
+
+test('a melee mutation requires proximity and spends exactly the action', () => {
+  const { r, send, start } = game();
+  const [a, b] = start();
+  Object.assign(r.sheets[a], { mp: 4, mutations: 'Homem-Fera' });
+  const power = { key: 'Homem-Fera', index: 0, cost: 1, attr: 'wit', to: b };
+  r.tokens[b].x = 10;
+  assert.throws(() => send(a, 'cast', power), /Aproxime/);
+  r.tokens[b].x = r.tokens[a].x + 1;
+  send(a, 'cast', power);
+  assert.equal(r.sheets[b].dmg.str, 1);
+  assert.equal(r.table.fight.turn[a].action, false);
+  assert.equal(r.table.fight.turn[a].moves, 1);
+  assert.throws(() => send(a, 'cast', power));
+});
+
+test('disorientation lasts until the affected player takes the next turn', () => {
+  const { r, send, start } = game();
+  const [a, b] = start();
+  r.table.used[a] = { blocked: true };
+  send(a, 'next');
+  assert.equal(r.table.used[a].blocked, true);
+  send(b, 'next');
+  if (r.table.fight.active === b) send(b, 'next');
+  assert.equal(r.table.used[a].blocked, false);
+});

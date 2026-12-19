@@ -149,6 +149,21 @@ test('spots on the Ark: distance, shops at a counter, acts and eggs', { timeout:
   assert.match(r.error, /Mercante/);
   assert.ok((await emit(pl, 'spot:leave', {})).ok);
 
+  const commission = { op: 'commission', key: 'scrapknife', seq: st.table.seq };
+  assert.match((await emit(pl, 'mesa', commission)).error, /Oficina/);
+  await emit(gm, 'mesa', { op: 'scrap', roll: 111, who: me.playerId, seq: st.table.seq });
+  await emit(gm, 'token:move', { id: mine.id, x: 46, y: 53 });
+  r = await emit(pl, 'spot:use', { id: 'a:oficina-onibus' });
+  assert.equal(r.shop, 'oficina', r.error);
+  st = await sync(pl);
+  const part = st.sheets[me.playerId].items.find(i => i.kind === 'scrap');
+  r = await emit(pl, 'mesa', { ...commission, seq: st.table.seq, scrap: [part.id] });
+  assert.ok(r.ok, r.error);
+  st = await sync(pl);
+  assert.ok(st.sheets[me.playerId].items.some(i => i.key === 'scrapknife'));
+  assert.equal(st.sheets[me.playerId].res.bullets, 15);
+  await emit(gm, 'token:move', { id: mine.id, x: 69, y: 68 });
+
   // the notice board: three rumours to whoever stands there; the list stays with the GM
   st = await sync(pl);
   const text = JSON.stringify(st);
