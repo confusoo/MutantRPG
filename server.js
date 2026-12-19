@@ -24,7 +24,7 @@ import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
 import { createAdmin } from './admin.js';
 import { registerBlackjack, bjView, isDealer } from './blackjack.js';
-import { registerTalk, talkView } from './talk.js';
+import { registerTalk, talkView, endUnavailableTalks } from './talk.js';
 import { registerInteract, shopVisit, publicDetails, rumourFor } from './interact.js';
 import { SHOPS, sells } from './public/shops.js';
 import { registerVoice } from './voice.js';
@@ -312,6 +312,7 @@ function sendState(room, p, s) {
   s.emit('state', state);
 }
 function broadcast(room) {
+  endUnavailableTalks(room);
   syncVehicles(room);
   clearTimeout(soon.get(room.code));
   soon.delete(room.code);

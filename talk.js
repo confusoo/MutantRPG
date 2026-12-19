@@ -4,6 +4,7 @@
 // both (a trade). A player starts a talk only by tapping the NPC while their own
 // token stands next to it (one square, diagonals count); walking away ends it.
 // Items move here on the server, through the same giveLoot the rest of the table uses.
+import { down } from './mesa-core.js';
 import { prepareDuel } from './conflict.js';
 import { GEAR, ARTIFACTS, SCRAP } from './items.js';
 import { tokenOnMap, sameFloor, activeSector, tokLevel, viewLevel } from './sectors.js';
@@ -70,6 +71,18 @@ export function sanitizeTalk(raw) {
 // an NPC: a token no player owns or walks (not a mutant, not a dog)
 export const isNpc = (t) => !!t && !t.veh && !t.owner && !t.handler;
 
+function canTalk(room, npc) {
+  if (!isNpc(npc)) return false;
+  const sheet = room.table?.npc?.[npc.id];
+  return !sheet || !down(sheet);
+}
+
+export function endUnavailableTalks(room) {
+  for (const [pid, c] of Object.entries(room.talks || {})) {
+    if (!canTalk(room, room.tokens[c.npc])) delete room.talks[pid];
+  }
+}
+
 // does the player have this item? Resources (grub, water, bullets) count from the sheet's totals
 function has(sheet, ref) {
   if (!sheet) return false;
@@ -93,7 +106,7 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
   on('talk:open', {}, (room, p, { id }) => {
     const npc = room.tokens[id];
     if (p.isGM) return { error: 'The GM edits NPCs: tap one to open its dialogue.' };
-    if (!isNpc(npc) || !tokenOnMap(room, npc, viewLevel(room, p)) || !tokenVisible(room, npc, p)) return { error: 'Nobody to talk to there.' };
+    if (!canTalk(room, npc) || !tokenOnMap(room, npc, viewLevel(room, p)) || !tokenVisible(room, npc, p)) return { error: 'Nobody to talk to there.' };
     if (room.table?.fight) return { error: 'No time to talk in a fight.' };
     if (!mineOn(room, p.id).length) return { error: 'Put your token on the map first.' };
     if (!neighbor(room, p.id, npc)) return { error: 'Walk up next to {npc} to talk.', args: { npc: npc.label } };
@@ -116,7 +129,7 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
     if (room.table?.fight) return { error: 'No time to talk in a fight.' };
     const c = room.talks?.[p.id];
     const npc = c && room.tokens[c.npc];
-    const line = isNpc(npc) && lineOf(npc, c.line);
+    const line = canTalk(room, npc) && lineOf(npc, c.line);
     if (!line) { end(room, p.id); broadcast(room); return { error: 'The talk is over.' }; }
     const player = neighbor(room, p.id, npc);
     if (!player || !tokenVisible(room, npc, p)) { end(room, p.id); broadcast(room); return { error: 'You walked away.' }; }
@@ -211,7 +224,7 @@ export function talkView(room, p, visible) {
   const out = { mine: null, busy: [], all: [] };
   for (const [pid, c] of Object.entries(talks)) {
     const npc = room.tokens[c.npc];
-    const line = isNpc(npc) && lineOf(npc, c.line);
+    const line = canTalk(room, npc) && lineOf(npc, c.line);
     if (!line) continue;
     if (pid === p.id) {
       const done = npc.talkDone || {};

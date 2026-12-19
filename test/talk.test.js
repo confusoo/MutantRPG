@@ -5,7 +5,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { io } from 'socket.io-client';
-import { sanitizeTalk } from '../talk.js';
+import { blankSheet } from '../sheet.js';
+import { registerTalk, talkView, endUnavailableTalks, sanitizeTalk } from '../talk.js';
 
 test('the dialogue the GM writes is cleaned up', () => {
   const t = sanitizeTalk({
@@ -151,4 +152,23 @@ test('a player taps an NPC next to them, picks replies, and trades items', async
   }
   gm.close(); pl.close(); other.close();
   void them;
+});
+
+test('defeat closes conversations and blocks stale replies and new talks', () => {
+  const handlers = {};
+  registerTalk((event, _, fn) => { handlers[event] = fn; }, { broadcast() {} });
+  const npc = { id: 'n', talk: sanitizeTalk({ lines: [{ text: 'Oi', options: [{ label: 'Presente', give: 'scrap:grub' }] }] }) };
+  const sheet = blankSheet();
+  const p = { id: 'a' };
+  const chat = { npc: npc.id, line: 'l1' };
+  const room = { tokens: { n: npc }, table: { npc: { n: sheet } }, talks: { a: chat, b: chat } };
+  const view = () => talkView(room, p, () => true);
+  assert.equal(view().mine.text, 'Oi');
+  sheet.dmg.str = sheet.attrs.str;
+  assert.deepEqual(view(), { mine: null, busy: [], all: [] });
+  assert.equal(handlers['talk:choose'](room, p, { option: 'o1-1' }).error, 'The talk is over.');
+  assert.ok(handlers['talk:open'](room, p, { id: 'n' }).error);
+  assert.equal(npc.talkDone, undefined);
+  endUnavailableTalks(room);
+  assert.deepEqual(room.talks, {});
 });

@@ -724,6 +724,7 @@ const vehicles = initVehicles({ $, esc, send, toast, getState: () => S, mapView,
 {
   const inspect = mapView.api.inspect;
   mapView.api.inspect = (tk) => {
+    if (!S.isGM && S.table?.npc?.[tk.id]?.defeated) return;
     if (S.isGM && tk?.icon === 'dealer') return blackjack.configure(tk.id);
     if (!S.isGM && !tk.owner && !tk.handler && !tk.talks && ['scribe','archivist','chronicler'].includes(tk.icon)) return trail.open();
     if (talk.tap(tk, inspect)) return;
