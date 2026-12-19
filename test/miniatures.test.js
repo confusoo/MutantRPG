@@ -10,7 +10,7 @@ test('each survivor loads a distinct skinned mesh with all pose joints', async (
   const io = new NodeIO().registerExtensions([EXTMeshoptCompression])
     .registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   const units = inventory().units.filter(t => t.rig);
-  assert.ok(units.length >= 26);
+  assert.ok(units.length >= 39);
   const seen = new Set();
   for (const { id, rig } of units) {
     assert.equal(id, rig);

@@ -199,9 +199,135 @@ def wardrobe(role,coat,accent):
             rod(oak,(-.24,-.149,.345),(-.334,-.16,.711),.022)
             ball(cream,-.334,-.16,.735,.061,.053,.17)
 
+cast = {
+    'happydad': ('497444', cream), 'happymom': ('be6378', cream),
+    'happygran': ('714a7e', scarf), 'happygirl': ('e7a929', scarf),
+    'happyson': ('365778', brass), 'arkkid': ('3c6159', 'b07b35'),
+    'silveroracle': ('e4dfcb', steel), 'rootthrall': ('606341', '9db54c'),
+    'cultist': ('492657', brass), 'ghoul': ('743637', black),
+    'morlock': ('45535a', steel), 'cannibal': ('692722', cream),
+    'moldprophet': ('57602b', 'c5d164')
+}
+
+def character(role,coat,accent):
+    global bone
+    bone='Head'
+    if role.startswith('happy'):
+        box(cream,0,-.155,.885,.11,.015,.022)
+    if role=='happydad':
+        ball(cream,0,0,1.103,.412,.398,.212)
+        ball(oak,0,-.161,1.056,.383,.248,.041)
+        ball(black,0,-.169,.91,.153,.036,.042)
+        bone='Chest'
+        for i in range(-2,3):box('26392c',i*.057,-.143,.641,.018,.021,.214)
+        for z in [.593,.682]:tube('9f3430',0,0,z,.413,.321,.023)
+        bone='Hand1'
+        rod(hide,(.24,-.12,.228),(.286,-.162,.568),.094)
+        for i in [-1,1]:rod(iron,(.286+i*.02,-.164,.548),(.344+i*.02,-.208,1.151),.038)
+    elif role=='happymom':
+        for j in range(3):ball(brass,0,.026,1.057+j*.083,.428-.062*j,.409-.059*j,.217)
+        bone='Chest'
+        box(cream,0,-.143,.586,.268,.044,.289)
+        box('db9083',0,-.169,.563,.153,.017,.089)
+        bone='Hand-1'
+        tube(cream,-.258,-.204,.491,.132,.132,.127)
+        tube(hide,-.258,-.204,.555,.108,.108,.006)
+        ball(cream,-.324,-.196,.489,.073,.028,.086)
+    elif role=='happygran':
+        ball(steel,0,.027,1.054,.411,.392,.304)
+        ball(cream,0,.173,1.165,.212,.226,.221)
+        for i in [-1,1]:
+            bone='Head'
+            tube(iron,i*.071,-.167,.973,.128,.128,.023,pi/2)
+            tube(cyan,i*.071,-.183,.973,.096,.096,.016,pi/2)
+            bone='Hand'+str(i)
+            rod(steel,(i*.168,-.171,.345),(i*.331,-.15,.627),.018)
+        bone='Chest'
+        for j in range(6):box(scarf if j%3 else cream,-.094,-.177,.748-j*.062,.104,.04,.063)
+    elif role=='happygirl':
+        for i in [-1,1]:
+            ball('a64021',i*.188,.076,.929,.116,.131,.349)
+            ball(scarf,i*.188,.077,.791,.115,.117,.072)
+        bone='Hand1'
+        ball(cream,.246,-.207,.539,.165,.161,.169)
+        ball(coat,.246,-.205,.412,.134,.127,.148)
+        for i in [-1,1]:ball(black,.246+i*.031,-.28,.548,.019,.016,.02)
+    elif role=='happyson':
+        ball(brass,0,.03,1.073,.407,.391,.251)
+        bone='Chest'
+        ball(coat,0,0,.624,.497,.381,.443)
+        box('557a97',0,-.182,.625,.245,.042,.179)
+        for i in [-1,1]:
+            box(coat,.101*i,-.168,.746,.055,.044,.144)
+            ball(brass,.101*i,-.199,.692,.037,.036,.038)
+        bone='Hand1'
+        rod(oak,(.23,-.161,.24),(.351,-.188,1.044),.069)
+        box(steel,.35,-.181,.952,.249,.347,.211)
+        box(iron,.35,-.181,.952,.261,.079,.226)
+    elif role=='arkkid':
+        ball(coat,0,0,1.091,.414,.388,.251)
+        tube(accent,0,0,1.034,.422,.401,.064)
+        ball(accent,0,0,1.236,.103,.096,.094)
+        bone='Chest'
+        tube(coat,0,0,.526,.414,.319,.19)
+        for i in range(4):ball(brass,0,-.164,.491+.067*i,.038,.03,.038)
+    elif role=='silveroracle':
+        ball(cream,0,.02,1.065,.391,.367,.26)
+        tube(steel,0,0,.971,.39,.363,.067)
+        box(cyan,0,-.187,.971,.171,.018,.034)
+        bone='Chest'
+        for i in [-1,1]:
+            for j in range(7):
+                a=j*pi/7
+                rod(iron,(i*.17,.063+.241*math.sin(a),.656+.181*math.cos(a)),
+                    (i*.17,.063+.241*math.sin(a+pi/7),.656+.181*math.cos(a+pi/7)),.038)
+            tube(cyan,i*.091,.235,.657,.062,.062,.195)
+    elif role in ('rootthrall','moldprophet'):
+        for i in [-1,1]:
+            ball(accent,.07*i,-.163,.973,.058,.032,.045)
+            for j in range(3):
+                x=i*(.075+j*.053)
+                if role=='moldprophet':
+                    tube(cream,x,0,1.131,.046,.046,.238-j*.052)
+                    ball('ce6c38',x,0,1.25-j*.053,.145,.151,.078)
+                else:rod(oak,(x,.068,.984),(x*1.52,.086,1.203-j*.052),.037)
+        for i in [-1,1]:
+            bone='Hand'+str(i)
+            for j in range(3):
+                x=i*(.193+.052*j)
+                rod(hide,(x,-.116,.485),(x*1.23,-.172,.271+j*.034),.039)
+                ball(accent,x*1.23,-.172,.271+j*.034,.052,.054,.084)
+        if role=='moldprophet':
+            rod(hide,(.257,-.151,.053),(.339,-.152,1.098),.046)
+            ball(accent,.339,-.152,1.098,.159,.156,.198)
+    else:
+        ball(coat,0,.035,1.012,.446,.423,.433)
+        ball(black,0,-.134,.959,.342,.17,.247)
+        for i in [-1,1]:
+            ball('efbe49',i*.076,-.217,.978,.053,.025,.036)
+            if role in ('morlock','cannibal'):
+                rod(cream,(i*.155,.031,1.093),(i*.261,-.008,1.287 if role=='morlock' else 1.147),.057)
+            if role!='cultist':
+                for j in range(3):box(cream,i*(.015+.028*j),-.211,.907,.024,.021,.04+j*.012)
+        if role=='cultist':
+            rod(brass,(0,-.122,1.122),(0,-.048,1.326),.041)
+            box(brass,0,-.077,1.241,.141,.029,.035)
+        bone='Chest'
+        for j in range(-3,4):
+            ball(cream if role=='cannibal' else accent,j*.046,-.158,.661+abs(j)*.023,.048,.045,.072)
+        bone='Hand1'
+        if role=='ghoul':
+            for j in range(3):rod(steel,(.21+j*.032,-.165,.441),(.21+j*.032,-.341,.49),.022)
+        elif role=='cannibal':
+            box(iron,.239,-.169,.638,.041,.134,.281)
+            box(steel,.239,-.24,.638,.039,.017,.278)
+        else:
+            rod(oak,(.238,-.13,.221),(.289,-.188,.866),.047)
+            ball(accent,.289,-.188,.876,.141,.159,.154)
+
 survivors = [('enforcer','843922',brass),('gearhead','676a40',brass),('stalker','435338',scarf),('fixer','577979',cream),('doghandler','834b29',cyan),('chronicler','bca16b','8e3932'),('boss','792e27',brass),('slave','807768','a06044'),('medic','d4c7a6',scarf),('merchant','775545',cyan),('arkmutant','697079',scarf)]
-for role,coat,accent in survivors + [(k,*v) for k,v in npc.items()]:
-    if role in npc:
+for role,coat,accent in survivors + [(k,*v) for k,v in {**npc, **cast}.items()]:
+    if role in cast or role in npc:
         random.seed(role)
     elif os.getenv('ONLY_NPCS'):
         continue
@@ -297,5 +423,6 @@ for role,coat,accent in survivors + [(k,*v) for k,v in npc.items()]:
         rod(black,(.288,-.184,.553),(.316,-.187,.846),.018)
         box(cyan,.239,-.255,.538,.113,.016,.047)
         for j in range(4):box(black,.239,-.255,.405+j*.023,.109,.012,.012)
+    if role in cast: character(role,coat,accent)
     if role in npc: wardrobe(role,coat,accent)
     save(role)

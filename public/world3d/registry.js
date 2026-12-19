@@ -25,6 +25,19 @@ export const rigged = [
   'elder',
   'oracle',
   'gardener',
+  'happydad',
+  'happymom',
+  'happygran',
+  'happygirl',
+  'happyson',
+  'arkkid',
+  'silveroracle',
+  'rootthrall',
+  'cultist',
+  'ghoul',
+  'morlock',
+  'cannibal',
+  'moldprophet',
 ];
 export const landmarks = ['watertower', 'bar', 'fieldtent'];
 export function roleOf(id) {
