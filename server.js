@@ -27,6 +27,7 @@ import { registerBlackjack, bjView, isDealer } from './blackjack.js';
 import { registerTalk, talkView, endUnavailableTalks } from './talk.js';
 import { registerInteract, shopVisit, publicDetails, rumourFor } from './interact.js';
 import { SHOPS, sells } from './public/shops.js';
+import { registerCall, leaveCall } from './call.js';
 import { registerVoice } from './voice.js';
 import { registerLore } from './lore.js';
 import { registerTrail } from './trail.js';
@@ -342,7 +343,7 @@ createAdmin({
     return { kind: store.kind, blobs: await store.blobSizes(), books };
   },
   deleteRoom: async (code) => {
-    for (const s of live.get(code) || []) { s.emit('room:closed'); s.data.code = null; s.leave(code); }
+    for (const s of live.get(code) || []) { leaveCall(s); s.emit('room:closed'); s.data.code = null; s.leave(code); }
     live.delete(code);
     delete rooms[code];
     clearTimeout(saveTimer);
@@ -532,6 +533,7 @@ io.on('connection', (socket) => {
     }
     // leave a previous room if any
     if (socket.data.code) {
+      leaveCall(socket);
       live.get(socket.data.code)?.delete(socket);
       socket.leave(socket.data.code);
     }
@@ -705,6 +707,7 @@ io.on('connection', (socket) => {
   });
   registerArc(on); // the GM's guide to the Compêndio da Zona I places
   registerInteract(on, { socket, broadcast, addLog, sendState });
+  registerCall(socket, ctx);
   registerVoice(io, socket, { live, room: (code) => rooms[code] });
   registerScene(on, { broadcast, addLog, uid, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
   registerLore(on, { broadcast, addLog, emitRoom: (room, ev, data) => io.to(room.code).emit(ev, data) });
@@ -992,6 +995,7 @@ io.on('connection', (socket) => {
     for (const [key, v] of Object.entries(table.offers)) if (v.fromId === playerId) delete table.offers[key];
     for (const v of Object.values(table.requests)) v.help = v.help.filter((id) => id !== playerId);
     for (const t of Object.values(room.tokens)) if (t.handler === playerId) delete room.tokens[t.id];
+    for (const s of live.get(room.code) || []) if (s.data.pid === playerId) leaveCall(s);
     delete room.players[playerId];
     delete room.sheets[playerId];
     for (const t of Object.values(room.tokens)) if (t.owner === playerId) t.owner = null;
