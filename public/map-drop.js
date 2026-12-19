@@ -27,8 +27,9 @@ export function initMapDrop(view, getState, send, tokenData) {
     if (!pos) return marker.remove();
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
-    const r = canvas.getBoundingClientRect(), g = view.g * view.cam.z;
-    Object.assign(marker.style, { left: r.left + view.cam.x + pos.x*g + 'px', top: r.top + view.cam.y + pos.y*g + 'px', width: g+'px', height: g+'px' });
+    const a = view.cellToScreen(pos.x-.5,pos.y-.5);
+    const b = view.cellToScreen(pos.x+.5,pos.y+.5);
+    Object.assign(marker.style, { left:a.x+'px', top:a.y+'px', width:b.x-a.x+'px', height:b.y-a.y+'px' });
     if (!marker.isConnected) document.body.append(marker);
   });
   canvas.addEventListener('drop', e => {

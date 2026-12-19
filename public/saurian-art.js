@@ -529,8 +529,8 @@ function paint(id, f) {
   SAURIAN_ART[id](p, f);
   if (boss) {
     p.innerLines();
-    p.rimLight();
   }
+  p.rimLight(boss ? '#9fc4d0' : '#829b98');
   return p.outline().g;
 }
 export const isSaurian = (id) => Object.hasOwn(SAURIAN_ART, id);

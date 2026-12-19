@@ -119,11 +119,12 @@ export function initTalk({ $, esc, send, toast, getState, mapView }) {
       const tk = S.tokens.find((x) => x.id === el.dataset.tok);
       if (!tk) continue;
       const p = mapView.glidePos(tk.id) || tk;
-      const cx = (p.x + tk.size / 2) * g * z + mapView.cam.x;
-      const top = p.y * g * z + mapView.cam.y;
+      const sx = (p.x + tk.size / 2) * g * z + mapView.cam.x;
+      const opts = el.classList.contains("tk-k-opts");
+      const {x:cx,y:top} = mapView.lens.project(sx,(p.y+(opts ? tk.size : 0))*g*z+mapView.cam.y);
       const w = el.offsetWidth;
       const left = Math.max(4, Math.min(W - w - 4, cx - w / 2));
-      const y = el.classList.contains("tk-k-opts") ? top + tk.size * g * z + 8 : top - el.offsetHeight - 10;
+      const y = opts ? top + 8 : top - el.offsetHeight - 10;
       el.style.transform = `translate(${Math.round(left)}px, ${Math.round(y)}px)`;
       el.style.setProperty('--tail', `${Math.round(Math.max(12, Math.min(w - 12, cx - left)))}px`);
     }

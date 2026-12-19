@@ -475,7 +475,7 @@ function rotPool(b, x, y, h) {
   b.oval(X - 1, Y - 1, 3, 1, '#86a232');
   b.rect(X + 2 - (h % 4), Y + 1, 1, 1, '#d2e070');
 }
-export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
+export function paintCamp(ctx, at, seeded, hash, tiles, cols, raisedTrees) {
   const b = brush(ctx, seeded(88));
   // Twilight cast and soft, worn edges on the footpaths.
   b.rect(0, 0, ctx.canvas.width, ctx.canvas.height, '#26162630');
@@ -508,7 +508,7 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
         b.rect(14, -7, 3, 2, '#d0a864');
         b.line(-5, -5, 2, -4, rust);
         ctx.restore();
-      } else if (ch === 'T' || ch === 't') {
+      } else if (!raisedTrees && (ch === 'T' || ch === 't')) {
         b.oval(u + 4, v + 5, 9, 4, '#221b1d66');
         b.line(u, v + 5, u - 2, v - 10, dark, 3);
         b.line(u, v, u + 7, v - 9, wood, 2);
@@ -537,8 +537,15 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols) {
         rotPool(b, x, y, hash(x, y) >>> 0);
       } else if (ch === ';' && x >= 13 && x <= 24 && y >= 12 && y <= 20) {
         for (let j = 0; j < 2; j++) {
-          b.oval(u, v + j * 7 - 5, 6, 4, '#344021');
-          b.oval(u - 2, v + j * 7 - 6, 4, 3, '#91a544');
+          const root = u + Math.floor(r()*3)-1, soil = v+j*7-3;
+          b.oval(root+1,soil,6,3,'#201817a8');
+          for (let i=-2; i<=2; i++) {
+            const tip = soil-3-Math.floor(r()*5)+Math.abs(i);
+            b.line(root,soil,root+i*3,tip,'#253622',2);
+            b.line(root,soil-1,root+i*3,tip-1,i<0?'#889743':'#586932');
+            b.rect(root+i*3-1,tip-2,2,1,'#b4b653');
+          }
+          if (r()<.32) b.rect(root-2,soil-4,2,2,'#de7435');
         }
       }
     }

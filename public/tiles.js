@@ -610,7 +610,7 @@ function contours(ctx,atlas,at,ch,x,y) {
   }
 }
 
-export function renderSector({ tiles, cols, rows, below, camp, layers, details, region }) {
+export function renderSector({ raisedTrees, tiles, cols, rows, below, camp, layers, details, region }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
   const r = region && !camp ? region : { x: 0, y: 0, w: cols, h: rows };
@@ -650,6 +650,7 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details, 
   for (let y = r.y; y < Math.min(rows, r.y + r.h); y++)
     for (let x = r.x; x < Math.min(cols, r.x + r.w); x++) {
       let ch = at(x, y);
+      if (raisedTrees && (ch === "T" || ch === "t")) ch = under(x,y);
       if (ch === '?') continue;
       if (ch === 'Q' || ch === 'J') ch = under(x, y);
       const row = index[ch] ?? index['.'];
@@ -672,13 +673,14 @@ export function renderSector({ tiles, cols, rows, below, camp, layers, details, 
       contours(ctx, a, at, ch, x, y);
     }
   if (camp) {
-    paintCamp(ctx, at, rnd, hash, tiles, cols);
+    paintCamp(ctx, at, rnd, hash, tiles, cols, raisedTrees);
     paintArk(ctx, at, tiles, cols, rows);
     const draw = campLayer(tiles, cols, rnd, hash);
     if (layers) layers.push(draw);
     else draw(ctx, T);
   }
   // props that reach into this piece (a prop may straddle two pieces)
+  if (raisedTrees && details) details = details.filter(d => d.type !== "bigtree");
   drawDetails(ctx, region && details ? details.filter((d) => d.x < r.x + r.w && d.x + (d.w || 1) > r.x && d.y < r.y + r.h && d.y + (d.h || 1) > r.y) : details, T);
   return cv;
 }
@@ -699,19 +701,47 @@ export function tileSwatch(ch, size = 32) {
 // ----- icons for hidden finds (16x16, pixel art) -----
 const ICONS = {
   artifact(P) {
-    P.disc(8, 8, 7, 'rgba(242,193,78,0.25)');
-    P.rect(4, 5, 8, 8, '#2a2622'); P.rect(5, 6, 6, 6, '#3fa8b8'); P.rect(5, 6, 6, 1, '#8ee0e8');
-    P.px(8, 2, '#f2c14e'); P.px(8, 3, '#f2c14e'); P.px(2, 8, '#f2c14e'); P.px(13, 8, '#f2c14e'); P.px(8, 14, '#f2c14e');
-    P.px(7, 8, '#e8fbff');
+    // Pre-Fall receiver with a cracked luminous display and copper aerial.
+    P.line(10,5,13,0,'#1c1720'); P.line(9,5,12,0,'#f1bb5b');
+    P.rect(2,3,12,12,'#191520'); P.rect(3,4,10,9,'#80604a');
+    P.rect(3,4,9,1,'#eed18a'); P.rect(4,5,8,6,'#163440');
+    P.rect(5,6,6,4,'#308c92'); P.line(5,8,7,6,'#baffdf');
+    P.line(7,6,9,9,'#baffdf'); P.px(10,8,'#baffdf');
+    P.rect(4,12,4,1,'#2d2427'); P.rect(10,12,2,2,'#ffb840');
   },
   scrap(P) {
-    P.disc(8, 8, 5, '#6f6a60'); P.disc(8, 8, 2, '#2a2622');
-    for (const [x, y] of [[8, 1], [8, 14], [1, 8], [14, 8], [3, 3], [12, 12], [3, 12], [12, 3]]) P.rect(x - 1, y - 1, 2, 2, '#8a857a');
-    P.px(6, 5, '#a8a294');
+    for (const [x,y] of [[5,10],[10,5]]) {
+      P.disc(x,y,5,'#201923'); P.disc(x,y,4,'#925033');
+      P.disc(x-1,y-1,3,'#da8c46'); P.disc(x,y,2,'#422b26');
+      P.rect(x-1,y-4,2,1,'#ffdb88');
+    }
+    P.line(4,2,13,13,'#1e1820'); P.line(3,2,12,13,'#819197');
+    P.line(2,2,11,13,'#d7d6bc'); P.line(1,4,5,1,'#f8e6ab');
   },
-  grub(P) { P.rect(4, 3, 8, 11, '#8a5a3a'); P.rect(4, 3, 8, 2, '#b0aa9c'); P.rect(4, 7, 8, 3, '#c4a24a'); P.rect(4, 13, 8, 1, '#5a3a22'); },
-  water(P) { for (let y = 2; y < 14; y++) { const w = y < 7 ? Math.round((y - 2) * 0.8) : Math.round(Math.sqrt(36 - (y - 9) ** 2)); P.rect(8 - w, y, w * 2 || 1, 1, '#4a8ab0'); } P.px(6, 9, '#bfe4f2'); P.px(6, 10, '#bfe4f2'); },
-  bullets(P) { for (const x of [3, 7, 11]) { P.rect(x, 6, 3, 8, '#c4a24a'); P.rect(x, 3, 3, 3, '#8a5a3a'); P.px(x + 1, 2, '#8a5a3a'); P.rect(x, 13, 3, 1, '#7a6230'); } },
+  grub(P) {
+    P.rect(3,2,10,13,'#241922'); P.rect(4,3,8,11,'#823120');
+    P.rect(4,4,6,8,'#c34b25'); P.rect(4,7,8,4,'#d39b39');
+    P.rect(5,4,1,8,'#ffbc5a'); P.rect(4,2,8,2,'#9b9880');
+    P.rect(5,2,6,1,'#fff0bf'); P.rect(4,13,7,1,'#b7b398');
+    P.disc(8,8,2,'#f7d488'); P.px(7,8,'#43241f'); P.px(9,8,'#43241f');
+    P.rect(8,9,1,2,'#43241f');
+  },
+  water(P) {
+    P.rect(6,1,5,4,'#1d2027'); P.rect(7,1,3,2,'#eb9f40');
+    P.disc(8,9,6,'#1b1b20'); P.disc(8,9,5,'#245467');
+    P.disc(7,8,4,'#419ea8'); P.rect(5,6,2,4,'#b6f3dd');
+    P.line(4,12,12,6,'#372325'); P.line(4,11,12,5,'#a86834');
+    P.rect(8,7,2,2,'#ffd678');
+  },
+  bullets(P) {
+    for (const x of [2,6,10]) {
+      const y=x===6?1:3;
+      P.rect(x,y+1,4,12,'#211926'); P.rect(x+1,y,2,5,'#b55c32');
+      P.rect(x+1,y+1,1,3,'#ffd393'); P.rect(x,y+5,3,6,'#c28a3c');
+      P.rect(x,y+5,1,6,'#ffe184'); P.rect(x,y+11,3,1,'#75412b');
+      P.rect(x,y+12,3,1,'#ffd469');
+    }
+  },
   threat(P) { P.disc(8, 7, 5, '#d8d0bc'); P.rect(5, 11, 6, 3, '#d8d0bc'); P.rect(5, 6, 2, 2, '#1a1612'); P.rect(9, 6, 2, 2, '#1a1612'); P.px(8, 9, '#1a1612'); P.rect(6, 13, 1, 1, '#1a1612'); P.rect(9, 13, 1, 1, '#1a1612'); },
   note(P) { P.rect(4, 2, 1, 12, '#3a2e24'); P.rect(5, 2, 7, 5, '#c4572a'); P.rect(5, 2, 7, 1, '#e0804a'); P.rect(3, 14, 3, 1, '#3a2e24'); },
 };

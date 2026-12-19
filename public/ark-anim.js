@@ -5,6 +5,7 @@
 // the fire pits. With reduced motion it draws one still frame (t = 0). From
 // far away (a cell under 7 screen pixels) none of it shows, so nothing is
 // drawn and the map stops ticking.
+import { camp, propShown } from './camp.js';
 import { SCENE, LINES, sceneOn, pieceShown } from './ark-scene.js';
 import { chimneyOf, bulbs, clothes, arkMasks } from './ark-art.js';
 
@@ -15,6 +16,12 @@ export function arkAnim(sec, cols) {
   const rows = Math.floor(tiles.length / cols);
   if (!sec?.camp || !sceneOn(cols, rows)) return null;
   const smoke = [], fires = [], lights = [], cloth = [], glints = [], floats = [];
+  for (const prop of camp) {
+    if (prop.kind !== 'fire' || !propShown(prop,tiles,cols)) continue;
+    const {x,y} = prop;
+    fires.push({x:x+.5,y:y+.64,p:hash(x,y)});
+    smoke.push({x:x+.5,y:y+.22,p:hash(x,y),s:.74});
+  }
   for (const p of SCENE) {
     if (!pieceShown(p, tiles, cols)) continue;
     const [k, x, y, w] = p, c = chimneyOf(p);
@@ -100,6 +107,13 @@ export function arkAnim(sec, cols) {
       const gr = ctx.createRadialGradient(f.x * g, f.y * g, 0, f.x * g, f.y * g, 1.8 * g);
       gr.addColorStop(0, `rgba(240,150,60,${0.26 + 0.05 * Math.sin(t * 0.017 + f.p)})`); gr.addColorStop(1, 'rgba(240,150,60,0)');
       ctx.fillStyle = gr; ctx.fillRect((f.x - 1.8) * g, (f.y - 1.8) * g, 3.6 * g, 3.6 * g);
+      // Sparks lift in the plume, then drift downwind as they cool.
+      for (let i=0;i<7;i++) {
+        const age = (t*(.00048+i*.000023)+i*.371+f.p/71)%1;
+        const x = f.x + age*(.42+.18*Math.sin(t*.002+i)) + (i%3-1)*.08;
+        const y = f.y - .18 - 1.35*Math.sqrt(age);
+        box(x*g,y*g,.65*u,u,`rgba(255,${Math.round(230-age*126)},57,${1-age})`);
+      }
       for (let i = -1; i <= 1; i++) {
         const h = 3 + Math.round(2.5 * (1 + Math.sin(t * 0.021 + f.p + i * 2.1)) * (i ? 0.6 : 1));
         const bx = f.x * g + (i * 2 - 1) * u, by = f.y * g;
@@ -117,4 +131,30 @@ export function arkAnim(sec, cols) {
     return n;
   };
   return { count, draw, masks:[...arkMasks(tiles,cols),...washing] };
+}
+
+// Shafts of sun through the camp's scrapwork. Keep the bands fixed in
+// world space, with motes drifting through at different heights.
+export function arkSun(ctx,g,view,time) {
+  const {left,right,top,bottom}=view;
+  ctx.save();
+  ctx.scale(g,g);
+  ctx.transform(1,0,.48,1,0,0);
+  ctx.globalCompositeOperation='screen';
+  for(let i=Math.floor((left-.48*bottom)/12); i<=(right-.48*top)/12; i++) {
+    const x=i*12+Math.sin(i*139)*2+Math.sin(time*.00022+i)*.3;
+    const light=ctx.createLinearGradient(x,0,x+5,0);
+    for(const [offset,a] of [[0,0],[.18,.11],[.31,.04],[.37,.08],[.48,.02],[.64,.065],[1,0]])
+      light.addColorStop(offset,`rgba(255,199,98,${a})`);
+    ctx.fillStyle=light;
+    ctx.fillRect(x,top,5,bottom-top);
+    for(let j=0;j<20;j++) {
+      const phase=(time*.00015+j*.381+i%5+5)%1;
+      const y=top+((j*7.37+top*-1+2000-phase*2)%(bottom-top));
+      const size=.018+(j%4)*.009;
+      ctx.fillStyle=`rgba(255,221,128,${.72*Math.sin(Math.PI*phase)})`;
+      ctx.fillRect(x+1+Math.sin(j*39+phase*2)+phase,y,size,size);
+    }
+  }
+  ctx.restore();
 }

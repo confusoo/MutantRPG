@@ -59,13 +59,14 @@
 
     <main class="layout">
       <div id="mapwrap">
-        <canvas id="map"></canvas>
+        <div style="position:absolute;inset:0;overflow:clip"><canvas id="map"></canvas></div>
         <div id="tools" class="tools">
           <button data-tool="move" class="tool on" title="Move and pan">✋</button>
           <button data-tool="ping" class="tool" title="Ping a spot">◎</button>
           <button data-tool="reveal" class="tool gm-only" title="Reveal fog">☀</button>
           <button data-tool="hide" class="tool gm-only" title="Cover with fog">☁</button>
           <button id="fit" class="tool" title="Fit map to screen">⤢</button>
+          <button id="depth" class="tool on" title="Câmera em perspectiva" aria-pressed="true">3D</button>
           <button id="persp" class="tool" title="Buildings in perspective">🏢</button>
           <button id="night" class="tool gm-only" title="Night on the map (everyone)">🌙</button>
         </div>

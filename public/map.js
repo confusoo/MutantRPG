@@ -1,9 +1,11 @@
+import { lens } from './lens.js';
+import { forest } from './forest.js';
 import { covers, cameraAxis, interiorAt, roomLight, shadeExterior } from './exploration.js';
 import { drawRoofs } from './world-art.js';
 import { Perspective } from './perspective.js';
 import { animLayer } from './world-anim.js';
 import { arcAmbient } from './compendium-anim.js';
-import { arkAnim } from './ark-anim.js';
+import { arkAnim, arkSun } from './ark-anim.js';
 // Shared battle map: grid, background image, tokens, fog of war and pings.
 // Pan with drag, zoom with wheel or pinch. Tokens snap to grid cells.
 // A Zone sector replaces the background image with a pixel-art tile map.
@@ -25,8 +27,24 @@ import { sightObjects, lineOfSight, reachable, checkMove, effective, campGround,
 export class MapView {
   constructor(canvas, api) {
     this.c = canvas;
+    const depth = document.getElementById('depth');
+    this.depth = localStorage.getItem('zt:depth') !== 'off';
+    const sync = () => {
+      depth.classList.toggle('on', this.depth);
+      depth.setAttribute('aria-pressed', String(this.depth));
+      this.dirty = true;
+    };
+    if (depth) {
+      sync();
+      depth.onclick = () => {
+        this.depth = !this.depth;
+        localStorage.setItem('zt:depth', this.depth ? 'on' : 'off');
+        sync();
+      };
+    }
     this.ctx = canvas.getContext('2d');
     this.api = api; // { moveToken, ping, paintFog, paintTiles, itemClick, breakWall, notice }
+    this.lens = lens(0,0,0);
     this.cam = { x: 40, y: 40, z: 1 };
     this.tool = 'move';
     this.state = null;
@@ -53,7 +71,7 @@ export class MapView {
     canvas.addEventListener('pointermove', (e) => this.move(e));
     canvas.addEventListener('pointerup', (e) => this.up(e));
     canvas.addEventListener('pointercancel', (e) => this.up(e));
-    canvas.addEventListener('pointerleave', () => { this.tactics?.hover(null); if (this.hover) { this.hover = null; this.dirty = true; } });
+    canvas.addEventListener('pointerleave', () => { this.treeFocus = null; this.dirty = true; this.tactics?.hover(null); this.hover = null; });
     canvas.addEventListener('dblclick', (e) => {
       const w = this.toWorld(e);
       this.api.ping(w.x / this.g, w.y / this.g);
@@ -181,6 +199,8 @@ export class MapView {
     }
     if (key !== this.groundKey) {
       this.groundKey = key;
+      this.treeMasks = [];
+      this.treeFocus = null;
       this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
       this.hover = null;
       this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols) : animLayer(sec, state.map.cols)) : null;
@@ -188,7 +208,8 @@ export class MapView {
       this.mood = moodOf(sec);
       this.animSeen = 0;
       this.layers = [];
-      const opts = { layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
+      this.trees = sec && forest(sec, state.map.cols);
+      const opts = { raisedTrees:true, layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
       this.ground = null;
       if (sec?.camp) {
         // the camp paints across the whole map at once: draw it whole, then cut it up
@@ -442,15 +463,18 @@ export class MapView {
   zoomAt(sx, sy, f) {
     const z = Math.max(0.15, Math.min(4, this.cam.z * f));
     f = z / this.cam.z;
-    this.cam.x = sx - (sx - this.cam.x) * f;
-    this.cam.y = sy - (sy - this.cam.y) * f;
+    const anchor = this.lens.project(sx,sy);
+    const next = lens(this.c.clientWidth,this.c.clientHeight,this.depth && this.ground ? z*this.g : 0);
+    const p = next.inverse(anchor.x,anchor.y);
+    this.cam.x = p.x - (sx - this.cam.x) * f;
+    this.cam.y = p.y - (sy - this.cam.y) * f;
     this.cam.z = z;
     this.dirty = true;
   }
 
   local(e) {
-    const r = this.c.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    const r = this.c.parentElement.getBoundingClientRect();
+    return this.lens.inverse(e.clientX-r.left, e.clientY-r.top);
   }
   toWorld(e) {
     const p = this.local(e);
@@ -661,7 +685,11 @@ export class MapView {
 
   move(e) {
     if (this.tactics?.moving && e.pointerType === 'mouse') this.tactics.hover(this.toWorld(e));
-    if (e.pointerType === 'mouse' && !this.pointers.size) this.hoverAt(e);
+    if (e.pointerType === 'mouse' && !this.pointers.size) {
+      this.hoverAt(e);
+      this.treeFocus = this.local(e);
+      if (this.trees && this.lens.d) this.dirty = true;
+    }
     if (!this.pointers.has(e.pointerId)) return;
     this.pointers.set(e.pointerId, this.local(e));
     if (this.pinch && this.pointers.size === 2) {
@@ -762,8 +790,9 @@ export class MapView {
 
   // where a cell's centre is on the page (for browser checks)
   cellToScreen(x, y) {
-    const r = this.c.getBoundingClientRect(), u = this.g * this.cam.z;
-    return { x: r.left + this.cam.x + (x + 0.5) * u, y: r.top + this.cam.y + (y + 0.5) * u };
+    const r = this.c.parentElement.getBoundingClientRect(), u = this.g * this.cam.z;
+    const p = this.lens.project(this.cam.x+(x+.5)*u, this.cam.y+(y+.5)*u);
+    return { x:r.left+p.x, y:r.top+p.y };
   }
   focusCell(x,y) {
     this.cam.z = Math.max(this.cam.z,0.65);
@@ -776,6 +805,9 @@ export class MapView {
     const { ctx, c } = this;
     const dpr = window.devicePixelRatio || 1;
     const unit = this.cam.z * this.g;
+    const optics = lens(c.clientWidth,c.clientHeight,this.depth && this.ground ? unit : 0);
+    if (this.lens.css !== optics.css) c.style.transform = optics.css;
+    this.lens = optics;
     const left = -this.cam.x/unit, top = -this.cam.y/unit;
     const view = { left, top, right: left+c.clientWidth/unit, bottom: top+c.clientHeight/unit };
     if (idle) {
@@ -806,6 +838,12 @@ export class MapView {
       for (const draw of this.layers) draw(ctx, g, view);
       // flames, lamp glow, bubbles: still when the device asks for less motion
       if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
+      const treeTime = this.reducedMotion.matches ? 0 : clock;
+      const focus = this.treeFocus && {
+        x:left+this.treeFocus.x/unit, y:top+this.treeFocus.y/unit
+      };
+      this.treeMasks = this.trees?.(ctx,g,view,unit,optics.d,treeTime,focus) || [];
+      if (this.treeMasks.length) this.animSeen = 1;
       // buildings standing up (perspective.js); the old flat roofs when it is off
       if (this.perspective?.active) {
         const eyes = tokens.filter((t) => isGM ? t.owner : t.owner === this.state.me).map((t) => {
@@ -826,6 +864,22 @@ export class MapView {
         for (let y = 0; y < map.rows; y++) if ((x * 7 + y * 13) % 5 === 0) ctx.fillRect(x * g + 6, y * g + 9, g * 0.4, g * 0.25);
     }
 
+    if (optics.d && !this.night && !this.roomFade) {
+      ctx.save();
+      if (this.state.sector?.env === 'arca' && unit>22 && c.clientHeight) {
+        arkSun(ctx,g,view,this.reducedMotion.matches ? 0 : clock);
+        this.animSeen = 1;
+      }
+      const haze = ctx.createLinearGradient(0,top*g,0,view.bottom*g);
+      haze.addColorStop(0,'#a1c9be50');
+      haze.addColorStop(.42,'#e5ad5609');
+      haze.addColorStop(.72,'#38241a00');
+      haze.addColorStop(1,'#110e1c4d');
+      ctx.globalAlpha = optics.d;
+      ctx.fillStyle = haze;
+      ctx.fillRect(left*g,top*g,c.clientWidth/this.cam.z,c.clientHeight/this.cam.z);
+      ctx.restore();
+    }
     if (this.night) this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), view);
 
     if (this.roomFade) roomLight(ctx, this.room, g, this.roomFade);
@@ -1011,7 +1065,7 @@ export class MapView {
     // tokens
     // lower on the screen = in front
     const order = tokens.map((t) => ({ t, p: this.glidePos(t.id, clock) })).sort((a, b) => (a.p?.y ?? a.t.y) + a.t.size - ((b.p?.y ?? b.t.y) + b.t.size));
-    const masks = this.sceneryMasks || [];
+    const masks = (this.sceneryMasks || []).concat(this.treeMasks || []);
     this.fx.drawUnder(ctx, g, clock);
     for (const { t, p } of order) {
       if (t.owner !== this.state.me && this.underRoof((p?.x??t.x)+t.size/2,(p?.y??t.y)+t.size/2)) continue;
@@ -1244,7 +1298,17 @@ export class MapView {
       if (this.underRoof(it.x,it.y)) continue;
       const x = it.x * g, y = it.y * g;
       ctx.globalAlpha = it.found ? 1 : 0.55;
-      if (it.found) { ctx.fillStyle = 'rgba(242,193,78,0.22)'; ctx.fillRect(x + 2, y + 2, g - 4, g - 4); }
+      if (it.found) {
+        const glow = ctx.createRadialGradient(x+g/2,y+g/2,0,x+g/2,y+g/2,g*.68);
+        glow.addColorStop(0,'#ffb937aa');
+        glow.addColorStop(1,'#ffa02700');
+        ctx.fillStyle = glow;
+        ctx.fillRect(x-g*.2,y-g*.2,g*1.4,g*1.4);
+        ctx.fillStyle = '#1b1017bc';
+        ctx.beginPath();
+        ctx.ellipse(x+g*.53,y+g*.78,g*.29,g*.08,0,0,Math.PI*2);
+        ctx.fill();
+      }
       ctx.drawImage(itemIcon(it.kind), x + o, y + o, s, s);
       if (isGM && !it.found) {
         ctx.strokeStyle = '#f2c14e';
@@ -1424,6 +1488,13 @@ export class MapView {
         layDown();
         foot = 0;
       }
+      if (!defeated) ctx.save();
+      if (!defeated && this.lens.d) {
+        const base = y + .88*s;
+        ctx.translate(cx,base);
+        ctx.scale(1,1+.25*this.lens.d);
+        ctx.translate(-cx,-base);
+      }
       if (!defeated && o?.wings) this.drawWings(cx, cy - lift, s, o.wings);
       if (!defeated && o?.tilt) {
         ctx.translate(cx, y + s * 0.85);
@@ -1435,7 +1506,7 @@ export class MapView {
       if (walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', lift ? 1 + (Math.floor(performance.now() / 120) % 2) : foot), x, y - s * 0.05 - lift, s, s);
       else if (saur) ctx.drawImage(saur, x, y - s * 0.05 - lift, s, s);
       else if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05 - lift, s, s);
-      ctx.filter = 'none';
+      if (!defeated) ctx.restore();
     } else {
       if (defeated) layDown();
       ctx.shadowColor = 'rgba(0,0,0,0.7)';
