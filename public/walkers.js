@@ -182,17 +182,6 @@ function beastFront(id, step) {
     p.rect(x + 1, 21, 1, 6 - lift(n), light);
     p.rect(x - 1, 27 - lift(n), 6, 2, light);
   }
-  if (id === 'beast' || id === 'zonedog') {
-    for (const side of [-1,1]) {
-      const x = side === -1 ? 7 : 22;
-      p.block(x,11,4,10,dark);
-      for (let j=0;j<3;j++) {
-        p.line(x+1,13+j*3,x+1+side*4,9+j*3,'c',2);
-        p.dot(x+1+side*4,9+j*3,'w');
-        p.line(16+side,17+j*2,16+side*5,16+j*2,dark);
-      }
-    }
-  }
   if (rat) {
     for (const x of [6, 19]) {
       p.block(x, 2, 7, 7, 'u');
@@ -218,17 +207,7 @@ function beastFront(id, step) {
     p.rect(10, 16, 12, 2, 'R');
     p.rect(15, 17, 2, 2, 'y');
   }
-  if (id === 'beast' || id === 'zonedog') {
-    for (const side of [-1,1]) {
-      p.line(16+side*3,7,16+side*6,3,'s',2);
-      p.line(16+side*6,3,16+side*7,1,'w');
-      p.line(16+side*2,10,16+side*5,9,'k',2);
-      p.dot(16+side*4,10,'n');
-      p.line(16+side*3,14,16+side*3,17,'w');
-      p.line(16+side*3,15,16+side*2,14,'s');
-    }
-    p.rect(14,14,4,2,'k');
-  }
+  if (id === 'beast' || id === 'zonedog') for (let x = 10; x < 23; x += 4) p.line(x, 6, x - 1, id === 'beast' ? 2 : 4, light);
   return g;
 }
 

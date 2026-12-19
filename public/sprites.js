@@ -230,11 +230,7 @@ export function letters(id) {
       case 'merchant':
         stamp(8, 2, '..yyyyyyyyyy/.yyoolllloooy/yyoyyyyyyyyoyy/cccccccccccccc/yyccyyccyyccyy');
         stamp(9, 11, '..cccccccccccc/..cppccccppcc/...ccccyyccc');
-        // Patched shoulder bag, brass clasp and a pair of salvaged lenses.
-        line(10,14,21,21,'c',2);
-        line(10,14,21,21,'l');
-        stamp(18, 17, '.ccccccc/cylllllc/cwwyyylc/cccyyccc/cllylllc/.cccccc');
-        stamp(11, 6, 'kkkkk.kkkkk/ksgbkkksgbk/kgbbk.kgbbk/.kkk...kkk');
+        stamp(19, 17, '..yy../.yllly/lyyyyll/lywyyll/..lll');
         break;
       case 'medic':
         stamp(9, 2, '..ssssssssss/.swwwwRRwwwws/swwwwRRRRwwwws/swwwwwRRwwwwws/ggssssssssssgg');
@@ -301,12 +297,7 @@ export function letters(id) {
       case 'morlock':
         block(12, 7, 11, 6, 'k');
         for (let x of [14, 20]) rect(x, 9, 2, 2, lit);
-        if (id === 'ghoul') {
-          stamp(12, 10, 'knnkkkkknnk/maafffffaan/.fwkwwkwkf/..w.ww.w');
-          stamp(4, 11, '...s..s/..gs.sg/.gbbggb/ggssgggg/bbbbbbb');
-          line(10,17,20,22,'c',2);
-          for (let i=0;i<4;i++) rect(11+i*2,16+i,1,3,'y');
-        }
+        if (id === 'ghoul') stamp(13, 11, 'aaaffffaa/.fwwwwwwf/..w.ww.w');
         if (id === 'cultist') stamp(13, 2, '..y./.ywy/yyyyy/.ywy/..y');
         if (id === 'morlock') stamp(10, 1, '..sg..gg..sg/.sbg..bb..gs/..sg..gg..sg/...bbbbbbbb');
         break;
@@ -334,8 +325,6 @@ export function letters(id) {
       case 'arkmutant':
         stamp(8, 1, '..aaaaffffaaa/.afaffffffaaf/..aaaffffaaa/....aaaaaaa');
         rect(20, 9, 2, 2, 'n');
-        stamp(7, 13, '.rrrrr/RRoorrR/.RoRrrr/..rRr/...rr');
-        stamp(18, 16, 'ggggg/gwssb/gbbbb/ggggg');
         break;
     }
   } else if (['companion', 'zonedog', 'rat', 'beast'].includes(id)) {
@@ -451,20 +440,10 @@ export function letters(id) {
   return grid;
 }
 // letters -> colours, with a dark outline around the figure
-// Warm key on exposed fabric, cold shade along the opposite seam.
-const tones = {};
-for (const [k,v] of Object.entries(inks)) {
-  const tone = rgb => '#' + v.match(/../g).map((a,i) =>
-    Math.min(255,Math.round(parseInt(a,16)*rgb[i])).toString(16).padStart(2,'0')).join('');
-  tones[k] = [tone([1.32,1.22,1.05]),'#'+v,tone([.68,.74,.87])];
-}
-function litInk(v,left,right,above) {
-  return tones[v][!left || !above ? 0 : !right ? 2 : 1];
-}
 export function ink(grid) {
   return grid.map((row, y) =>
     row.map((v, x) =>
-      v ? litInk(v, row[x-1], row[x+1], grid[y-1]?.[x]) : grid[y - 1]?.[x] || grid[y + 1]?.[x] || row[x - 1] || row[x + 1] ? '#16151c' : '',
+      v ? '#' + inks[v] : grid[y - 1]?.[x] || grid[y + 1]?.[x] || row[x - 1] || row[x + 1] ? '#16151c' : '',
     ),
   );
 }

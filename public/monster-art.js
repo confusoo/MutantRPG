@@ -862,8 +862,8 @@ export function monsterGrid(id) {
     ART[id](p);
     if (boss) {
       p.innerLines();
+      p.rimLight();
     }
-    p.rimLight(boss ? '#9fc4d0' : '#829b98');
     cache.set(id, p.outline().g);
   }
   return cache.get(id);

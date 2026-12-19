@@ -278,7 +278,7 @@ export function dressCamp(ctx, tiles, cols, brush, seeded, hash, objects) {
       ctx.restore();
     };
     if(objects) objects.push({...silhouette(x-1,y-2,3,4,y+.75,draw),
-      pose:{id:['barrels','crates'][kind],width:1.6}});
+      kind:[0,1,4].includes(kind)?'solid':'prop'});
     else draw(ctx);
   }
 }

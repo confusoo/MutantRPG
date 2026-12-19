@@ -14,7 +14,7 @@ import { arkAnim, arkSun } from './ark-anim.js';
 import { nightLayer, farLights, gridAlpha } from './night.js';
 import { moodOf, drawMood } from './mood.js';
 import { softSight, guardedAlpha } from './soft-light.js';
-import { renderSector, itemIcon, wallLayer } from './tiles.js';
+import { renderSector, itemIcon, wallLayer, liftTiles } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS, stepMs } from './walk.js';
@@ -206,7 +206,8 @@ export class MapView {
       this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
       this.hover = null;
       const objects = [];
-      const groundDetails = sec && prepareObjects(sec,state.map.cols,objects);
+      const groundDetails = sec && prepareObjects(sec,objects);
+      if (sec) liftTiles(sec,state.map.cols,objects);
       this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols, objects) : animLayer(sec, state.map.cols)) : null;
       arcAmbient(sec); // the sounds of a Compêndio place, or silence
       this.mood = moodOf(sec);
@@ -513,7 +514,7 @@ export class MapView {
       for (const t of toks) {
         if (t.ride || t.img || this.underRoof(t.x,t.y)) continue;
         const x=(w.x/g-t.x)/t.size, y=(w.y/g-t.y)/t.size;
-        if (x>.23 && x<.77 && y>-.37*this.lens.d && y<0) return t;
+        if (x>.23 && x<.77 && y>-.6*this.lens.d && y<0) return t;
       }
     }
     return null;
@@ -826,6 +827,7 @@ export class MapView {
     this.lens = optics;
     const left = -this.cam.x/unit, top = -this.cam.y/unit;
     const view = { left, top, right: left+c.clientWidth/unit, bottom: top+c.clientHeight/unit };
+    this.projectionView = view;
     view.volume = this.volume = volumeCamera(view,this.g,optics.d);
     if (idle) {
       ctx.resetTransform();
@@ -854,14 +856,14 @@ export class MapView {
       }
       for (const draw of this.layers) draw(ctx, g, view);
       this.walls3d?.(ctx,g,view,optics.d);
-      this.objects(ctx,g,view);
-      // flames, lamp glow, bubbles: still when the device asks for less motion
-      if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), view);
+      this.objects.begin();
       const treeTime = this.reducedMotion.matches ? 0 : clock;
       const focus = this.treeFocus && {
         x:left+this.treeFocus.x/unit, y:top+this.treeFocus.y/unit
       };
-      this.treeMasks = this.trees?.(ctx,g,view,unit,optics.d,treeTime,focus) || [];
+      this.treeMasks = this.trees?.(ctx,g,view,unit,optics.d,treeTime,focus,this.objects) || [];
+      this.objects(ctx,g,view);
+      this.animSeen = this.anim?.draw(ctx, g, treeTime, view) || 0;
       if (this.treeMasks.length) this.animSeen = 1;
       // buildings standing up (perspective.js); the old flat roofs when it is off
       if (this.perspective?.active) {
@@ -1331,7 +1333,7 @@ export class MapView {
         ctx.ellipse(x+g*.53,y+g*.78,g*.29,g*.08,0,0,Math.PI*2);
         ctx.fill();
       }
-      if (this.volume) this.volume(ctx,itemIcon(it.kind),x+o,y+o,s,s,y+o+s,'item',false,{id:it.kind,width:.83});
+      if (this.volume) this.volume(ctx,itemIcon(it.kind),x+o,y+o,s,s,y+o+s,'item');
       else ctx.drawImage(itemIcon(it.kind), x + o, y + o, s, s);
       if (isGM && !it.found) {
         ctx.strokeStyle = '#f2c14e';
@@ -1453,7 +1455,27 @@ export class MapView {
     this.drawToken(t,x,y,s,foot,o,c);
     c.globalCompositeOperation = 'destination-out';
     c.imageSmoothingEnabled = false;
+    // Combine overlapping crowns before fading the character. A dense
+    // forest should not make a token vanish through repeated alpha cuts.
+    if (front.some(m => m.foliage)) {
+      const leaves = this.foliageBuffer ||= document.createElement('canvas');
+      if (leaves.width < width) leaves.width = width;
+      if (leaves.height < height) leaves.height = height;
+      const layer = leaves.getContext('2d');
+      layer.clearRect(0,0,width,height);
+      layer.save();
+      layer.setTransform(a,0,0,a,e-left,f-top);
+      layer.imageSmoothingEnabled = false;
+      for (const m of front) if (m.foliage) m.paint(layer,g);
+      layer.restore();
+      c.save();
+      c.resetTransform();
+      c.globalAlpha = .64;
+      c.drawImage(leaves,0,0);
+      c.restore();
+    }
     for (const m of front) {
+      if (m.foliage) continue;
       c.globalAlpha = m.alpha ?? (m.depth===Infinity ? 1 : .8);
       if (m.paint) m.paint(c,g,m.time || 0);
       else c.drawImage(m.sprite,m.left*g,m.top*g,m.w*g,m.h*g);
@@ -1524,7 +1546,7 @@ export class MapView {
         : saur || (im.complete && im.naturalWidth ? im : null);
       if (art) {
         const top = y - s*.05 - lift;
-        if (!defeated && this.volume) this.volume(ctx,art,x,top,s,s,y+s*.87-lift,'actor',false,{id:t.icon,dir:t.dir||'down',step:foot});
+        if (!defeated && this.volume) this.volume(ctx,art,x,top,s,s,y+s*.87-lift,'actor');
         else ctx.drawImage(art,x,top,s,s);
       }
       if (!defeated) ctx.restore();

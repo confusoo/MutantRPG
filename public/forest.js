@@ -90,7 +90,7 @@ export function forest(sec,cols) {
   }
   for(const p of sec.details||[]) if(p.type==='bigtree') plant(p.x,p.y,p.w||2,false);
   trees.sort((a,b)=>a.y-b.y);
-  return (ctx,g,v,unit,pitch,time,focus)=>{
+  return (ctx,g,v,unit,pitch,time,focus,objects)=>{
     const visible=[];
     for(const t of trees) {
       if(t.y>v.bottom+6) break;
@@ -120,6 +120,7 @@ export function forest(sec,cols) {
     }
     const cx=(v.left+v.right)/2,cy=(v.top+v.bottom)/2;
     for(const {x,y,scale,seed,dead} of visible) {
+      objects?.(ctx,g,v,y);
       const {far,slices,slabs}=treeModel(seed,dead);
       const u=scale/16;
       if(unit<16 || !pitch) {
@@ -164,7 +165,7 @@ export function forest(sec,cols) {
         continue;
       }
       paint(ctx,g);
-      masks.push({left:x-2.8,top:y-7,w:5.6,h:8,depth:y+.22,alpha:.14,paint:silhouette});
+      masks.push({left:x-2.8,top:y-7,w:5.6,h:8,depth:y+.22,foliage:true,paint:silhouette});
     }
     ctx.restore();
     return masks;

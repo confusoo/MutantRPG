@@ -1,4 +1,3 @@
-import { legacy } from './objects.js';
 import { drawDetails } from './world-art.js';
 // Original pixel-art tileset for the Zone sectors, drawn in code: every tile is
 // a 16x16 sprite painted pixel by pixel with a seeded random, in a few
@@ -55,6 +54,7 @@ const green = (P) => {
 };
 const brush = (P) => {
   green(P);
+  P.ground?.();
   for (let i = 0; i < 4; i++) {
     const cx = (P.r() * 12 + 2) | 0, cy = (P.r() * 12 + 2) | 0;
     P.disc(cx, cy, 2, '#36421f');
@@ -125,6 +125,7 @@ function deadTree(P) {
 }
 function log(P) {
   P.r() < 0.5 ? dirt(P) : green(P);
+  P.ground?.();
   const y = 5 + ((P.r() * 4) | 0);
   P.rect(0, y + 1, 16, 5, 'rgba(0,0,0,0.3)');
   P.rect(0, y, 16, 5, '#5a3f28');
@@ -134,6 +135,7 @@ function log(P) {
 }
 function reeds(P) {
   P.r() < 0.5 ? mud(P) : water(false)(P);
+  P.ground?.();
   for (let i = 0; i < 9; i++) {
     const x = (P.r() * 15) | 0, h = 4 + ((P.r() * 6) | 0), y = 15 - ((P.r() * 4) | 0);
     P.line(x, y, x + (P.r() < 0.5 ? 1 : 0), y - h, i % 2 ? '#7d7a3e' : '#61602f');
@@ -142,6 +144,7 @@ function reeds(P) {
 }
 function rocks(P) {
   dirt(P);
+  P.ground?.();
   for (let i = 0; i < 3; i++) {
     const x = (P.r() * 10 + 3) | 0, y = (P.r() * 10 + 3) | 0, s = 1 + ((P.r() * 2) | 0);
     P.disc(x + 1, y + 1, s, 'rgba(0,0,0,0.35)');
@@ -190,6 +193,7 @@ function scrapWall(P) {
 }
 function furniture(P) {
   floor(P);
+  P.ground?.();
   const k = (P.r() * 3) | 0;
   if (k === 0) { P.rect(3, 4, 10, 8, 'rgba(0,0,0,0.3)'); P.rect(2, 3, 10, 7, '#5a4030'); P.rect(2, 3, 10, 1, '#74543e'); P.rect(3, 10, 1, 3, '#3e2c20'); P.rect(10, 10, 1, 3, '#3e2c20'); }
   else if (k === 1) { P.rect(2, 2, 12, 4, '#4d4f52'); for (let x = 3; x < 14; x += 2) P.rect(x, 3, 1, 2, P.r() < 0.5 ? '#8a4a2a' : '#6a7a5a'); P.rect(2, 6, 12, 1, '#35373a'); }
@@ -202,6 +206,7 @@ function lane(P) {
 }
 function car(P) {
   asphalt(P);
+  P.ground?.();
   const horiz = P.r() < 0.5;
   const body = P.r() < 0.5 ? '#7a3e26' : P.r() < 0.5 ? '#4e5a52' : '#5a5040';
   const [x, y, w, h] = horiz ? [1, 3, 14, 10] : [3, 1, 10, 14];
@@ -214,6 +219,7 @@ function car(P) {
 }
 function machine(P) {
   P.r() < 0.5 ? metal(P) : dirt(P);
+  P.ground?.();
   P.rect(3, 3, 12, 12, 'rgba(0,0,0,0.4)');
   P.rect(2, 2, 12, 11, '#5a5e60');
   P.rect(2, 2, 12, 2, '#7a7e80');
@@ -231,6 +237,7 @@ function rotPool(P) {
 }
 function fire(P) {
   dirt(P);
+  P.ground?.();
   for (let a = 0; a < 8; a++) P.disc(8 + Math.round(Math.cos(a * 0.785) * 5), 8 + Math.round(Math.sin(a * 0.785) * 5), 1, '#6e6a64');
   P.disc(8, 8, 3, '#2a221c');
   P.disc(8, 8, 2, '#c4572a');
@@ -239,6 +246,7 @@ function fire(P) {
 }
 function tent(P) {
   dirt(P);
+  P.ground?.();
   P.rect(2, 4, 13, 11, 'rgba(0,0,0,0.35)');
   for (let y = 0; y < 11; y++) { const w = Math.round(y * 0.6) + 1; P.rect(8 - w, 3 + y, w, 1, '#8a7a5a'); P.rect(8, 3 + y, w, 1, '#6a5a40'); }
   P.rect(7, 10, 2, 4, '#2a221c');
@@ -251,6 +259,7 @@ function stairs(P) {
 }
 function hatch(P) {
   dirt(P);
+  P.ground?.();
   P.disc(8, 8, 6, 'rgba(0,0,0,0.35)');
   P.disc(8, 8, 6, '#4f5355');
   P.disc(8, 8, 5, '#666a6c');
@@ -319,6 +328,7 @@ function cracked(P) {
 // a ring of pale Zone mushrooms, some of them glowing faintly
 function mushrooms(P) {
   P.r() < 0.5 ? mud(P) : green(P);
+  P.ground?.();
   const glow = P.r() < 0.4;
   for (let i = 0; i < 6; i++) {
     const x = (P.r() * 12 + 2) | 0, y = (P.r() * 11 + 3) | 0, big = P.r() < 0.35;
@@ -333,6 +343,7 @@ function mushrooms(P) {
 // bleached bones of something that didn't make it
 function bones(P) {
   P.r() < 0.5 ? dirt(P) : ash(P);
+  P.ground?.();
   const b = '#d8d0bc', s = '#a89f8c';
   const x = (P.r() * 7 + 2) | 0, y = (P.r() * 6 + 2) | 0;
   // skull
@@ -389,6 +400,7 @@ function tiled(P) {
 // a tangle of thorny bramble: you can push through it, slowly and scratched
 function thorns(P) {
   dry(P);
+  P.ground?.();
   for (let i = 0; i < 6; i++) {
     let x = (P.r() * 16) | 0, y = (P.r() * 16) | 0;
     for (let k = 0; k < 7; k++) {
@@ -425,6 +437,7 @@ function rails(P, n) {
 // rusty drums, one of them leaking
 function barrels(P) {
   P.r() < 0.5 ? dirt(P) : asphalt(P);
+  P.ground?.();
   const spots = [[4, 4], [11, 5], [7, 11], [13, 12]].filter(() => P.r() < 0.8);
   if (!spots.length) spots.push([8, 8]);
   for (const [x, y] of spots) {
@@ -440,6 +453,7 @@ function barrels(P) {
 // a low wall of sandbags: cover to hide behind, not a wall to see through
 function sandbags(P) {
   dirt(P);
+  P.ground?.();
   P.rect(0, 5, 16, 8, 'rgba(0,0,0,0.3)');
   for (let row = 0; row < 2; row++)
     for (let x = row ? -3 : 0; x < 16; x += 6) {
@@ -452,6 +466,7 @@ function sandbags(P) {
 // an old power pole lying on its side or still standing, wires everywhere
 function pylon(P) {
   dry(P);
+  P.ground?.();
   P.line(9, 9, 15, 15, 'rgba(0,0,0,0.35)');
   P.rect(6, 6, 4, 4, '#3a2e24');
   P.rect(6, 6, 4, 1, '#5a4636');
@@ -474,6 +489,7 @@ function sinkhole(P) {
 // a stack of crates
 function crates(P) {
   P.r() < 0.5 ? floor(P) : dirt(P);
+  P.ground?.();
   P.rect(2, 2, 14, 14, 'rgba(0,0,0,0.35)');
   for (const [x, y] of [[1, 1], [8, 1], [1, 8], [8, 8]]) {
     const c = P.r() < 0.5 ? '#8a6a40' : '#7a5c36';
@@ -487,6 +503,7 @@ function crates(P) {
 // tall metal shelving with whatever was left on it
 function shelves(P) {
   floor(P);
+  P.ground?.();
   P.rect(1, 2, 15, 13, 'rgba(0,0,0,0.35)');
   P.rect(0, 1, 15, 13, '#3a3c3e');
   for (let y = 2; y < 13; y += 4) {
@@ -525,6 +542,39 @@ const DRAW = {
   l: sidewalk, d: cracked, u: mushrooms, b: bones, G: glass, P: oil, N: planks, I: tiled, z: thorns, A: railBed,
   y: barrels, n: sandbags, E: pylon, O: sinkhole, g: crates, S: shelves, W: plankWall, K: container,
 };
+
+// Replay the original seeded tile painter once per variant. The ground
+// callback splits its strokes without changing the order of random draws.
+const separate = new Map();
+const raised = 'ekcmjyngSDEuboz"FH';
+function splitTile(ch, variant) {
+  const key = ch + variant;
+  if (!separate.has(key)) {
+    const sprite = document.createElement('canvas'), base = document.createElement('canvas');
+    sprite.width = sprite.height = base.width = base.height = T;
+    const c = sprite.getContext('2d');
+    const p = painter(c, 0, 0, (index[ch]+1)*7919 + variant*104729);
+    p.ground = () => {
+      base.getContext('2d').drawImage(sprite, 0, 0);
+      c.clearRect(0, 0, T, T);
+    };
+    DRAW[ch](p);
+    separate.set(key, {sprite, base});
+  }
+  return separate.get(key);
+}
+
+export function liftTiles(sec, cols, objects) {
+  if (sec.camp) return;
+  getAtlas();
+  for (let i=0; i<sec.tiles.length; i++) {
+    const ch = sec.tiles[i];
+    if (!raised.includes(ch)) continue;
+    const x = i%cols, y = Math.floor(i/cols);
+    const {sprite} = splitTile(ch, hash(x,y)%VARIANTS);
+    objects.push({sprite,left:x,top:y,w:1,h:1,depth:y+1,kind:'kboH'.includes(ch)?'low':'egSmyc'.includes(ch)?'solid':'prop'});
+  }
+}
 
 let atlas = null;
 const index = {};
@@ -651,12 +701,13 @@ export function renderSector({ objects, tiles, cols, rows, below, camp, layers, 
   for (let y = r.y; y < Math.min(rows, r.y + r.h); y++)
     for (let x = r.x; x < Math.min(cols, r.x + r.w); x++) {
       let ch = at(x, y);
-      if (objects && (ch === "T" || ch === "t" || (!camp && legacy[ch]))) ch = under(x,y);
+      if (objects && (ch === "T" || ch === "t")) ch = under(x,y);
       if (ch === '?') continue;
       if (ch === 'Q' || ch === 'J') ch = under(x, y);
       const row = index[ch] ?? index['.'];
       const v = hash(x, y) % VARIANTS;
-      ctx.drawImage(a, v * T, row * T, T, T, x * T, y * T, T, T);
+      if (objects && !camp && raised.includes(ch)) ctx.drawImage(splitTile(ch,v).base,x*T,y*T);
+      else ctx.drawImage(a, v * T, row * T, T, T, x * T, y * T, T, T);
       // open air on an upper floor: the ground far below, dim
       if (ch === 'Z' && below && below.length === tiles.length) {
         const bi = index[below[y * cols + x]] ?? index['.'];
@@ -702,47 +753,19 @@ export function tileSwatch(ch, size = 32) {
 // ----- icons for hidden finds (16x16, pixel art) -----
 const ICONS = {
   artifact(P) {
-    // Pre-Fall receiver with a cracked luminous display and copper aerial.
-    P.line(10,5,13,0,'#1c1720'); P.line(9,5,12,0,'#f1bb5b');
-    P.rect(2,3,12,12,'#191520'); P.rect(3,4,10,9,'#80604a');
-    P.rect(3,4,9,1,'#eed18a'); P.rect(4,5,8,6,'#163440');
-    P.rect(5,6,6,4,'#308c92'); P.line(5,8,7,6,'#baffdf');
-    P.line(7,6,9,9,'#baffdf'); P.px(10,8,'#baffdf');
-    P.rect(4,12,4,1,'#2d2427'); P.rect(10,12,2,2,'#ffb840');
+    P.disc(8, 8, 7, 'rgba(242,193,78,0.25)');
+    P.rect(4, 5, 8, 8, '#2a2622'); P.rect(5, 6, 6, 6, '#3fa8b8'); P.rect(5, 6, 6, 1, '#8ee0e8');
+    P.px(8, 2, '#f2c14e'); P.px(8, 3, '#f2c14e'); P.px(2, 8, '#f2c14e'); P.px(13, 8, '#f2c14e'); P.px(8, 14, '#f2c14e');
+    P.px(7, 8, '#e8fbff');
   },
   scrap(P) {
-    for (const [x,y] of [[5,10],[10,5]]) {
-      P.disc(x,y,5,'#201923'); P.disc(x,y,4,'#925033');
-      P.disc(x-1,y-1,3,'#da8c46'); P.disc(x,y,2,'#422b26');
-      P.rect(x-1,y-4,2,1,'#ffdb88');
-    }
-    P.line(4,2,13,13,'#1e1820'); P.line(3,2,12,13,'#819197');
-    P.line(2,2,11,13,'#d7d6bc'); P.line(1,4,5,1,'#f8e6ab');
+    P.disc(8, 8, 5, '#6f6a60'); P.disc(8, 8, 2, '#2a2622');
+    for (const [x, y] of [[8, 1], [8, 14], [1, 8], [14, 8], [3, 3], [12, 12], [3, 12], [12, 3]]) P.rect(x - 1, y - 1, 2, 2, '#8a857a');
+    P.px(6, 5, '#a8a294');
   },
-  grub(P) {
-    P.rect(3,2,10,13,'#241922'); P.rect(4,3,8,11,'#823120');
-    P.rect(4,4,6,8,'#c34b25'); P.rect(4,7,8,4,'#d39b39');
-    P.rect(5,4,1,8,'#ffbc5a'); P.rect(4,2,8,2,'#9b9880');
-    P.rect(5,2,6,1,'#fff0bf'); P.rect(4,13,7,1,'#b7b398');
-    P.disc(8,8,2,'#f7d488'); P.px(7,8,'#43241f'); P.px(9,8,'#43241f');
-    P.rect(8,9,1,2,'#43241f');
-  },
-  water(P) {
-    P.rect(6,1,5,4,'#1d2027'); P.rect(7,1,3,2,'#eb9f40');
-    P.disc(8,9,6,'#1b1b20'); P.disc(8,9,5,'#245467');
-    P.disc(7,8,4,'#419ea8'); P.rect(5,6,2,4,'#b6f3dd');
-    P.line(4,12,12,6,'#372325'); P.line(4,11,12,5,'#a86834');
-    P.rect(8,7,2,2,'#ffd678');
-  },
-  bullets(P) {
-    for (const x of [2,6,10]) {
-      const y=x===6?1:3;
-      P.rect(x,y+1,4,12,'#211926'); P.rect(x+1,y,2,5,'#b55c32');
-      P.rect(x+1,y+1,1,3,'#ffd393'); P.rect(x,y+5,3,6,'#c28a3c');
-      P.rect(x,y+5,1,6,'#ffe184'); P.rect(x,y+11,3,1,'#75412b');
-      P.rect(x,y+12,3,1,'#ffd469');
-    }
-  },
+  grub(P) { P.rect(4, 3, 8, 11, '#8a5a3a'); P.rect(4, 3, 8, 2, '#b0aa9c'); P.rect(4, 7, 8, 3, '#c4a24a'); P.rect(4, 13, 8, 1, '#5a3a22'); },
+  water(P) { for (let y = 2; y < 14; y++) { const w = y < 7 ? Math.round((y - 2) * 0.8) : Math.round(Math.sqrt(36 - (y - 9) ** 2)); P.rect(8 - w, y, w * 2 || 1, 1, '#4a8ab0'); } P.px(6, 9, '#bfe4f2'); P.px(6, 10, '#bfe4f2'); },
+  bullets(P) { for (const x of [3, 7, 11]) { P.rect(x, 6, 3, 8, '#c4a24a'); P.rect(x, 3, 3, 3, '#8a5a3a'); P.px(x + 1, 2, '#8a5a3a'); P.rect(x, 13, 3, 1, '#7a6230'); } },
   threat(P) { P.disc(8, 7, 5, '#d8d0bc'); P.rect(5, 11, 6, 3, '#d8d0bc'); P.rect(5, 6, 2, 2, '#1a1612'); P.rect(9, 6, 2, 2, '#1a1612'); P.px(8, 9, '#1a1612'); P.rect(6, 13, 1, 1, '#1a1612'); P.rect(9, 13, 1, 1, '#1a1612'); },
   note(P) { P.rect(4, 2, 1, 12, '#3a2e24'); P.rect(5, 2, 7, 5, '#c4572a'); P.rect(5, 2, 7, 1, '#e0804a'); P.rect(3, 14, 3, 1, '#3a2e24'); },
 };

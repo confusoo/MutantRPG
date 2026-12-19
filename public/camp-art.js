@@ -489,25 +489,30 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols, objects) {
         u = x * 16 + 8,
         v = y * 16 + 8;
       if (ch === 'c' && !camp.some((p) => p.x === x && p.y === y)) {
-        // The Zone's car icon fits a single tile. Give wrecks a full silhouette here.
-        ctx.save();
-        ctx.translate(u, v + 5);
-        const scale = (propWidth({ kind: 'car', size: 1 }) * 16) / 36;
-        ctx.scale(scale, scale);
-        const body = r() < 0.5 ? '#884426' : '#596254';
-        b.oval(1, 0, 18, 3, '#20171599');
-        b.rect(-18, -8, 36, 8, dark);
-        b.rect(-17, -7, 34, 5, body);
-        b.rect(-11, -13, 20, 6, dark);
-        b.rect(-10, -14, 18, 2, body);
-        for (const i of [-9, 1]) b.rect(i, -12, 7, 4, '#40505a');
-        for (const i of [-11, 10]) {
-          b.oval(i, -1, 4, 4, dark);
-          b.oval(i, -1, 2, 2, wood);
-        }
-        b.rect(14, -7, 3, 2, '#d0a864');
-        b.line(-5, -5, 2, -4, rust);
-        ctx.restore();
+        const wreck = (ctx,b) => {
+          // The Zone's car icon fits a single tile. Give wrecks a full silhouette here.
+          ctx.save();
+          ctx.translate(u, v + 5);
+          const scale = (propWidth({ kind: 'car', size: 1 }) * 16) / 36;
+          ctx.scale(scale, scale);
+          const body = r() < 0.5 ? '#884426' : '#596254';
+          b.oval(1, 0, 18, 3, '#20171599');
+          b.rect(-18, -8, 36, 8, dark);
+          b.rect(-17, -7, 34, 5, body);
+          b.rect(-11, -13, 20, 6, dark);
+          b.rect(-10, -14, 18, 2, body);
+          for (const i of [-9, 1]) b.rect(i, -12, 7, 4, '#40505a');
+          for (const i of [-11, 10]) {
+            b.oval(i, -1, 4, 4, dark);
+            b.oval(i, -1, 2, 2, wood);
+          }
+          b.rect(14, -7, 3, 2, '#d0a864');
+          b.line(-5, -5, 2, -4, rust);
+          ctx.restore();
+        };
+        if (objects) objects.push({...silhouette(x-1,y-1,3,3,y+13/16,
+          c=>wreck(c,brush(c,r))),kind:'solid'});
+        else wreck(ctx,b);
       } else if (!objects && (ch === 'T' || ch === 't')) {
         b.oval(u + 4, v + 5, 9, 4, '#221b1d66');
         b.line(u, v + 5, u - 2, v - 10, dark, 3);
@@ -526,11 +531,17 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols, objects) {
       } else if (x < OLD.cols && y < OLD.rows && FENCE.includes(ch)) {
         scrapFence(b, tile, x, y, hash(x, y) >>> 0);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'r') {
-        heap(b, x, y, hash(x, y) >>> 0);
+        if (objects) objects.push({...silhouette(x-.25,y-.25,1.5,1.5,y+.9,
+          c=>heap(brush(c,r), x, y, hash(x,y) >>> 0)),kind:'low'});
+        else heap(b, x, y, hash(x, y) >>> 0);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'o' && !camp.some((p) => p.x === x && p.y === y)) {
-        stones(b, x, y, hash(x, y) >>> 0);
+        if (objects) objects.push({...silhouette(x-.25,y-.25,1.5,1.5,y+.9,
+          c=>stones(brush(c,r), x, y, hash(x,y) >>> 0)),kind:'low'});
+        else stones(b, x, y, hash(x, y) >>> 0);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'm' && !camp.some((p) => p.x === x && p.y === y)) {
-        engine(b, tile, x, y, hash(x, y) >>> 0);
+        if (objects) objects.push({...silhouette(x-.25,y-.25,1.5,1.5,y+.9,
+          c=>engine(brush(c,r), tile, x, y, hash(x,y) >>> 0)),kind:'solid'});
+        else engine(b, tile, x, y, hash(x, y) >>> 0);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'p') {
         pipeRun(b, tile, x, y);
       } else if (x < OLD.cols && y < OLD.rows && ch === 'R') {
@@ -617,7 +628,7 @@ export function campLayer(tiles, cols, seeded, hash, objects) {
     const scale = propWidth(prop) / dimensions[kind][0];
     if (objects && kind!=='line') {
       objects.push({sprite,left:x+.5-56*scale,top:y+13/16-68*scale,w:112*scale,h:80*scale,
-        depth:y+13/16,kind:kind==='tower'?'structure':'prop',pose:{id:kind,width:propWidth(prop)*1.25,v:variant}});
+        depth:y+13/16,kind:['tower','hulk','stack'].includes(kind)?'structure':kind==='bus'?'solid':'prop'});
       continue;
     }
     props.push({ sprite, left: x + 0.5 - 56 * scale, top: y + 13 / 16 - 68 * scale, scale });

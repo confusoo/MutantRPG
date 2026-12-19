@@ -951,8 +951,7 @@ export function paintArk(ctx, at, tiles, cols, rows, objects) {
   if (!objects) for (const p of SCENE) if (pieceShown(p, tiles, cols)) items.push({ y: p[2] + p[4], draw: () => PIECES[p[0]](brush(ctx, hash(p[1], p[2])), p[1] * 16, p[2] * 16, p[4] > 0 ? p[3] * 16 : 16, p[4] * 16, p[5]) });
   if (objects) {
     for (const [k,x,y,v,o] of DECOR) if (!flat.has(k))
-      objects.push({...silhouette(x-2,y-3,6,6,y+1,c=>DECORS[k](brush(c,hash(x,y)),x*16,y*16,v,o)),
-        pose:{id:k,width:1.7,v}});
+      objects.push(silhouette(x-2,y-3,6,6,y+1,c=>DECORS[k](brush(c,hash(x,y)),x*16,y*16,v,o)));
     for (const [x,y] of TOWERS) if (at(x,y)==='n')
       objects.push({...silhouette(x-1,y-4,5,7,y+2,c=>watchtower(brush(c,hash(x,y)),x,y)),kind:'structure'});
   } else for (const [k, x, y, v, o] of DECOR) if (!flat.has(k)) items.push({ y: y + 1, draw: () => DECORS[k](brush(ctx, hash(x, y)), x * 16, y * 16, v, o) });
@@ -1160,7 +1159,7 @@ export function arkMasks(tiles,cols,objects) {
     if (!pieceShown(p,tiles,cols)) continue;
     const m = silhouette(x-2,y-5,w+5,h+7,y+h,ctx =>
       PIECES[kind](brush(ctx,hash(x,y)),x*16,y*16,h>0?w*16:16,h*16,variant));
-    if (objects) objects.push({...m,kind:'structure',pose:{id:kind,v:variant,width:w*1.22}});
+    if (objects) objects.push({...m,kind:'structure'});
     else masks.push(m);
   }
   return masks;
