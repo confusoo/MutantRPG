@@ -93,3 +93,23 @@ test('every unrigged token and vehicle has distinct geometry at rest and in moti
 test('each map prop has distinct geometry before paint', () => {
   distinct(inventory().assets, (draw, id) => prop(draw, id, 0));
 });
+
+import { readFileSync } from 'node:fs';
+import { physicalMap, terrainIndex } from '../public/world3d/finish.js';
+test('the physical surface library supplies normal detail and roughness for each terrain layer', () => {
+  const tiles = terrainIndex('.;drNxwI', 4, 2);
+  assert.deepEqual([...tiles.image.data], [0, 1, 2, 3, 4, 5, 6, 3]);
+  const data = readFileSync('public/assets3d/surfaces.bin');
+  const texture = physicalMap(data);
+  assert.equal(texture.image.depth, 8);
+  for (let layer = 0; layer < 8; layer++) {
+    const start = layer * 256 * 256 * 4;
+    for (let channel = 0; channel < 4; channel++) {
+      const values = new Set();
+      for (let j = start + channel; j < start + 256 * 256 * 4; j += 4) values.add(data[j]);
+      assert.ok(values.size > 10);
+    }
+  }
+  tiles.dispose();
+  texture.dispose();
+});

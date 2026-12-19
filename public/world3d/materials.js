@@ -1,3 +1,4 @@
+import { physicalMap, vertexFinish, fragmentFinish } from './finish.js';
 import * as T from 'three';
 import { seed } from './models.js';
 
@@ -28,11 +29,13 @@ function grain() {
   tex.needsUpdate = true;
   return tex;
 }
-export function surfaces() {
+export function surfaces(detailed = true) {
   const vision = new T.DataTexture(new Uint8Array([255]), 1, 1, T.RedFormat);
   vision.needsUpdate = true;
   const uniforms = {
     vision: { value: vision },
+    terrainMap: { value: null },
+    physicalMap: { value: detailed ? physicalMap() : null },
     boardSize: { value: new T.Vector2() },
     restricted: { value: false },
     grainMap: { value: grain() },
@@ -42,7 +45,8 @@ export function surfaces() {
     focusRadius: { value: 0 },
   };
   function finish(material, kind = 'scenery') {
-    material.customProgramCacheKey = () => kind;
+    const physical = detailed && material.isMeshStandardMaterial && kind !== 'board';
+    material.customProgramCacheKey = () => kind + (physical ? '-physical' : '');
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader =
@@ -58,6 +62,19 @@ export function surfaces() {
         point3d=(modelMatrix*p3d).xyz;
       `,
         );
+      if (physical) {
+        const varyings = 'varying vec2 finishUV; varying float surfaceID;\n';
+        shader.vertexShader =
+          varyings +
+          shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vertexFinish);
+        shader.fragmentShader =
+          varyings +
+          'uniform highp sampler2DArray physicalMap; uniform sampler2D terrainMap;\n' +
+          shader.fragmentShader.replace(
+            '#include <normal_fragment_maps>',
+            '#include <normal_fragment_maps>\n' + fragmentFinish(kind),
+          );
+      }
       const ground = kind === 'terrain' || kind === 'board';
       shader.fragmentShader =
         `
@@ -92,7 +109,7 @@ export function surfaces() {
           float line3d=1.-smoothstep(.0,1.05,min(g3d.x,g3d.y));
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.84,.59),line3d*cellGrid);
           ${
-            kind === 'terrain'
+            kind === 'terrain' && !physical
               ? `
           if(diffuseColor.b>diffuseColor.r*1.85 && diffuseColor.g>diffuseColor.r*1.7){
             float eddy=texture2D(grainMap,vec2(st3d.x*.13,st3d.y*.76)+elapsed*vec2(.015,.029)).r;
@@ -140,7 +157,20 @@ export function surfaces() {
     uniforms,
     finish,
     sight,
+    async load() {
+      if (!detailed) return;
+      const response = await fetch('/assets3d/surfaces.bin');
+      if (!response.ok) throw Error('Surface library ' + response.status);
+      const data = new Uint8Array(await response.arrayBuffer());
+      if (!uniforms.physicalMap.value) return;
+      const next = physicalMap(data);
+      uniforms.physicalMap.value.dispose();
+      uniforms.physicalMap.value = next;
+    },
     dispose() {
+      uniforms.physicalMap.value?.dispose();
+      uniforms.physicalMap.value = null;
+      uniforms.terrainMap.value?.dispose();
       uniforms.grainMap.value.dispose();
       uniforms.vision.value.dispose();
     },

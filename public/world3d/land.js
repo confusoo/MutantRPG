@@ -1,3 +1,4 @@
+import { terrainIndex } from './finish.js';
 import { PROP_INFO } from '../world-art.js';
 import { ARK_SPOTS } from '../ark-spots.js';
 import { campaignModels } from './compendium.js';
@@ -114,7 +115,8 @@ function ground(view) {
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#25211d';
   ctx.fillRect(0, 0, cv.width, cv.height);
-  if (!s && view.bg) ctx.drawImage(view.bg, 0, 0, (view.bg.width * u) / view.g, (view.bg.height * u) / view.g);
+  if (!s && view.bg)
+    ctx.drawImage(view.bg, 0, 0, (view.bg.width * u) / view.g, (view.bg.height * u) / view.g);
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++) {
       const i = y * cols + x,
@@ -218,7 +220,8 @@ function buildings(world, s, visible, covered) {
           roof.at(x + 0.5, h + lift, y + 0.5);
           const depth = 1.025 / Math.cos(angle);
           roof.put('box', paint, 0, 0, 0, 1.015, 0.114, depth, angle);
-          for (let k = 0; k < 4; k++) roof.put('box', iron, k * 0.25 - 0.38, 0.061, 0, 0.028, 0.039, depth, angle);
+          for (let k = 0; k < 4; k++)
+            roof.put('box', iron, k * 0.25 - 0.38, 0.061, 0, 0.028, 0.039, depth, angle);
           if (lift && (i === 0 || i === b.w - 1))
             roof.put('box', timber, i === 0 ? -0.438 : 0.438, -lift * 0.5, 0, 0.118, lift + 0.147, 1);
           if (pitched && j === Math.floor(b.h / 2))
@@ -281,6 +284,9 @@ export function buildLand(world) {
   world.roofs = [];
   world.forest = world.distant = null;
   if (!world.surface) {
+    const { terrainMap, physicalMap } = world.paint.uniforms;
+    terrainMap.value?.dispose();
+    terrainMap.value = s && physicalMap.value ? terrainIndex(s.tiles, cols, rows) : null;
     world.surface = ground(view);
     world.paint.finish(world.surface.material, s ? 'terrain' : 'board');
     world.scene.add(world.surface);
@@ -329,7 +335,8 @@ export function buildLand(world) {
     const scale = PROP_INFO[id]?.cat === 'small' ? 0.67 : 1;
     const north = s.tiles[(y - 1) * cols + x],
       south = s.tiles[(y + 1) * cols + x];
-    const angle = id === 'window' && '#BvhUWSJ'.includes(north) && '#BvhUWSJ'.includes(south) ? Math.PI / 2 : 0;
+    const angle =
+      id === 'window' && '#BvhUWSJ'.includes(north) && '#BvhUWSJ'.includes(south) ? Math.PI / 2 : 0;
     const draw = at(cx, cz, w * scale, h * scale, d * scale, angle);
     prop(draw, id, v);
     draw('shade', soot, 0, 0.001, 0, 1.09, 1, 1);
@@ -378,7 +385,9 @@ export function buildLand(world) {
       if (!visible(p.x, p.y)) continue;
       const height = Math.min(4, Math.max(1.3, Math.sqrt(w * d)));
       const draw = at(x + w / 2, z + d / 2, w, height, d);
-      const spec = ARK_SPOTS.find((item) => item.at?.[0] === p.x && item.at[1] === p.y && item.kind === p.kind);
+      const spec = ARK_SPOTS.find(
+        (item) => item.at?.[0] === p.x && item.at[1] === p.y && item.kind === p.kind,
+      );
       const spot = spec && view.spots.find((item) => item.id === 'a:' + spec.key);
       hitbox(spot, x, z, w, d, height * (p.kind === 'tower' ? 1.66 : 1));
       // A bus's long axis is Z in local space and X on this map.
@@ -396,7 +405,8 @@ export function buildLand(world) {
         }
         if (spec?.act === 'radio') {
           draw('round', zinc, 0, 2.38, 0, 0.041, 1.976, 0.042);
-          for (let i = 0; i < 4; i++) draw('box', iron, 0, 2.416 + i * 0.191, 0, 0.731 - i * 0.097, 0.036, 0.042);
+          for (let i = 0; i < 4; i++)
+            draw('box', iron, 0, 2.416 + i * 0.191, 0, 0.731 - i * 0.097, 0.036, 0.042);
           draw('glow', rust, 0, 3.396, 0, 0.096, 0.106, 0.096);
         }
       }
@@ -471,7 +481,17 @@ export function buildLand(world) {
       const silver = s.templateId === 'cz_oraculo' && t === '#';
       draw(
         'box',
-        silver ? 0xb5c9d2 : t === 'U' ? iron : t === 'h' ? rust : t === 'B' ? 0x995942 : t === 'W' ? timber : iron,
+        silver
+          ? 0xb5c9d2
+          : t === 'U'
+            ? iron
+            : t === 'h'
+              ? rust
+              : t === 'B'
+                ? 0x995942
+                : t === 'W'
+                  ? timber
+                  : iron,
         0,
         0.559,
         0,

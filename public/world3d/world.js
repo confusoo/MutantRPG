@@ -35,7 +35,13 @@ export class World {
     this.scene.background = new T.Color(0x171719);
     this.camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 2200);
     this.kit = kit();
-    this.paint = surfaces();
+    this.paint = surfaces(!this.low);
+    this.materialsReady = this.paint
+      .load()
+      .then(() => {
+        if (!this.dead) view.dirty = true;
+      })
+      .catch((err) => console.warn('Using base materials', err));
     this.paint.finish(this.kit.matte);
     this.paint.finish(this.kit.glow, 'accents');
     this.paint.finish(this.kit.shadow, 'contact');
@@ -75,7 +81,7 @@ export class World {
         model.traverse((o) => {
           if (!o.isMesh) return;
           o.castShadow = o.receiveShadow = true;
-          this.paint.finish(o.material);
+          this.paint.finish(o.material, name);
           o.material.vertexColors = true;
           o.material.metalness = 0.14;
           o.material.roughness = 0.83;
@@ -231,7 +237,9 @@ export class World {
     this.hemi.color.set(night ? 0x889efc : 0xffefd7);
     this.hemi.intensity = night ? 0.67 : 1.67;
     r.shadowMap.enabled = !this.low && u > 30 && !this.paint.uniforms.restricted.value;
-    const lamps = night ? v.night.lights.filter((p) => allowed(s, p.x, p.y)).map((p) => [p.x, 1.08, p.y]) : [];
+    const lamps = night
+      ? v.night.lights.filter((p) => allowed(s, p.x, p.y)).map((p) => [p.x, 1.08, p.y])
+      : [];
     const near = night
       ? lamps.map((p) => ({ p, d: (p[0] - x) ** 2 + (p[2] - z) ** 2 })).sort((a, b) => a.d - b.d)
       : [];
@@ -274,10 +282,13 @@ export class World {
       if (!allowed(s, p.x, p.y) || v.underRoof(p.x + 0.5, p.y + 0.5)) continue;
       const scale = resident.kid ? 0.63 : 0.9;
       a.at(p.x + 0.5, 0.03, p.y + 0.5, scale, scale, scale, facing[p.dir]);
-      const phase = p.step && !v.reducedMotion.matches ? now * (resident.speed || 1.4) * Math.PI / 400 : 0;
+      const phase = p.step && !v.reducedMotion.matches ? (now * (resident.speed || 1.4) * Math.PI) / 400 : 0;
       const person = { id: resident, icon: resident.id, x: p.x };
-      if (scale * u < (this.low ? 32 : 21) || !this.nearCamera(p.x + .5, p.y + .5, scale) ||
-          !this.rigs.pose(person, a.root, phase, now, false)) {
+      if (
+        scale * u < (this.low ? 32 : 21) ||
+        !this.nearCamera(p.x + 0.5, p.y + 0.5, scale) ||
+        !this.rigs.pose(person, a.root, phase, now, false)
+      ) {
         actor(draw, resident.id, iconById[resident.id]?.color || rust, Math.sin(phase) * 0.49, 0);
       }
     }
@@ -301,7 +312,8 @@ export class World {
       const p = v.glidePos(t.id, now),
         pos = p || t,
         size = t.size || 1;
-      if (t.owner !== s.me && (!allowed(s, t.x, t.y) || v.underRoof(pos.x + size / 2, pos.y + size / 2))) continue;
+      if (t.owner !== s.me && (!allowed(s, t.x, t.y) || v.underRoof(pos.x + size / 2, pos.y + size / 2)))
+        continue;
       this.shown.add(t.id);
       const dragging = v.drag?.type === 'token' && v.drag.t.id === t.id;
       const o = dragging ? null : v.fx.offset(t.id, now);

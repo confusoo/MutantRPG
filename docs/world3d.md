@@ -55,3 +55,7 @@ Conversation gestures follow the current dialogue state. Block, hit and dodge re
 - Run `node test/miniatures.test.js` to decode each file and check for duplicate vertex positions, missing skin weights or missing pose joints.
 - Run `RIGS_3D=1 node scripts/world3d-review.cjs` to load each model in Chromium, capture four views in `review/zone3d/rigs-*.png` and exercise combat reactions with motion on and off.
 - Set `ONLY_NPCS=1` on the Blender miniatures command to regenerate the NPCs and campaign cast. Run the optimizer afterwards.
+
+## Physical surfaces
+
+Medium, high and ultra use a local 2 MiB texture array. Its eight seamless layers cover dirt, grass, split clay, concrete, sawn timber, oxidized steel, water and weave. Run `python3 scripts/assets3d/surfaces.py` with NumPy and SciPy to regenerate the packed slopes, roughness and albedo variation. The tile index map uses one byte per square. Custom map images retain their own artwork. Low detail skips the download and uses the procedural grain.

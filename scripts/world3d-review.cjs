@@ -54,6 +54,8 @@ const assert = require('node:assert/strict');
     await p.waitForTimeout(500);
     await p.evaluate(async () => {
       await __mv.world.loading;
+      await __mv.world.materialsReady;
+      if (!__mv.world.low && __mv.world.paint.uniforms.physicalMap.value.image.width !== 256) throw Error('Missing physical surfaces');
       document.querySelector('[data-lx=go]')?.click();
       __mv.focusCell(...(__mv.state.sector?.env === 'arca' ? [79, 132] : [12, 12]));
     });
