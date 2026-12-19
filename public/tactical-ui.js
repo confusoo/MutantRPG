@@ -11,10 +11,11 @@ const out = (s) =>
   s?.status === 'Acabado' || (s?.attrs && Object.keys(s.attrs).some((k) => s.attrs[k] <= s.dmg[k]));
 
 import { combatIcon as icon } from './field-art.js';
+const compact = { guard:'Defesa', more:'Mais', ready:'Carga', mutate:'Mutar', stand:'Erguer', cover:'Abrigo' };
 const button = (id, label, { off = false, style = '', key = id, hint = '', kbd = '' } = {}) =>
   `<button type="button" data-order="${id}" class="tx-btn ${style}" ${off ? 'disabled' : ''} ${
     hint ? `title="${hint}"` : ''
-  }><span class="tx-ico">${icon(key)}</span><span class="tx-lbl">${label}</span>${
+  }><span class="tx-ico">${icon(key)}</span><span class="tx-lbl" ${compact[id] ? 'data-short="'+compact[id]+'"' : ''}>${label}</span>${
     kbd ? `<kbd>${kbd}</kbd>` : ''
   }</button>`;
 // keys for the command row; arrows and WASD stay with walking
@@ -437,11 +438,12 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       );
     if (cmd === 'move') {
       moving = !moving;
+      const frameWith = matchMedia("(max-height:500px)").matches && target ? target : actor;
       target = null;
       hover = pick = null;
       if (moving) {
         banner.classList.remove('show');
-        focus(actor);
+        queueMicrotask(() => { if (moving && actor) focus(frameWith); });
       }
       return render(state);
     }
@@ -487,14 +489,14 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       shield(ctx, x + size / 2 + dx * (size / 2 - 0.08), y + size / 2 + dy * (size / 2 - 0.08), 0.15, n >= 5);
     }
   }
-  function badge(ctx, z, x, y, text, fill, ink = '#14110d') {
+  function badge(ctx, z, x, y, text, fill) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(1 / z, 1 / z);
-    ctx.font = "15px 'Special Elite', monospace";
+    ctx.font = "700 17px 'Field Barlow', sans-serif";
     const w = ctx.measureText(text).width + 14;
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = '#14110d';
+    ctx.fillStyle = '#0c0d10ee';
+    ctx.strokeStyle = fill;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(-w / 2, -11);
@@ -507,7 +509,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = ink;
+    ctx.fillStyle = '#fff6e2';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 0, -1.5);
@@ -516,6 +518,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   const heat = (pct) => (pct >= 65 ? '#7fbf4a' : pct >= 35 ? '#d9b72b' : '#c4572a');
 
   view.tactics = {
+    resize() { if (actor && !dock.hidden) battle.frame(actor,target || actor); },
     tick(now) {
       if (moving && reach.has(pick || hover) && !view.reducedMotion?.matches) view.dirty = true;
       return battle.tick(now);
@@ -732,7 +735,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       if (n) {
         const [x, y] = end.split(',').map(Number),
           c = costOf(n, end);
-        badge(ctx, z * g, x + actor.size / 2, y - 0.12, n + ' · ' + c.text.toUpperCase(),
+        badge(ctx, z * g, x + actor.size / 2, y + actor.size + 20/(z*g), n + ' · ' + c.text.toUpperCase(),
           c.flee ? '#ff8559' : c.act ? '#ffa535' : '#fff1cc');
         const fight = state.table.fight, turn = fight.turn[actor.id];
         if (!c.act && turn.action) {
@@ -758,7 +761,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
             ctx.lineTo(t.x+t.size/2,t.y+t.size/2);
             ctx.stroke();
             ctx.restore();
-            badge(ctx,z*g,t.x+t.size/2,t.y-.22,best+'%','#fff2d6');
+            badge(ctx,z*g,t.x+t.size/2,t.y-24/(z*g),best+'%','#fff2d6');
           }
         }
       }
@@ -768,11 +771,11 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         if (!o) continue;
         const text = o.best ? o.best + '%' : '—';
         const sel = target?.id === t.id;
-        badge(ctx, z * g, t.x + t.size / 2, t.y - 0.18, text, sel ? heat(o.best) : '#e8dcc4');
+        badge(ctx, z * g, t.x + t.size / 2, t.y - 24/(z*g), text, sel ? heat(o.best) : '#e8dcc4');
       }
       const where = hover && moving ? null : actor;
       if (where && state.table.fight.turn[actor.id].cover)
-        badge(ctx, z * g, actor.x + actor.size / 2, actor.y - 0.18, '⛨ ' + state.table.fight.turn[actor.id].cover, '#d9b72b');
+        badge(ctx, z * g, actor.x + actor.size / 2, actor.y - 24/(z*g), '⛨ ' + state.table.fight.turn[actor.id].cover, '#d9b72b');
       ctx.restore();
     },
   };

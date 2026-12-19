@@ -425,6 +425,7 @@ export class MapView {
     this.c.height = Math.round(this.c.clientHeight * dpr);
     if (!this.fitted && this.state) { this.fit(); this.fitted = true; }
     if (this.focusPending && this.focusOwn()) this.focusPending = false;
+    this.tactics?.resize?.();
     this.dirty = true;
   }
 

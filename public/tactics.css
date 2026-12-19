@@ -10,7 +10,7 @@
   box-sizing: border-box;
   padding: 8px 9px 9px;
   color: var(--text);
-  font: 500 15px/1.2 'Barlow Condensed', system-ui, sans-serif;
+  font: 500 15px/1.2 'Field Barlow', system-ui, sans-serif;
   background:
     radial-gradient(circle at 9px 9px, #6b5a44 1.6px, transparent 2.2px),
     radial-gradient(circle at calc(100% - 9px) 9px, #6b5a44 1.6px, transparent 2.2px),
@@ -52,7 +52,7 @@
   overflow-wrap: anywhere;
 }
 .tx-name small {
-  font: 600 11px/1.2 'Barlow Condensed', sans-serif;
+  font: 600 11px/1.2 'Field Barlow', sans-serif;
   letter-spacing: 2px;
   text-transform: uppercase;
   text-shadow: none;
@@ -61,7 +61,7 @@
 .tx-stats { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tx-ap { display: flex; align-items: center; gap: 3px; }
 .tx-ap em {
-  font: 600 11px 'Barlow Condensed', sans-serif;
+  font: 600 11px 'Field Barlow', sans-serif;
   font-style: normal;
   letter-spacing: 1px;
   text-transform: uppercase;
@@ -128,7 +128,7 @@
   font: 17px 'Special Elite', monospace;
   color: #ffb08a;
 }
-.tx-target-name small { font: 500 14px 'Barlow Condensed', sans-serif; color: var(--muted); }
+.tx-target-name small { font: 500 14px 'Field Barlow', sans-serif; color: var(--muted); }
 .tx-strike {
   display: flex;
   flex-direction: column;
@@ -155,7 +155,7 @@
   display: flex;
   flex-direction: column;
   margin-right: auto;
-  font: 700 16px 'Barlow Condensed', sans-serif;
+  font: 700 16px 'Field Barlow', sans-serif;
   text-transform: uppercase;
   letter-spacing: 1px;
 }
@@ -210,7 +210,7 @@
   color: var(--text);
   background: none;
   border: 0;
-  font: 600 12px 'Barlow Condensed', sans-serif;
+  font: 600 12px 'Field Barlow', sans-serif;
   letter-spacing: 0.6px;
   text-transform: uppercase;
   white-space: nowrap;
@@ -234,7 +234,7 @@
   right: calc(50% - 30px);
   min-width: 16px;
   padding: 0 3px;
-  font: 700 10px/15px 'Barlow Condensed', sans-serif;
+  font: 700 10px/15px 'Field Barlow', sans-serif;
   color: #14110d;
   background: var(--text);
   border-radius: 3px;
@@ -387,7 +387,7 @@ header .tx-btn svg { width: 16px; height: 16px; }
 .battle-rail:not([hidden]) {
   position:absolute; z-index:6; top:10px; left:10px; display:flex;
   align-items:flex-start; max-width:calc(100% - 78px); gap:5px;
-  font:700 13px 'Barlow Condensed',sans-serif;
+  font:700 13px 'Field Barlow',sans-serif;
 }
 #game.mv-open .battle-rail { display:none }
 .battle-rail>div { display:flex; gap:4px; overflow:auto; scrollbar-width:thin }
@@ -414,7 +414,7 @@ header .tx-btn svg { width: 16px; height: 16px; }
 .battle-rail .spent { filter:grayscale(.85) brightness(.65) }
 .battle-weapon,.tx-readout {
   display:flex; align-items:center; gap:9px; color:#ddd6bf;
-  font:600 14px 'Barlow Condensed',sans-serif;
+  font:600 14px 'Field Barlow',sans-serif;
 }
 .battle-weapon { border-bottom:1px solid #ffffff1a; text-transform:uppercase }
 .battle-weapon b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
@@ -489,19 +489,146 @@ header .tx-btn svg { width: 16px; height: 16px; }
 }
 #tactics footer .tx-btn:nth-child(even) .tx-ico::before { background-position:10% 85% }
 #tactics footer .tx-btn:nth-child(3n) .tx-ico::before { background-position:85% 22% }
-#tactics svg.field-art {
-  stroke:none; fill:none; overflow:visible; width:24px; height:24px;
-  filter:drop-shadow(0 1px 1px #000b);
+@font-face {
+  font-family:'Field Barlow'; font-weight:500; font-display:swap;
+  src:url('/fonts/barlow/files/barlow-condensed-latin-500-normal.woff2') format('woff2');
 }
-#tactics footer .tx-btn:not(.wide) .tx-ico .field-art {
-  width:82%; height:82%; max-width:38px; max-height:38px;
+@font-face {
+  font-family:'Field Barlow'; font-weight:600 900; font-display:swap;
+  src:url('/fonts/barlow/files/barlow-condensed-latin-700-normal.woff2') format('woff2');
 }
-#tactics .tx-tag svg.field-art, #tactics header svg.field-art { width:17px; height:17px }
-#tactics .battle-weapon svg.field-art { width:104px; height:37px; flex:none }
+#mapwrap.tactical #mv-bar .mv-track { display:none }
+#mapwrap.tactical #mv-bar { background:none; border:none; padding:0; box-shadow:none; margin-left:auto }
+#mapwrap.tactical #map-status { justify-content:flex-end }
+#mapwrap.tactical .sector-badge { display:none }
+#mapwrap.tactical #mv-bar button {
+  background:#101115ed; color:#ffc16a; border:1px solid #a47742;
+  font:700 15px 'Field Barlow',sans-serif; text-transform:uppercase; border-radius:1px;
+}
+#mapwrap.tactical .tools { filter:grayscale(.85); opacity:.74 }
+#mapwrap.tactical .tools:hover { opacity:1; filter:none }
+.battle-rail button>svg { width:100%; height:53px; background:radial-gradient(#49332a,#171317) }
+#tactics {
+  --text:#f2edde; --muted:#c0bdb4;
+  border:1px solid #524d43; border-top:2px solid #b88950;
+  background:linear-gradient(105deg,#131417f7,#0a0a0ef2);
+  box-shadow:0 6px 24px #000b,inset 0 1px #ffffff18;
+  padding:7px 12px 8px; width:min(620px,calc(100% - 12px));
+  border-radius:0;
+}
+#tactics header { border-bottom:1px solid #ccc5ac45; padding:0 0 5px }
+#tactics .tx-name {
+  font:700 18px/1.1 'Field Barlow',sans-serif;
+  text-shadow:none; color:#fff5da; text-transform:uppercase;
+  flex-direction:row; align-items:center; gap:9px;
+}
+#tactics .tx-name small { color:#ffb34e; letter-spacing:1px }
+#tactics .tx-pip.hp.on { background:#93ad4a; border-color:#b1bf62 }
 #tactics .battle-weapon {
-  background:linear-gradient(90deg,#090e12ab,transparent 65%);
-  padding-inline:5px; box-shadow:inset 2px 0 #bd713d;
+  background:linear-gradient(100deg,#050508aa,transparent); padding:0 6px;
+  color:#e4e0d7; gap:10px; height:48px;
 }
+#tactics .battle-weapon b { letter-spacing:1px; color:#f8eedb; font-size:16px }
+#tactics .battle-weapon strong { margin-left:auto }
+.weapon-print { position:relative; flex:none; width:86px; height:100%; display:flex; align-items:end; justify-content:center; gap:3px }
+#tactics .battle-weapon .weapon-print img {
+  width:100%; height:100%; position:absolute; inset:0; object-fit:contain;
+  transform:rotate(22deg) scale(1.37);
+  filter:contrast(1.08) brightness(1.2) drop-shadow(0 2px 3px #000);
+}
+#tactics .weapon-print.echo { color:#9cefeb; filter:drop-shadow(0 0 3px #31becd) }
+#tactics .weapon-print.rift { color:#d5a4ff; filter:drop-shadow(0 0 3px #965ce7) }
+.weapon-print i { height:3px; width:10px; background:currentColor; z-index:1 }
+#tactics .tx-target { margin:3px 0; gap:4px }
+#tactics .tx-target-name { font:700 16px 'Field Barlow',sans-serif; text-transform:uppercase; color:#ff9367 }
+#tactics .tx-target-name small { text-transform:none }
+#tactics .tx-strike { background:#121318; padding:5px 8px; min-height:50px; border-radius:0; gap:4px; border-left-width:3px }
+#tactics .tx-strike-head b { font:700 28px/1 'Field Barlow',sans-serif; color:#fff4db }
+#tactics .tx-strike-head>span { flex-direction:row; align-items:baseline; gap:6px }
+#tactics .tx-strike-head small { letter-spacing:0 }
+#tactics .tx-die { width:10px; height:10px; border-radius:1px }
+#tactics .tx-die:after { inset:3px }
+#tactics .tx-readout { padding:1px 0 4px; color:#c9c4b8; font-weight:500 }
+#tactics .order-print {
+  display:block; width:24px; height:24px; flex:none;
+  background:url('/art/orders.webp') no-repeat 0 0/400% 400%;
+  mix-blend-mode:screen; filter:brightness(1.15);
+}
+#tactics header .order-print { width:16px; height:16px }
+#tactics footer { justify-content:center; gap:5px }
+#tactics footer .tx-btn:not(.wide) {
+  color:#eee7d9; max-width:76px; gap:2px; padding:0; font-size:13px;
+}
+#tactics footer .tx-btn:not(.wide) .tx-ico {
+  transform:none; width:54px; height:54px; border-radius:0;
+  background:#0b0b0e; border:1px solid #77736b;
+  box-shadow:inset 0 0 0 2px #151416,0 2px 4px #0008;
+}
+#tactics footer .tx-btn:not(.wide) .order-print { width:44px; height:44px }
+#tactics footer .tx-btn:not(.wide).end .tx-ico { border-color:#ba7846 }
+#tactics footer .tx-btn:not(.wide):is(:hover,:focus-visible):enabled .tx-ico,
+#tactics:has(.tx-target) footer .tx-btn[data-order=target] .tx-ico {
+  background:#392612; border-color:#ffa632;
+  box-shadow:inset 0 0 0 2px #f69722,0 0 10px #e9912240;
+}
+#tactics .tx-strike:enabled:is(:hover,:focus-visible) { background:#382510; border-color:#ffae3c }
+#tactics footer .tx-btn.wide { background:#242224; color:#fff3d4; border:1px solid #a28764; border-radius:0 }
+#tactics footer .tx-btn.wide.on { background:#984e0b; border-color:#ffbc53 }
+#tactics footer .tx-btn.wide.end { background:#873a23 }
+#tactics footer .tx-btn.wide:disabled { color:#b6b0a7; background:#141416; border-color:#504941 }
+#tactics footer .tx-btn:not(.wide) kbd { right:0; top:0; background:#09090bf5; color:#fee5b8; box-shadow:none }
 @container(max-width:520px) {
-  #tactics .battle-weapon svg.field-art { width:70px; height:28px }
+  #tactics footer .tx-btn:not(.wide) { min-width:36px; font-size:11px; letter-spacing:0 }
+  #tactics footer .tx-btn:not(.wide) .tx-ico { width:36px; height:36px }
+  #tactics footer .tx-btn:not(.wide) .order-print { width:31px; height:31px }
+  #tactics footer .tx-btn:not(.wide) kbd { display:none }
+  #tactics .battle-weapon { height:38px; gap:6px }
+  #tactics .battle-weapon b { font-size:13px; letter-spacing:0 }
+  #tactics .weapon-print { width:58px }
+  #tactics .tx-strike-head>span { flex-direction:column; gap:0 }
+  #tactics .tx-strike-head small { display:none }
+  #tactics .tx-strike { padding:3px 5px; gap:2px }
+  #tactics .tx-name { font-size:16px }
+  #tactics .tx-hint { font-size:13px; gap:4px 6px }
+}
+@media(max-width:640px),(max-height:500px){
+  .battle-rail button>svg { height:37px }
+  #tactics { padding:6px }
+}
+@media(max-height:500px) {
+  #tactics { width:min(430px,60%) }
+}
+
+/* The character shortcut must clear the portraits on touch screens. */
+#mapwrap.tactical #cm-fab {
+  top:65px; left:auto; right:10px; padding:2px; font-size:0; gap:0;
+  border:1px solid #82755d; background:#131417;
+}
+#mapwrap.tactical #cm-fab .av-sm { width:32px; height:32px }
+@media (min-width:641px) and (min-height:501px) {
+  #mapwrap.tactical #cm-fab { top:105px }
+}
+@media (max-height:500px) and (min-width:821px) and (max-width:1024px) {
+  #game:has(#mapwrap.tactical) .brand { display:none }
+}
+@media (max-height:500px) {
+  #mapwrap.tactical #cm-fab { left:min(38%,205px); top:6px; right:auto }
+  #mapwrap.tactical .battle-rail { max-width:min(36%,195px) }
+  #mapwrap.tactical #tactics { width:clamp(288px,52%,385px); max-height:calc(100% - 58px) }
+  #tactics header { display:flex; flex-wrap:wrap; gap:3px 6px; padding:0 0 2px }
+  #tactics .tx-stats { order:3; flex-basis:100% }
+  #tactics .tx-name { font-size:14px; white-space:nowrap; overflow:hidden }
+  #tactics .battle-weapon { height:30px }
+  #tactics .tx-target { margin:2px 0 }
+  #tactics .tx-strike { min-height:40px }
+  #tactics .tx-strike-head b { font-size:20px }
+  #tactics .tx-hint { font-size:13px; margin:4px 0 }
+}
+@container(max-width:335px) {
+  #tactics footer:has(> :nth-child(7)) { gap:1px }
+  #tactics footer .tx-btn:not(.wide) { min-width:32px; font-size:10px }
+  #tactics .tx-lbl[data-short] { font-size:0 }
+  #tactics .tx-lbl[data-short]::after { content:attr(data-short); font-size:10px }
+  #tactics footer .tx-btn:not(.wide) .tx-ico { width:31px; height:32px }
+  #tactics footer .tx-btn:not(.wide) .order-print { width:28px; height:28px }
 }

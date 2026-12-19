@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { relics } from '../public/relics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GEAR, ARTIFACTS, RECIPES } from '../items.js';
@@ -5,16 +7,19 @@ import { combatIcon, weaponArt } from '../public/field-art.js';
 import { atmosphere, debris, muzzleLight } from '../public/battle-light.js';
 
 test('each combat weapon and command has a distinct illustration', () => {
-  const keys = new Set([...GEAR,...ARTIFACTS,...RECIPES.map(r=>({...r.item,key:r.key}))]
+  const keys = new Set([...GEAR,...ARTIFACTS,...relics,...RECIPES.map(r=>({...r.item,key:r.key}))]
     .filter(i=>['shoot','fight'].includes(i.skill)).map(i=>i.key));
   const images = [...keys].map(key=>{
-    const svg=weaponArt(key);
-    assert.match(svg,/^<svg/,key);
-    return svg;
+    const markup=weaponArt(key);
+    const src = markup.match(/src="([^"]+)"/)?.[1];
+    assert.ok(src && existsSync(new URL('../public'+src,import.meta.url)),key);
+    return markup;
   });
   assert.equal(new Set(images).size,keys.size);
   assert.equal(weaponArt('unknown'),'');
   const actions='move guard target aim ready stand cover fight shoot more next focus cancel mutate'.split(' ');
+  assert.ok(existsSync(new URL('../public/art/orders.webp', import.meta.url)));
+  assert.ok(actions.every(combatIcon));
   assert.equal(new Set(actions.map(combatIcon)).size,actions.length);
 });
 

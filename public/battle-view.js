@@ -1,3 +1,4 @@
+import { iconSvg } from './tokens.js';
 import { weaponArt } from './field-art.js';
 import { portraitUrl } from './portraits.js';
 import { itemIconSvg } from './item-icons.js';
@@ -31,15 +32,14 @@ export function battleView(view, dock, escape) {
     if (!view.cam || !a || !b || !view.c.clientWidth) return;
     if (a !== b) home ||= {...view.cam};
     else home = null;
-    const w = view.c.clientWidth, h = view.c.clientHeight - dock.offsetHeight - 20;
-    if (h < 120) {
-      glide({...view.cam,x:w*.2-(a.x+a.size/2)*view.cam.z*view.g,y:view.c.clientHeight*.55-(a.y+a.size/2)*view.cam.z*view.g});
-      return;
-    }
+    const side = matchMedia('(max-height:500px)').matches;
+    const w = view.c.clientWidth - (side ? dock.offsetWidth + 6 : 0);
+    const h = view.c.clientHeight - (side ? 0 : dock.offsetHeight + 20);
+    const inset = side ? 46 : 0;
     const z = Math.max(.22, Math.min(a === b ? Math.max(.75,view.cam.z) : Math.max(1.15, view.cam.z),
-      w / ((Math.abs(a.x-b.x)+4)*view.g), h / ((Math.abs(a.y-b.y)+4)*view.g)));
+      (w-inset) / ((Math.abs(a.x-b.x)+3)*view.g), h / ((Math.abs(a.y-b.y)+4)*view.g)));
     const u = z * view.g;
-    glide({z, x:w/2 - (a.x+b.x+(a.size+b.size)/2)*u/2,
+    glide({z, x:(w+inset)/2 - (a.x+b.x+(a.size+b.size)/2)*u/2,
       y:h/2+32 - (a.y+b.y+(a.size+b.size)/2)*u/2});
   }
   function restore() {
@@ -64,16 +64,19 @@ export function battleView(view, dock, escape) {
     rail.innerHTML = '<div>'+units.map((t,i) => {
       const s = sheet(t), b = fight.turn[t.id], name = escape(t.label || s?.name || 'Mutante');
       const hp = s?.attrs && Math.max(0,s.attrs.str-s.dmg.str);
-      const art = s?.avatar || (s?.role && portraitUrl(s.role));
+      const art = s?.avatar || t.img || (s?.role && portraitUrl(s.role));
       return `<button data-unit="${i}" title="${name}" class="${fight.active===t.id?'current':b.acted?'spent':''}">
-        ${art ? '<img alt="" src="'+escape(art)+'">' : '<strong>'+escape((t.label || s?.name || '?').slice(0,2))+'</strong>'}
-        <small>${name}</small>
+        ${art ? '<img alt="" src="'+escape(art)+'">' : iconSvg(t.icon,52) || '<strong>'+escape((t.label || s?.name || '?').slice(0,2))+'</strong>'}
+        <small>${escape((t.label || s?.name || 'Mutante').split(' ')[0])}</small>
         ${hp != null ? '<meter min="0" max="'+s.attrs.str+'" value="'+hp+'"></meter>' : ''}
         <span>${b.action?'◆':'◇'} ${b.moves?'◆':'◇'}</span></button>`;
     }).join('')+'</div><button title="Velocidade das animações">'+speed+'×</button>';
     if (actor && key !== last) {
       last = key;
-      if (actor.owner === S.me || S.isGM) frame(actor);
+      if (actor.owner === S.me || S.isGM) {
+        // Measure the new turn dock after its contents have been laid out.
+        queueMicrotask(() => { if (state === S && last === key) frame(actor); });
+      }
       else restore();
     }
   }
@@ -86,7 +89,7 @@ export function battleView(view, dock, escape) {
       const p = view.glidePos?.(t.id) || t;
       const max = s.attrs.str, hp = Math.max(0,max-s.dmg.str);
       ctx.save();
-      ctx.translate((p.x+t.size/2)*g,(p.y+t.size)*g);
+      ctx.translate((p.x+t.size/2)*g,p.y*g);
       ctx.scale(1/z,1/z);
       const w = Math.min(50,z*g*t.size);
       ctx.fillStyle = '#101419';
