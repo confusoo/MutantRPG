@@ -53,7 +53,7 @@ export class MapView {
     canvas.addEventListener('pointermove', (e) => this.move(e));
     canvas.addEventListener('pointerup', (e) => this.up(e));
     canvas.addEventListener('pointercancel', (e) => this.up(e));
-    canvas.addEventListener('pointerleave', () => { if (this.hover) { this.hover = null; this.dirty = true; } });
+    canvas.addEventListener('pointerleave', () => { this.tactics?.hover(null); if (this.hover) { this.hover = null; this.dirty = true; } });
     canvas.addEventListener('dblclick', (e) => {
       const w = this.toWorld(e);
       this.api.ping(w.x / this.g, w.y / this.g);
@@ -76,7 +76,7 @@ export class MapView {
       frameStart = undefined;
       const flicker = (this.night || this.animSeen) && !this.reducedMotion.matches && now - this.lastLight >= interval && canvas.clientWidth;
       this.walker.tick(now);
-      this.chaseCam(now);
+      if (!this.tactics?.tick?.(now)) this.chaseCam(now);
       if (this.glides.size || this.fx.busy || this.vehicles?.busy) this.dirty = true;
       // the Saurians' idle loop: breathing, tail, blink, tongue
       if (this.state && !this.reducedMotion.matches && now - (this.saurAt || 0) > 100) {
@@ -127,7 +127,15 @@ export class MapView {
       if (!own && old && (old.x !== t.x || old.y !== t.y) && Math.max(Math.abs(old.x - t.x), Math.abs(old.y - t.y)) <= 1)
         this.glideFrom(t.id, old.x, old.y, performance.now(),
           stepMs(t, state.tokens) * (!t.veh && !t.ride && !state.table?.fight ? Math.hypot(t.x-old.x,t.y-old.y) : 1));
-      else if (!own && old && (old.x !== t.x || old.y !== t.y)) this.glides.delete(t.id);
+      else if (!own && old && (old.x !== t.x || old.y !== t.y)) {
+        this.glides.delete(t.id);
+        const route = state.table?.fight && !this.reducedMotion.matches &&
+          state.sector?.id === prevState?.sector?.id && this.tactics?.route?.(old,t);
+        if (route?.length > 1) {
+          this.glideFrom(t.id,old.x,old.y,performance.now(),route.length>3 ? 100 : 145);
+          this.glides.get(t.id).route = route;
+        }
+      }
     }
     // my own floor changed under me (stairs, a door): fade the new place in
     const lvl = (st) => st?.sector ? `${st.sector.id}:${st.sector.floors?.[st.sector.floor]?.level ?? 0}` : '';
@@ -233,7 +241,7 @@ export class MapView {
     this.strides.set(id, n);
     const tk = this.state?.tokens.find((x) => x.id === id);
     // vehicles (and whoever rides in them) cover a square faster than feet
-    const ms = duration || stepMs(tk, this.state?.tokens);
+    const ms = (duration || stepMs(tk, this.state?.tokens)) / (this.state?.table?.fight ? this.battleSpeed || 1 : 1);
     this.glides.set(id, { fx, fy, start: now, n, ms });
     this.dirty = true;
     if (tk?.veh) this.vehicles?.moved(tk);
@@ -246,6 +254,14 @@ export class MapView {
     const g = this.glides.get(id), t = this.state?.tokens.find((x) => x.id === id);
     if (!g || !t) return null;
     const ms = g.ms || STEP_MS;
+    if (g.route) {
+      const elapsed = Math.max(0,(now-g.start)/ms);
+      const i = Math.floor(elapsed);
+      if (i >= g.route.length-1) { this.glides.delete(id); return null; }
+      const [x,y] = g.route[i], [a,b] = g.route[i+1], k = elapsed-i;
+      if (i && g.step !== i) { g.step=i; stepSound(t.owner!==this.state.me); }
+      return {x:x+(a-x)*k,y:y+(b-y)*k,k,n:g.n+i};
+    }
     const k = Math.min(1, (now - g.start) / ms);
     if (k >= 1 && now - g.start > ms + 90) {
       this.glides.delete(id);

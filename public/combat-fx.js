@@ -81,12 +81,14 @@ export class CombatFx {
     const sx = x * v.g * v.cam.z + v.cam.x;
     return (sx / Math.max(1, v.c.clientWidth)) * 2 - 1;
   }
+  get pace() { return this.view.state?.table?.fight ? this.view.battleSpeed || 1 : 1; }
+  later(fn,ms) { setTimeout(fn,ms/this.pace); }
   add(dur, draw, delay = 0) {
-    this.items.push({ start: performance.now() + delay, dur, draw });
+    this.items.push({ start: performance.now() + delay/this.pace, dur: dur/this.pace, draw });
     this.view.dirty = true;
   }
   move(id, dur, fn, delay = 0) {
-    this.moves.push({ id, start: performance.now() + delay, dur, fn });
+    this.moves.push({ id, start: performance.now() + delay/this.pace, dur: dur/this.pace, fn });
     this.view.dirty = true;
   }
 
@@ -154,9 +156,9 @@ export class CombatFx {
         const p = k < 0.22 ? -0.14 * ease.out(k / 0.22) : k < 0.42 ? -0.14 + 0.62 * ease.in((k - 0.22) / 0.2) : 0.48 * (1 - ease.inOut((k - 0.42) / 0.58));
         return { dx: ux * p, dy: uy * p };
       });
-      if (ram) setTimeout(() => sfx('backfire', panA), 60);
-      else setTimeout(() => sfx('swing', panA), 120);
-      if (ram && last.hit) setTimeout(() => sfx('crash', panD), 260);
+      if (ram) this.later(() => sfx('backfire', panA), 60);
+      else this.later(() => sfx('swing', panA), 120);
+      if (ram && last.hit) this.later(() => sfx('crash', panD), 260);
       if (!ram) this.add(260, (ctx, k) => this.slash(ctx, D, ux, uy, k, tool?.key), 230);
       this.impact(last, D, ux, uy, hit, dmg, 280, panD);
     } else {
@@ -179,7 +181,7 @@ export class CombatFx {
   }
   impact(last, D, ux, uy, hit, dmg, at, pan) {
     if (hit) {
-      setTimeout(() => sfx(dmg ? 'hit' : 'block', pan, Math.min(1.5, 0.7 + dmg * 0.25)), at);
+      this.later(() => sfx(dmg ? 'hit' : 'block', pan, Math.min(1.5, 0.7 + dmg * 0.25)), at);
       // knocked back and shaking, with a red flash
       this.move(last.to, 420, (k) => {
         const p = 0.22 * Math.sin(Math.PI * Math.min(1, k * 1.6)) * (1 - k);
@@ -188,7 +190,7 @@ export class CombatFx {
       }, at);
       this.add(360, (ctx, k) => this.sparks(ctx, D, ux, uy, k, dmg ? '#ff5a3c' : '#e8dcc4'), at);
     } else {
-      setTimeout(() => sfx('miss', pan), at);
+      this.later(() => sfx('miss', pan), at);
       // dodges to the side
       this.move(last.to, 380, (k) => {
         const p = 0.3 * Math.sin(Math.PI * k);
@@ -201,7 +203,7 @@ export class CombatFx {
     const sheet = D.t.owner ? s.sheets?.[D.t.owner] : s.table?.npc?.[D.t.id];
     const out = sheet?.attrs ? Object.keys(sheet.attrs).some((k) => sheet.attrs[k] > 0 && sheet.attrs[k] <= sheet.dmg[k]) : sheet?.status === 'Acabado';
     if (hit && dmg && out) {
-      setTimeout(() => sfx('down'), at + 250);
+      this.later(() => sfx('down'), at + 250);
       this.move(last.to, 700, (k) => ({ tilt: ease.out(k) * 0.35, alpha: 1 - 0.3 * k }), at + 200);
     }
   }
@@ -322,7 +324,7 @@ export class CombatFx {
       this.add(500, (ctx, k) => this.ring(ctx, A.x, A.y + 0.3 * A.s, 0.2 + k * 0.6 * A.s, color, k));
     }
     if (fx.mis) {
-      setTimeout(() => sfx('mishap'), 500);
+      this.later(() => sfx('mishap'), 500);
       this.move(fx.token, 600, (k) => ({ dx: Math.sin(k * 80) * 0.04 * (1 - k), alpha: k < 0.5 && Math.floor(k * 20) % 2 ? 0.4 : 1 }), 400);
     }
     const tgt = T || A;
@@ -340,7 +342,7 @@ export class CombatFx {
       },
       land: () => {
         this.move(fx.token, 450, (k) => ({ lift: FLY * (1 - ease.in(k)) }));
-        setTimeout(() => sfx('landing'), 380);
+        this.later(() => sfx('landing'), 380);
         this.add(500, (ctx, k) => this.ring(ctx, A.x, A.y + 0.4 * A.s, 0.2 + k * 0.6, '#cbb98a', k, 2), 380);
       },
       end: () => this.move(fx.token, 400, (k) => ({ alpha: 0.4 + 0.6 * k })),
@@ -349,7 +351,7 @@ export class CombatFx {
       },
       jump: () => {
         this.move(fx.token, 700, (k) => ({ lift: Math.sin(Math.PI * k) * 1.1, dx: 0 }));
-        setTimeout(() => sfx('landing'), 650);
+        this.later(() => sfx('landing'), 650);
         this.add(500, (ctx, k) => this.ring(ctx, A.x, A.y + 0.4 * A.s, 0.2 + k * 0.7, '#5ac85a', k, 2), 650);
       },
       dash: () => {

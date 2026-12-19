@@ -348,3 +348,125 @@ header .tx-btn svg { width: 16px; height: 16px; }
 @media (max-width: 520px) {
   #tactics footer:has(> :nth-child(7)) { display: grid; grid-template-columns: repeat(4, 1fr); }
 }
+
+/* Painel de ordens e cores do alcance no mapa */
+#tactics .tx-key.man { background: #57cad54d; border-color: #86e6f4; }
+#tactics .tx-key.flee { background: #ff653744; border: 1px solid #ff8559; }
+#tactics footer .tx-btn:not(.wide) .tx-ico {
+  border-radius: 3px;
+  transform: skewX(-5deg);
+  border-width: 1px;
+  box-shadow: inset 0 -3px #0006, 0 2px 4px #0008;
+}
+#tactics footer .tx-btn:not(.wide) svg { transform: skewX(5deg); }
+#tactics footer .tx-btn:not(:disabled):is(:hover,:focus-visible) .tx-ico {
+  color: #14110d;
+  background: #ffcc65;
+  border-color: #fff1c8;
+}
+#tactics footer .tx-btn.wide.on {
+  background: #86e6f4;
+  color: #102124;
+  border-color: #b7f4ff;
+}
+
+/* Ferro escurecido, bordas de latão e marcadores de iniciativa */
+#tactics {
+  --field-gold:#ffb042;
+  border:1px solid #82755d;
+  border-top:2px solid var(--field-gold);
+  background:linear-gradient(112deg,#78512d38,transparent 28%),
+    repeating-linear-gradient(130deg,#ffffff04 0 1px,transparent 1px 5px),
+    linear-gradient(#1b2022f7,#0d1013fa);
+  box-shadow:0 6px 26px #000b,inset 0 0 0 3px #111416;
+  border-radius:3px;
+  max-height:65%;
+  overflow:auto;
+  scrollbar-width:thin;
+}
+.battle-rail:not([hidden]) {
+  position:absolute; z-index:6; top:10px; left:10px; display:flex;
+  align-items:flex-start; max-width:calc(100% - 78px); gap:5px;
+  font:700 13px 'Barlow Condensed',sans-serif;
+}
+#game.mv-open .battle-rail { display:none }
+.battle-rail>div { display:flex; gap:4px; overflow:auto; scrollbar-width:thin }
+.battle-rail button {
+  position:relative; flex:none; width:60px; padding:2px; color:#ece6ce;
+  background:#101518ed; border:1px solid #756c57; border-radius:2px;
+  font:inherit; cursor:pointer; display:grid; overflow:hidden;
+}
+.battle-rail>button { width:36px; padding:7px 0; color:#ffc565 }
+.battle-rail button.current,.battle-rail button:hover {
+  border-color:#ffb042; box-shadow:inset 0 0 0 1px #ffb042; color:#ffca76;
+}
+.battle-rail img,.battle-rail strong {
+  width:100%; height:53px; object-fit:cover; object-position:50% 24%;
+  background:linear-gradient(145deg,#544a38,#15191a); line-height:38px;
+}
+.battle-rail small {
+  margin-top:-17px; background:linear-gradient(transparent,#080c0e 60%);
+  z-index:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  text-shadow:0 1px 3px black; line-height:17px;
+}
+.battle-rail meter { width:100%; height:9px; accent-color:#a1bb51 }
+.battle-rail span { font-size:10px; letter-spacing:2px }
+.battle-rail .spent { filter:grayscale(.85) brightness(.65) }
+.battle-weapon,.tx-readout {
+  display:flex; align-items:center; gap:9px; color:#ddd6bf;
+  font:600 14px 'Barlow Condensed',sans-serif;
+}
+.battle-weapon { border-bottom:1px solid #ffffff1a; text-transform:uppercase }
+.battle-weapon b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.battle-weapon strong { margin-left:auto; color:#ffbe61 }
+.battle-weapon span,.battle-weapon strong { flex:none }
+#tactics .battle-weapon :is(svg,img) { width:42px; height:34px; object-fit:contain; stroke:none; filter:drop-shadow(1px 2px 2px #000) }
+.tx-readout { padding:2px 0 6px; color:#cfc4a9; font-size:13px }
+#tactics .tx-key.man { background:#fff7dc20; border-color:#fff1cc }
+#tactics .tx-key.act { background:#ffb53724; border-color:#ffa535 }
+#tactics footer .tx-btn.wide.on { background:#f6dfac; border-color:#fff1cc; border-radius:3px }
+#tactics footer .tx-btn:not(.wide,.end,.guard,.ghost) .tx-ico {
+  background:linear-gradient(140deg,#414747,#181c1d 52%,#282829);
+  border-color:#918671; color:#efe5cc;
+}
+#tactics footer .tx-btn:not(.wide):is(:hover,:focus-visible):enabled .tx-ico,
+#tactics:has(.tx-target) [data-order=target] .tx-ico {
+  box-shadow:inset 0 0 0 2px #ffb042,0 0 10px #f6a32966;
+}
+#tactics footer .tx-btn svg { stroke-width:1.55; filter:drop-shadow(1px 2px 1px #0007) }
+#tactics .tx-btn kbd { background:#101518; color:#ffe5ad }
+#tx-banner.show { animation-duration:.68s }
+@media (max-width:640px),(max-height:500px) {
+  .battle-rail:not([hidden]) { top:5px; left:5px; max-width:65% }
+  .battle-rail>div button { width:43px }
+  .battle-rail img,.battle-rail strong { height:37px }
+  .battle-rail small { font-size:9px }
+  .battle-weapon,.tx-readout { font-size:12px; gap:5px }
+  #tactics .battle-weapon :is(svg,img) { height:25px; width:32px }
+}
+@media (max-height:500px) {
+  #tactics { max-height:88% }
+  .battle-rail:not([hidden]) { max-width:34% }
+}
+#mapwrap.tactical .tools { top:105px; max-height:max(46px,calc(100% - 385px)); overflow:auto; grid-auto-flow:row; grid-template-columns:44px; grid-auto-rows:44px; touch-action:pan-y }
+#mapwrap.tactical .battle-rail { max-width:min(48%,440px); touch-action:pan-x }
+#mapwrap.tactical #map-controls { left:51% }
+@media(max-width:640px),(max-height:500px){
+  #mapwrap.tactical .tools { top:79px }
+  #mapwrap.tactical .battle-rail { max-width:49% }
+}
+#tactics { container-type:inline-size }
+#tactics .tx-target { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#tactics .tx-strike-head>span { min-width:0; overflow-wrap:anywhere }
+@container (max-width:520px) {
+  #tactics footer:has(> :nth-child(7)) {
+    display:flex; gap:2px; overflow-x:auto; touch-action:pan-x; scrollbar-width:thin;
+  }
+  #tactics footer .tx-btn:not(.wide) { min-width:39px; gap:2px; font-size:10px }
+  #tactics footer .tx-ico { width:32px; height:32px }
+  #tactics footer .tx-btn.wide .tx-ico { width:auto }
+  #tactics .tx-target { margin:3px 0; gap:3px }
+  #tactics .tx-strike { padding:3px 5px; gap:2px; min-height:46px }
+  #tactics .tx-target-name { font-size:14px; overflow-wrap:anywhere }
+  #tactics .tx-readout { font-size:11px; padding:1px 0 }
+}

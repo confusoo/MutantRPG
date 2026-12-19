@@ -1,0 +1,122 @@
+import { portraitUrl } from './portraits.js';
+import { itemIconSvg } from './item-icons.js';
+
+export function battleView(view, dock, escape) {
+  const rail = document.createElement('div');
+  rail.className = 'battle-rail';
+  rail.dataset.noi18n = '';
+  view.c.parentElement.append(rail);
+  let speed = 1, tween, home, units = [], last, state;
+  let timer, loss;
+  const cancel = () => { clearTimeout(timer); home = tween = null; };
+  function impact(result) {
+    if (result.damage && !view.reducedMotion?.matches) loss = { id:result.to, amount:result.damage, start:performance.now(), duration:780/speed };
+    clearTimeout(timer);
+    timer = setTimeout(restore,560/speed);
+  }
+  view.c.addEventListener('wheel', cancel, { passive: true });
+  view.c.addEventListener('pointermove', ev => { if (ev.buttons) cancel(); });
+  function glide(to) {
+    if (!view.cam) return;
+    if (view.reducedMotion?.matches) {
+      Object.assign(view.cam, to);
+      view.dirty = true;
+      return;
+    }
+    tween = { from: {...view.cam}, to, start: performance.now(), ms: 320 / speed };
+  }
+  function frame(a, b = a) {
+    clearTimeout(timer);
+    if (!view.cam || !a || !b || !view.c.clientWidth) return;
+    if (a !== b) home ||= {...view.cam};
+    else home = null;
+    const w = view.c.clientWidth, h = view.c.clientHeight - dock.offsetHeight - 20;
+    if (h < 120) {
+      glide({...view.cam,x:w*.2-(a.x+a.size/2)*view.cam.z*view.g,y:view.c.clientHeight*.55-(a.y+a.size/2)*view.cam.z*view.g});
+      return;
+    }
+    const z = Math.max(.22, Math.min(a === b ? Math.max(.75,view.cam.z) : Math.max(1.15, view.cam.z),
+      w / ((Math.abs(a.x-b.x)+4)*view.g), h / ((Math.abs(a.y-b.y)+4)*view.g)));
+    const u = z * view.g;
+    glide({z, x:w/2 - (a.x+b.x+(a.size+b.size)/2)*u/2,
+      y:h/2+32 - (a.y+b.y+(a.size+b.size)/2)*u/2});
+  }
+  function restore() {
+    if (home) glide(home);
+    home = null;
+  }
+  rail.onclick = ev => {
+    const btn = ev.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.unit !== undefined) return frame(units[btn.dataset.unit]);
+    speed = speed === 1 ? 2 : 1;
+    btn.textContent = speed+'×';
+    view.battleSpeed = speed;
+  };
+  function update(S, actor, sheet, key) {
+    state = S;
+    const fight = S.table.fight;
+    rail.hidden = !fight;
+    if (!fight) { loss=null; cancel(); last = null; rail.replaceChildren(); return; }
+    const visible = S.tokens.filter(t => !t.hidden && fight.turn[t.id]);
+    units = (S.campaign.init.list?.length ? S.campaign.init.list : visible).map(i => visible.find(t => t.id === i.id)).filter(Boolean);
+    rail.innerHTML = '<div>'+units.map((t,i) => {
+      const s = sheet(t), b = fight.turn[t.id], name = escape(t.label || s?.name || 'Mutante');
+      const hp = s?.attrs && Math.max(0,s.attrs.str-s.dmg.str);
+      const art = s?.avatar || (s?.role && portraitUrl(s.role));
+      return `<button data-unit="${i}" title="${name}" class="${fight.active===t.id?'current':b.acted?'spent':''}">
+        ${art ? '<img alt="" src="'+escape(art)+'">' : '<strong>'+escape((t.label || s?.name || '?').slice(0,2))+'</strong>'}
+        <small>${name}</small>
+        ${hp != null ? '<meter min="0" max="'+s.attrs.str+'" value="'+hp+'"></meter>' : ''}
+        <span>${b.action?'◆':'◇'} ${b.moves?'◆':'◇'}</span></button>`;
+    }).join('')+'</div><button title="Velocidade das animações">'+speed+'×</button>';
+    if (actor && key !== last) {
+      last = key;
+      if (actor.owner === S.me || S.isGM) frame(actor);
+      else restore();
+    }
+  }
+  function health(ctx,g,z) {
+    const f = state?.table.fight;
+    if (!f || z*g < 24) return;
+    for (const t of units) {
+      const s = t.owner ? state.sheets[t.owner] : state.table.npc[t.id];
+      if (!s?.attrs || (t.owner !== state.me && view.underRoof?.(t.x+t.size/2,t.y+t.size/2))) continue;
+      const p = view.glidePos?.(t.id) || t;
+      const max = s.attrs.str, hp = Math.max(0,max-s.dmg.str);
+      ctx.save();
+      ctx.translate((p.x+t.size/2)*g,(p.y+t.size)*g);
+      ctx.scale(1/z,1/z);
+      const w = Math.min(50,z*g*t.size);
+      ctx.fillStyle = '#101419';
+      ctx.fillRect(-w/2-2,-6,w+4,8);
+      for (let i=0;i<max;i++) {
+        const fading = loss?.id===t.id && i>=hp && i<hp+loss.amount;
+        ctx.fillStyle = fading ? '#ffcc75' : i>=hp?'#393538':t.owner?'#acc55b':'#e46047';
+        ctx.globalAlpha = fading ? Math.min(1,Math.max(0,2*(1-(performance.now()-loss.start)/loss.duration))) : 1;
+        ctx.fillRect(-w/2+i*w/max,-4,Math.max(1,w/max-1),4);
+      }
+      ctx.restore();
+    }
+  }
+  function tick(now) {
+    if (loss) {
+      view.dirty=true;
+      if (now-loss.start >= loss.duration) loss=null;
+    }
+    if (!tween) return false;
+    const k = Math.min(1,Math.max(0,(now-tween.start)/tween.ms));
+    for (const a of ['x','y','z']) view.cam[a] = tween.from[a]+(tween.to[a]-tween.from[a])*k*k*(3-2*k);
+    if (k===1) tween=null;
+    view.dirty=true;
+    return true;
+  }
+  return {update,frame,restore,health,tick,impact};
+}
+
+export function weaponStrip(s,b,gun,escape) {
+  if (!gun) return '';
+  const ammo = gun.ammo ? s.res.bullets : gun.key==='flamer' ? s.res.booze : gun.doses;
+  return `<div class="battle-weapon">${itemIconSvg(gun,42)}<b>${escape(gun.pt || gun.name || 'Arma')}</b>
+    <span>Dano ${gun.dmg || 1}</span><strong>${b.reload[gun.id]?'Recarregar':ammo!=null?'Reserva '+ammo:'Pronta'}</strong></div>`;
+}
