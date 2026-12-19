@@ -11,7 +11,7 @@ import { chimneyOf, bulbs, clothes, arkMasks } from './ark-art.js';
 
 const hash = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 997;
 
-export function arkAnim(sec, cols) {
+export function arkAnim(sec, cols, objects) {
   const tiles = sec?.tiles || '';
   const rows = Math.floor(tiles.length / cols);
   if (!sec?.camp || !sceneOn(cols, rows)) return null;
@@ -130,7 +130,7 @@ export function arkAnim(sec, cols) {
     ctx.restore();
     return n;
   };
-  return { count, draw, masks:[...arkMasks(tiles,cols),...washing] };
+  return { count, draw, masks:[...arkMasks(tiles,cols,objects),...washing] };
 }
 
 // Shafts of sun through the camp's scrapwork. Keep the bands fixed in

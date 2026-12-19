@@ -933,7 +933,7 @@ function bank(b, at) {
 // ---------------------------------------------------------------- entry
 // Paint the new districts into the camp's ground. `at(x, y)` reads the tile
 // drawn there (Q/J show the ground under them).
-export function paintArk(ctx, at, tiles, cols, rows) {
+export function paintArk(ctx, at, tiles, cols, rows, objects) {
   if (!sceneOn(cols, rows)) return;
   const b = brush(ctx, 4242);
   wear(b, at, cols, rows);
@@ -948,10 +948,16 @@ export function paintArk(ctx, at, tiles, cols, rows) {
   const flat = new Set(['puddle', 'oil', 'rubble']);
   for (const [k, x, y, v, o] of DECOR) if (flat.has(k)) DECORS[k](brush(ctx, hash(x, y)), x * 16, y * 16, v, o);
   const items = [];
-  for (const p of SCENE) if (pieceShown(p, tiles, cols)) items.push({ y: p[2] + p[4], draw: () => PIECES[p[0]](brush(ctx, hash(p[1], p[2])), p[1] * 16, p[2] * 16, p[4] > 0 ? p[3] * 16 : 16, p[4] * 16, p[5]) });
-  for (const [k, x, y, v, o] of DECOR) if (!flat.has(k)) items.push({ y: y + 1, draw: () => DECORS[k](brush(ctx, hash(x, y)), x * 16, y * 16, v, o) });
+  if (!objects) for (const p of SCENE) if (pieceShown(p, tiles, cols)) items.push({ y: p[2] + p[4], draw: () => PIECES[p[0]](brush(ctx, hash(p[1], p[2])), p[1] * 16, p[2] * 16, p[4] > 0 ? p[3] * 16 : 16, p[4] * 16, p[5]) });
+  if (objects) {
+    for (const [k,x,y,v,o] of DECOR) if (!flat.has(k))
+      objects.push({...silhouette(x-2,y-3,6,6,y+1,c=>DECORS[k](brush(c,hash(x,y)),x*16,y*16,v,o)),
+        pose:{id:k,width:1.7,v}});
+    for (const [x,y] of TOWERS) if (at(x,y)==='n')
+      objects.push({...silhouette(x-1,y-4,5,7,y+2,c=>watchtower(brush(c,hash(x,y)),x,y)),kind:'structure'});
+  } else for (const [k, x, y, v, o] of DECOR) if (!flat.has(k)) items.push({ y: y + 1, draw: () => DECORS[k](brush(ctx, hash(x, y)), x * 16, y * 16, v, o) });
   for (const [k, x1, y1, x2, y2] of LINES) items.push({ y: Math.max(y1, y2) + 0.5, draw: () => hung(brush(ctx, hash(x1, y1)), k, x1, y1, x2, y2) });
-  for (const [x, y] of TOWERS) if ('n'.includes(at(x, y))) items.push({ y: y + 2, draw: () => watchtower(brush(ctx, hash(x, y)), x, y) });
+  if (!objects) for (const [x, y] of TOWERS) if ('n'.includes(at(x, y))) items.push({ y: y + 2, draw: () => watchtower(brush(ctx, hash(x, y)), x, y) });
   items.push({ y: -1, draw: () => palisade(b, at, tiles, cols) });
   items.push({ y: -0.5, draw: () => graffiti(b) });
   items.sort((p, q) => p.y - q.y);
@@ -1145,15 +1151,17 @@ export function arkRoof(bld) {
   return cv;
 }
 
-export function arkMasks(tiles,cols) {
+export function arkMasks(tiles,cols,objects) {
   const masks = LINES.map(([kind,x,y,u,v]) =>
     silhouette(Math.min(x,u)-1,Math.min(y,v)-1,Math.abs(x-u)+3,Math.abs(y-v)+3,Infinity,
       ctx => hung(brush(ctx,hash(x,y)),kind,x,y,u,v)));
   for (const p of SCENE) {
     const [kind,x,y,w,h,variant] = p;
     if (!pieceShown(p,tiles,cols)) continue;
-    masks.push(silhouette(x-2,y-5,w+5,h+7,y+h,ctx =>
-      PIECES[kind](brush(ctx,hash(x,y)),x*16,y*16,h>0?w*16:16,h*16,variant)));
+    const m = silhouette(x-2,y-5,w+5,h+7,y+h,ctx =>
+      PIECES[kind](brush(ctx,hash(x,y)),x*16,y*16,h>0?w*16:16,h*16,variant));
+    if (objects) objects.push({...m,kind:'structure',pose:{id:kind,v:variant,width:w*1.22}});
+    else masks.push(m);
   }
   return masks;
 }

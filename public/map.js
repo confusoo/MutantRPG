@@ -1,3 +1,5 @@
+import { volumeCamera } from './volume.js';
+import { prepareObjects, objectLayer } from './objects.js';
 import { lens } from './lens.js';
 import { forest } from './forest.js';
 import { covers, cameraAxis, interiorAt, roomLight, shadeExterior } from './exploration.js';
@@ -12,7 +14,7 @@ import { arkAnim, arkSun } from './ark-anim.js';
 import { nightLayer, farLights, gridAlpha } from './night.js';
 import { moodOf, drawMood } from './mood.js';
 import { softSight, guardedAlpha } from './soft-light.js';
-import { renderSector, itemIcon } from './tiles.js';
+import { renderSector, itemIcon, wallLayer } from './tiles.js';
 import { iconById, iconImage, photoImage } from './tokens.js';
 import { walks, frameCanvas } from './walkers.js';
 import { Walker, STEP_MS, stepMs } from './walk.js';
@@ -203,13 +205,15 @@ export class MapView {
       this.treeFocus = null;
       this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
       this.hover = null;
-      this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols) : animLayer(sec, state.map.cols)) : null;
+      const objects = [];
+      const groundDetails = sec && prepareObjects(sec,state.map.cols,objects);
+      this.anim = sec ? (sec.camp ? arkAnim(sec, state.map.cols, objects) : animLayer(sec, state.map.cols)) : null;
       arcAmbient(sec); // the sounds of a Compêndio place, or silence
       this.mood = moodOf(sec);
       this.animSeen = 0;
       this.layers = [];
       this.trees = sec && forest(sec, state.map.cols);
-      const opts = { raisedTrees:true, layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: sec?.details };
+      const opts = { objects, layers: this.layers, camp: sec?.camp, tiles: sec?.tiles, cols: state.map.cols, rows: state.map.rows, below: sec?.below, details: groundDetails };
       this.ground = null;
       if (sec?.camp) {
         // the camp paints across the whole map at once: draw it whole, then cut it up
@@ -229,6 +233,8 @@ export class MapView {
         for (const c of chunks) c.make = () => renderSector({ ...opts, layers: null, region: { x: c.x, y: c.y, w: c.w, h: c.h } });
         this.ground = chunks;
       }
+      this.walls3d = wallLayer(sec,state.map.cols);
+      this.objects = objectLayer(objects);
       this.sceneryMasks = [...this.layers.flatMap(layer => layer.masks || []), ...(this.anim?.masks || [])];
       // the walking rules (solid objects, kept-open gaps) cost a few hundred ms
       // on a slow phone: work them out while idle, not on the first step
@@ -500,7 +506,17 @@ export class MapView {
     const under = toks.filter((t) => !t.ride && w.x >= t.x * g && w.x <= (t.x + t.size) * g && w.y >= t.y * g && w.y <= (t.y + t.size) * g);
     // if a stack sits here, grab the token you can move rather than the one drawn on top
     for (let i = under.length - 1; i >= 0; i--) if (this.canMove(under[i])) return under[i];
-    return under[under.length - 1] || null;
+    if (under.length) return under.at(-1);
+    // Raised heads extend above their squares. Give the actual footprint
+    // priority when a second token stands behind the miniature.
+    if (this.volume && this.tool==='move') {
+      for (const t of toks) {
+        if (t.ride || t.img || this.underRoof(t.x,t.y)) continue;
+        const x=(w.x/g-t.x)/t.size, y=(w.y/g-t.y)/t.size;
+        if (x>.23 && x<.77 && y>-.37*this.lens.d && y<0) return t;
+      }
+    }
+    return null;
   }
 
   // the interactive spot at a world point, if the viewer can see it
@@ -810,6 +826,7 @@ export class MapView {
     this.lens = optics;
     const left = -this.cam.x/unit, top = -this.cam.y/unit;
     const view = { left, top, right: left+c.clientWidth/unit, bottom: top+c.clientHeight/unit };
+    view.volume = this.volume = volumeCamera(view,this.g,optics.d);
     if (idle) {
       ctx.resetTransform();
       this.night.clipIdle(ctx, dpr*unit, view);
@@ -836,8 +853,10 @@ export class MapView {
         else this.dirty = true;
       }
       for (const draw of this.layers) draw(ctx, g, view);
+      this.walls3d?.(ctx,g,view,optics.d);
+      this.objects(ctx,g,view);
       // flames, lamp glow, bubbles: still when the device asks for less motion
-      if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), { left, top, right, bottom });
+      if (this.anim) this.animSeen = this.anim.draw(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), view);
       const treeTime = this.reducedMotion.matches ? 0 : clock;
       const focus = this.treeFocus && {
         x:left+this.treeFocus.x/unit, y:top+this.treeFocus.y/unit
@@ -1044,7 +1063,7 @@ export class MapView {
       ctx.lineWidth = 3;
       ctx.stroke();
     }
-    if (this.state.sector) this.drawItems(this.state.sector.items, g, isGM);
+    if (this.state.sector) this.drawItems(this.state.sector.items, g, isGM, view);
     if (this.state.sector?.doors?.length || this.doorPending) this.drawDoors(ctx, g, isGM);
 
     const duel = this.state.table?.fight?.pending;
@@ -1065,7 +1084,7 @@ export class MapView {
     // tokens
     // lower on the screen = in front
     const order = tokens.map((t) => ({ t, p: this.glidePos(t.id, clock) })).sort((a, b) => (a.p?.y ?? a.t.y) + a.t.size - ((b.p?.y ?? b.t.y) + b.t.size));
-    const masks = (this.sceneryMasks || []).concat(this.treeMasks || []);
+    const masks = (this.sceneryMasks || []).concat(this.treeMasks || [],this.objects?.masks || []);
     this.fx.drawUnder(ctx, g, clock);
     for (const { t, p } of order) {
       if (t.owner !== this.state.me && this.underRoof((p?.x??t.x)+t.size/2,(p?.y??t.y)+t.size/2)) continue;
@@ -1074,6 +1093,8 @@ export class MapView {
       const o = dragging ? null : this.fx.offset(t.id, clock);
       const x = dragging ? this.drag.wx : ((p ? p.x : t.x) + (o?.dx || 0)) * g,
         y = dragging ? this.drag.wy : ((p ? p.y : t.y) + (o?.dy || 0)) * g;
+      if (!t.veh && (x/g+2*t.size<view.left || x/g-t.size>view.right ||
+          y/g+2*t.size<view.top || y/g-2*t.size>view.bottom)) continue;
       // two steps, each half a stride on one foot, then standing
       const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
       if (t.veh && this.vehicles) this.vehicles.draw(ctx, t, x, y, g, p, clock);
@@ -1290,11 +1311,12 @@ export class MapView {
     return f;
   }
 
-  drawItems(items, g, isGM) {
+  drawItems(items, g, isGM, view) {
     const { ctx } = this;
     ctx.imageSmoothingEnabled = false;
     const s = g * 0.62, o = (g - s) / 2;
     for (const it of items) {
+      if (it.x<view.left-2 || it.x>view.right+1 || it.y<view.top-2 || it.y>view.bottom+2) continue;
       if (this.underRoof(it.x,it.y)) continue;
       const x = it.x * g, y = it.y * g;
       ctx.globalAlpha = it.found ? 1 : 0.55;
@@ -1309,7 +1331,8 @@ export class MapView {
         ctx.ellipse(x+g*.53,y+g*.78,g*.29,g*.08,0,0,Math.PI*2);
         ctx.fill();
       }
-      ctx.drawImage(itemIcon(it.kind), x + o, y + o, s, s);
+      if (this.volume) this.volume(ctx,itemIcon(it.kind),x+o,y+o,s,s,y+o+s,'item',false,{id:it.kind,width:.83});
+      else ctx.drawImage(itemIcon(it.kind), x + o, y + o, s, s);
       if (isGM && !it.found) {
         ctx.strokeStyle = '#f2c14e';
         ctx.lineWidth = 2 / this.cam.z;
@@ -1489,12 +1512,6 @@ export class MapView {
         foot = 0;
       }
       if (!defeated) ctx.save();
-      if (!defeated && this.lens.d) {
-        const base = y + .88*s;
-        ctx.translate(cx,base);
-        ctx.scale(1,1+.25*this.lens.d);
-        ctx.translate(-cx,-base);
-      }
       if (!defeated && o?.wings) this.drawWings(cx, cy - lift, s, o.wings);
       if (!defeated && o?.tilt) {
         ctx.translate(cx, y + s * 0.85);
@@ -1503,12 +1520,25 @@ export class MapView {
       }
       if (o?.flash) ctx.filter = 'brightness(1.6) sepia(1) saturate(6) hue-rotate(-40deg)';
       const saur = !defeated && isSaurian(t.icon) && !this.reducedMotion.matches ? saurianFrame(t.icon, saurianSeed(t.id), performance.now()) : null;
-      if (walks(t.icon)) ctx.drawImage(frameCanvas(t.icon, t.dir || 'down', lift ? 1 + (Math.floor(performance.now() / 120) % 2) : foot), x, y - s * 0.05 - lift, s, s);
-      else if (saur) ctx.drawImage(saur, x, y - s * 0.05 - lift, s, s);
-      else if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y - s * 0.05 - lift, s, s);
+      const art = walks(t.icon) ? frameCanvas(t.icon, t.dir || 'down', lift ? 1 + (Math.floor(performance.now()/120)%2) : foot)
+        : saur || (im.complete && im.naturalWidth ? im : null);
+      if (art) {
+        const top = y - s*.05 - lift;
+        if (!defeated && this.volume) this.volume(ctx,art,x,top,s,s,y+s*.87-lift,'actor',false,{id:t.icon,dir:t.dir||'down',step:foot});
+        else ctx.drawImage(art,x,top,s,s);
+      }
       if (!defeated) ctx.restore();
     } else {
       if (defeated) layDown();
+      else if (this.volume) {
+        // Uploaded portraits stay on an enamel counter with a brass bevel.
+        for (let i=4;i>0;i--) {
+          ctx.fillStyle = i===4 ? '#151317' : i===1 ? '#c6924e' : '#65432c';
+          ctx.beginPath();
+          ctx.arc(cx,cy+i*s*.027*this.lens.d,r,0,Math.PI*2);
+          ctx.fill();
+        }
+      }
       ctx.shadowColor = 'rgba(0,0,0,0.7)';
       ctx.shadowBlur = 8;
       ctx.beginPath();

@@ -128,7 +128,9 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
       ctx.rotate(dir === 'left' ? 0.05 : -0.05);
       ctx.translate(-(x + s / 2), -(y + s * 0.85));
     }
-    if (dir === 'left') {
+    if (view.volume) {
+      view.volume(ctx,art,x,y+dy,s,s,y+dy+s*.85,'vehicle',dir==='left');
+    } else if (dir === 'left') {
       ctx.translate(x + s, y + dy);
       ctx.scale(-1, 1);
       ctx.drawImage(art, 0, 0, s, s);

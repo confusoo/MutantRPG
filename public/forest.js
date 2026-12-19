@@ -91,7 +91,13 @@ export function forest(sec,cols) {
   for(const p of sec.details||[]) if(p.type==='bigtree') plant(p.x,p.y,p.w||2,false);
   trees.sort((a,b)=>a.y-b.y);
   return (ctx,g,v,unit,pitch,time,focus)=>{
-    const visible=trees.filter(t=>t.x>v.left-4&&t.x<v.right+3&&t.y>v.top-2&&t.y<v.bottom+6);
+    const visible=[];
+    for(const t of trees) {
+      if(t.y>v.bottom+6) break;
+      if(t.y<v.top-1 || t.x<v.left-2.7 || t.x>v.right+2.7) continue;
+      visible.push(t);
+    }
+    const compact=visible.length>36 || unit<48 || (v.right-v.left)*unit<640;
     const masks=[];
     ctx.save();
     ctx.imageSmoothingEnabled=false;
@@ -125,7 +131,7 @@ export function forest(sec,cols) {
       // occlusion so a moving crown only hides pixels directly behind it.
       const focal=Math.max(12,(v.bottom-v.top)*2.8);
       const paint=(c,g)=>{
-        const layers = visible.length>36 || unit<48 ? slabs : slices;
+        const layers = compact ? slabs : slices;
         layers.forEach((layer,h)=>{
           const z=h*u, k=1/(1-z*pitch/focal);
           const sx=cx+(x-cx)*k+gust*z*z*.32;

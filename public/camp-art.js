@@ -475,7 +475,7 @@ function rotPool(b, x, y, h) {
   b.oval(X - 1, Y - 1, 3, 1, '#86a232');
   b.rect(X + 2 - (h % 4), Y + 1, 1, 1, '#d2e070');
 }
-export function paintCamp(ctx, at, seeded, hash, tiles, cols, raisedTrees) {
+export function paintCamp(ctx, at, seeded, hash, tiles, cols, objects) {
   const b = brush(ctx, seeded(88));
   // Twilight cast and soft, worn edges on the footpaths.
   b.rect(0, 0, ctx.canvas.width, ctx.canvas.height, '#26162630');
@@ -508,7 +508,7 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols, raisedTrees) {
         b.rect(14, -7, 3, 2, '#d0a864');
         b.line(-5, -5, 2, -4, rust);
         ctx.restore();
-      } else if (!raisedTrees && (ch === 'T' || ch === 't')) {
+      } else if (!objects && (ch === 'T' || ch === 't')) {
         b.oval(u + 4, v + 5, 9, 4, '#221b1d66');
         b.line(u, v + 5, u - 2, v - 10, dark, 3);
         b.line(u, v, u + 7, v - 9, wood, 2);
@@ -549,7 +549,7 @@ export function paintCamp(ctx, at, seeded, hash, tiles, cols, raisedTrees) {
         }
       }
     }
-  dressCamp(ctx, tiles, cols, brush, seeded, hash);
+  dressCamp(ctx, tiles, cols, brush, seeded, hash, objects);
   // Open repair bay by the workshop. Keep the centre clear for the car token.
   if (cols === 176) {
     ctx.save();
@@ -594,7 +594,7 @@ function forGarlands(tiles,cols,paint) {
 
 // Cache at source resolution so signs and seams stay legible when zooming in.
 // The projected size is in cells, using the same transform as the tokens.
-export function campLayer(tiles, cols, seeded, hash) {
+export function campLayer(tiles, cols, seeded, hash, objects) {
   const arenaFloor = drawArena(brush, seeded);
   const props = [], masks = [];
   forGarlands(tiles,cols,(a,b) => {
@@ -615,6 +615,11 @@ export function campLayer(tiles, cols, seeded, hash) {
     else if (kind === 'hulk' || kind === 'stack') ruins(p, kind);
     else details(p, kind);
     const scale = propWidth(prop) / dimensions[kind][0];
+    if (objects && kind!=='line') {
+      objects.push({sprite,left:x+.5-56*scale,top:y+13/16-68*scale,w:112*scale,h:80*scale,
+        depth:y+13/16,kind:kind==='tower'?'structure':'prop',pose:{id:kind,width:propWidth(prop)*1.25,v:variant}});
+      continue;
+    }
     props.push({ sprite, left: x + 0.5 - 56 * scale, top: y + 13 / 16 - 68 * scale, scale });
     masks.push({...props.at(-1), w:112*scale, h:80*scale, depth:kind==='line'?Infinity:y+1});
   }

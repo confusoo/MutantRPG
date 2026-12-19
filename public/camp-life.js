@@ -1,3 +1,4 @@
+import { silhouette } from './exploration.js';
 import { arena, campDetails } from './camp.js';
 
 const ink = '#281e21',
@@ -265,14 +266,19 @@ function courtyard({ rect, oval, line, r }, kind) {
     }
   }
 }
-export function dressCamp(ctx, tiles, cols, brush, seeded, hash) {
+export function dressCamp(ctx, tiles, cols, brush, seeded, hash, objects) {
   const details = campDetails(tiles, cols);
   for (const { x, y, kind } of details) {
-    ctx.save();
-    ctx.translate(x * 16 + 8, y * 16 + 10);
-    const scale = kind === 8 ? 0.72 : kind === 5 ? 0.86 : kind === 11 ? 1 : 0.73 + (hash(x, y) % 22) / 100;
-    ctx.scale(scale, scale);
-    courtyard(brush(ctx, seeded(hash(x, y))), kind);
-    ctx.restore();
+    const draw = ctx => {
+      ctx.save();
+      ctx.translate(x * 16 + 8, y * 16 + 10);
+      const scale = kind === 8 ? 0.72 : kind === 5 ? 0.86 : kind === 11 ? 1 : 0.73 + (hash(x, y) % 22) / 100;
+      ctx.scale(scale, scale);
+      courtyard(brush(ctx, seeded(hash(x, y))), kind);
+      ctx.restore();
+    };
+    if(objects) objects.push({...silhouette(x-1,y-2,3,4,y+.75,draw),
+      pose:{id:['barrels','crates'][kind],width:1.6}});
+    else draw(ctx);
   }
 }

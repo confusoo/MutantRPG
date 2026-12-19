@@ -1,3 +1,4 @@
+import { legacy } from './objects.js';
 import { drawDetails } from './world-art.js';
 // Original pixel-art tileset for the Zone sectors, drawn in code: every tile is
 // a 16x16 sprite painted pixel by pixel with a seeded random, in a few
@@ -610,7 +611,7 @@ function contours(ctx,atlas,at,ch,x,y) {
   }
 }
 
-export function renderSector({ raisedTrees, tiles, cols, rows, below, camp, layers, details, region }) {
+export function renderSector({ objects, tiles, cols, rows, below, camp, layers, details, region }) {
   const a = getAtlas();
   const cv = document.createElement('canvas');
   const r = region && !camp ? region : { x: 0, y: 0, w: cols, h: rows };
@@ -650,7 +651,7 @@ export function renderSector({ raisedTrees, tiles, cols, rows, below, camp, laye
   for (let y = r.y; y < Math.min(rows, r.y + r.h); y++)
     for (let x = r.x; x < Math.min(cols, r.x + r.w); x++) {
       let ch = at(x, y);
-      if (raisedTrees && (ch === "T" || ch === "t")) ch = under(x,y);
+      if (objects && (ch === "T" || ch === "t" || (!camp && legacy[ch]))) ch = under(x,y);
       if (ch === '?') continue;
       if (ch === 'Q' || ch === 'J') ch = under(x, y);
       const row = index[ch] ?? index['.'];
@@ -673,14 +674,14 @@ export function renderSector({ raisedTrees, tiles, cols, rows, below, camp, laye
       contours(ctx, a, at, ch, x, y);
     }
   if (camp) {
-    paintCamp(ctx, at, rnd, hash, tiles, cols, raisedTrees);
-    paintArk(ctx, at, tiles, cols, rows);
-    const draw = campLayer(tiles, cols, rnd, hash);
+    paintCamp(ctx, at, rnd, hash, tiles, cols, objects);
+    paintArk(ctx, at, tiles, cols, rows, objects);
+    const draw = campLayer(tiles, cols, rnd, hash, objects);
     if (layers) layers.push(draw);
     else draw(ctx, T);
   }
   // props that reach into this piece (a prop may straddle two pieces)
-  if (raisedTrees && details) details = details.filter(d => d.type !== "bigtree");
+  if (objects && details) details = details.filter(d => d.type !== "bigtree");
   drawDetails(ctx, region && details ? details.filter((d) => d.x < r.x + r.w && d.x + (d.w || 1) > r.x && d.y < r.y + r.h && d.y + (d.h || 1) > r.y) : details, T);
   return cv;
 }
@@ -752,4 +753,58 @@ export function itemIcon(kind) {
   cv.width = cv.height = T;
   (ICONS[kind] || ICONS.note)(painter(cv.getContext('2d'), 0, 0, 1));
   return (iconCache[kind] = cv);
+}
+
+// Joined walls share the same top plane. Project its corners away from the
+// camera and draw only exposed masonry faces, leaving door gaps open.
+export function wallLayer(sec,cols) {
+  if(!sec || sec.camp) return null;
+  const tiles=sec.tiles, wall='#BvhWCKU';
+  const cells=new Set();
+  for(let i=0;i<tiles.length;i++) if(wall.includes(tiles[i])) cells.add(i);
+  const windows=new Set((sec.details||[]).filter(p=>p.type==='window').map(p=>p.y*cols+p.x));
+  for (const i of windows) cells.add(i);
+  if(!cells.size) return null;
+  return (ctx,g,v,d)=>{
+    if(!d) return;
+    const a=getAtlas(), cx=(v.left+v.right)/2;
+    const lift=.56*d, scale=1+d*.28/Math.max(7,v.bottom-v.top);
+    const start=Math.max(0,Math.floor(v.left)-1), end=Math.min(cols,Math.ceil(v.right)+1);
+    ctx.save();
+    ctx.scale(g,g);
+    ctx.lineWidth=.025;
+    ctx.strokeStyle='#191920';
+    const quad=(x,y,u,w,color)=>{
+      ctx.fillStyle=color;
+      ctx.beginPath();
+      ctx.moveTo(x,y); ctx.lineTo(u,w);
+      ctx.lineTo(cx+(u-cx)*scale,w-lift);ctx.lineTo(cx+(x-cx)*scale,y-lift);
+      ctx.closePath();ctx.fill();ctx.stroke();
+    };
+    for(let y=Math.max(0,Math.floor(v.top));y<Math.min(tiles.length/cols,v.bottom+1);y++) {
+      for(let x=start;x<end;x++) {
+        const i=y*cols+x;
+        if(!cells.has(i)) continue;
+        const ch=windows.has(i)?'#':tiles[i], sx=cx+(x-cx)*scale;
+        if(!cells.has(i+cols)) {
+          ctx.fillStyle='#160f186b';
+          ctx.fillRect(x+.09,y+1,1,.28*d);
+          quad(x,y+1,x+1,y+1,ch==='B'||ch==='W'?'#573527':'#383438');
+          ctx.fillStyle='#211b20';
+          ctx.fillRect(x,y+1-.08*d,1,.08*d);
+          ctx.fillStyle='#a18b68';
+          ctx.fillRect(x+.09,y+1-.42*d,.055,.05*d);
+          ctx.fillRect(x+.84,y+1-.42*d,.055,.05*d);
+        }
+        if(x<cx&&!cells.has(i+1)) quad(x+1,y,x+1,y+1,'#302831');
+        if(x>cx&&!cells.has(i-1)) quad(x,y,x,y+1,'#776351');
+        ctx.drawImage(a,(hash(x,y)%VARIANTS)*T,index[ch]*T,T,T,sx,y-lift,scale+.008,1.008);
+        if(!cells.has(i+cols)) {
+          ctx.fillStyle='#d3b88a88';
+          ctx.fillRect(sx,y+1-lift-.055,scale,.055);
+        }
+      }
+    }
+    ctx.restore();
+  };
 }

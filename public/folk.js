@@ -107,7 +107,9 @@ export function folkLayer(sec) {
       const s = f.kid ? 0.68 : 0.92, cx = (x + 0.5) * g, foot = (y + 0.95) * g;
       ctx.fillStyle = 'rgba(0,0,0,0.25)';
       ctx.beginPath(); ctx.ellipse(cx, foot - g * 0.04, g * 0.26 * s, g * 0.09 * s, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.drawImage(frameCanvas(f.id, dir, step), cx - (g * s) / 2, foot - g * s, g * s, g * s);
+      const art=frameCanvas(f.id,dir,step), size=g*s;
+      if(view.volume) view.volume(ctx,art,cx-size/2,foot-size,size,size,foot,'actor',false,{id:f.id,dir,step});
+      else ctx.drawImage(art,cx-size/2,foot-size,size,size);
     }
     return n;
   };
