@@ -151,7 +151,7 @@ const assert = require('node:assert/strict');
     await p.screenshot({ path: 'review/zone3d-mobile.png' });
     console.log('Camera, picking, zoom, drag and detail setting passed');
     assert.equal(await p.evaluate(() => __mv.world.turn), 0);
-    if (process.env.GALLERY_3D) await require('./assets3d/gallery.cjs')(p);
+    if (process.env.GALLERY_3D || process.env.RIGS_3D) await require('./assets3d/gallery.cjs')(p);
     if (process.env.ATLAS_3D) await require('./assets3d/atlas.cjs')(p);
     assert.deepEqual(errors, []);
   } finally {

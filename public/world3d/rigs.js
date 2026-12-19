@@ -53,9 +53,9 @@ export class Rigs {
   begin() {
     for (const unit of this.units.values()) unit.model.visible = false;
   }
-  play(id, type, duration, angle) {
+  play(id, type, duration, angle, delay = 0) {
     if (!this.world.view.reducedMotion.matches)
-      this.actions.set(id, { type, start: performance.now(), duration, angle });
+      this.actions.set(id, { type, start: performance.now() + delay, duration, angle });
   }
   pose(t, root, phase, now, dead, effect) {
     const role = roleOf(t.icon);
@@ -70,24 +70,32 @@ export class Rigs {
     const { bones: b, model } = unit;
     model.visible = true;
     root.decompose(model.position, model.quaternion, model.scale);
-    const action = this.actions.get(t.id);
+    const moving = !dead && !this.world.view.reducedMotion.matches;
+    const action = moving && this.actions.get(t.id);
     const age = action ? (now - action.start) / action.duration : 1;
-    const pulse = dead || age >= 1 ? 0 : Math.sin(Math.PI * Math.max(0, age));
+    const pulse = age > 0 && age < 1 ? Math.sin(Math.PI * age) : 0;
     if (pulse && Number.isFinite(action.angle)) model.rotation.set(0, action.angle, 0);
-    const hit = action?.type === 'hit' ? pulse : 0;
-    const swing = action?.type === 'swing' ? pulse : 0,
-      aim = action?.type === 'shoot' ? pulse : 0;
-    const idle = dead || this.world.view.reducedMotion.matches ? 0 : Math.sin(now * 0.0027 + t.x) * 0.033;
-    const stride = dead ? 0 : Math.sin(phase);
-    b.Chest.rotation.set(idle + hit * 0.33, -swing * 0.61, hit * 0.27);
-    b.Head.rotation.set(-idle * 0.5, -idle * 2 + swing * 0.43, 0);
-    b.Hip.position.y = 0.444 + Math.abs(stride) * 0.024;
+    const amount = (type) => action?.type === type ? pulse : 0;
+    const hit = amount('hit'), block = amount('block'), dodge = amount('dodge');
+    const swing = amount('swing'), aim = amount('shoot');
+    // Match the melee lunge at 42% of the action. Wind back before extending.
+    const strike = swing * Math.tanh((age - .25) * 13);
+    const idle = moving ? Math.sin(now * .0027 + t.x) * .033 : 0;
+    const stride = moving ? Math.sin(phase) : 0;
+    const talk = this.world.view.state?.talk;
+    const speaking = moving && !pulse && !phase && (talk?.mine?.npc === t.id ||
+      talk?.all?.some(line => line.npc === t.id));
+    const gesture = speaking ? .55 + .45 * Math.sin(now * .006 + t.x) : 0;
+    const nod = speaking ? .094 * Math.sin(now * .013) : 0;
+    b.Chest.rotation.set(idle - hit * .33 + dodge * .18, -strike * .61 + stride * .09, hit * .27 + dodge * .42);
+    b.Head.rotation.set(nod - idle * .5, -idle * 2 + strike * .43, -.15 * dodge);
+    b.Hip.position.y = .444 + Math.abs(stride) * .024 - dodge * .065;
     for (const i of [-1, 1]) {
-      const arm = i === 1 ? swing * 1.35 + aim * 0.64 : aim * 0.78;
-      b['Arm' + i].rotation.set(i * stride * 0.332 - arm, 0, i * (0.06 + hit * 0.43));
-      b['Hand' + i].rotation.x = -0.102 - arm * 0.25;
-      b['Thigh' + i].rotation.x = -i * stride * 0.52;
-      b['Boot' + i].rotation.x = Math.max(0, -i * stride) * 0.48;
+      const arm = (i === 1 ? strike * 1.35 + aim * .64 : aim * .78 + gesture * .51) + block * .73;
+      b['Arm' + i].rotation.set(i * stride * .332 - arm, -i * block * .5, i * (.06 + hit * .43));
+      b['Hand' + i].rotation.x = -.102 - arm * .25 - block * .8 - (i < 0 ? gesture * .6 : 0);
+      b['Thigh' + i].rotation.x = -i * stride * .52 - dodge * .54;
+      b['Boot' + i].rotation.x = Math.max(0, -i * stride) * .48 + dodge * 1.05;
     }
     model.traverse((o) => {
       if (!o.isSkinnedMesh) return;

@@ -45,3 +45,13 @@ Review the non-unique prop and creature families, biome materials, lighting, dia
 - `GALLERY_3D=1 node scripts/world3d-review.cjs` saves four-angle sheets of the prop, character and vehicle families. Use the atlas run to inspect actual footprints, decorative layers and unique models in context.
 - `ATLAS_FILTER` accepts a regular expression for the atlas file names when running with `ATLAS_3D=1`.
 - The detail menu uses the gear beside the turn controls. Automatic chooses the low preset on narrow screens. The four manual presets change pixel ratio limits, lighting and shadows. A detail change recreates local GPU resources, preserving the camera and current game state.
+
+## NPC art and animation pass
+
+The registry maps 26 survivor and NPC identities to separate compressed Blender models. Each uses the same 11-joint skeleton. The earlier stand-ins for 15 NPC roles have been replaced with role-specific headgear, clothing and equipment. At close zoom, ambient residents also use these meshes when available. Small or distant figures and characters whose models are still loading use the lightweight procedural geometry.
+
+Conversation gestures follow the current dialogue state. Block, hit and dodge reactions use the contact timing in the combat effects. The reduced motion preference suppresses the bone animation. Neither movement nor combat rules depend on rendering.
+
+- Run `node test/miniatures.test.js` to decode each file and check for duplicate vertex positions, missing skin weights or missing pose joints.
+- Run `RIGS_3D=1 node scripts/world3d-review.cjs` to load each model in Chromium, capture four views in `review/zone3d/rigs-*.png` and exercise combat reactions with motion on and off.
+- Set `ONLY_NPCS=1` on the Blender miniatures command to regenerate just the 15 NPC additions. Run the optimizer afterwards.

@@ -146,7 +146,6 @@ export class CombatFx {
     const tool = sheet?.items?.find((i) => i.id === last.attack?.tool);
     const ranged = last.kind === 'shoot';
     this.view.world?.rigs.play(from,ranged?'shoot':'swing',(ranged?340:620)/this.pace,Math.atan2(ux,uy));
-    if(last.hit)this.view.world?.rigs.play(last.to,'hit',520/this.pace);
     const hit = last.hit,
       dmg = last.damage || 0;
     const panA = this.pan(A.x,A.y),
@@ -194,6 +193,9 @@ export class CombatFx {
     }
   }
   impact(last, D, ux, uy, hit, dmg, at, pan, off = .56) {
+    const reaction = hit ? (dmg ? 'hit' : 'block') : 'dodge';
+    this.view?.world?.rigs.play(last.to, reaction, (hit ? 420 : 380) / this.pace,
+      undefined, Math.max(0, at - (hit ? 0 : 95)) / this.pace);
     const kind = !hit ? 'dust' : dmg ? 'wound' : 'metal';
     const contact = hit ? D : {...D,x:D.x-uy*off,y:D.y+ux*off};
     this.add(510,(ctx,k)=>debris(ctx,contact,ux,uy,k,kind),at);

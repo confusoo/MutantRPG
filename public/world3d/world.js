@@ -274,7 +274,12 @@ export class World {
       if (!allowed(s, p.x, p.y) || v.underRoof(p.x + 0.5, p.y + 0.5)) continue;
       const scale = resident.kid ? 0.63 : 0.9;
       a.at(p.x + 0.5, 0.03, p.y + 0.5, scale, scale, scale, facing[p.dir]);
-      actor(draw, resident.id, iconById[resident.id]?.color || rust, p.step ? Math.sin(now * 0.012) * 0.49 : 0, 0);
+      const phase = p.step && !v.reducedMotion.matches ? now * (resident.speed || 1.4) * Math.PI / 400 : 0;
+      const person = { id: resident, icon: resident.id, x: p.x };
+      if (scale * u < (this.low ? 32 : 21) || !this.nearCamera(p.x + .5, p.y + .5, scale) ||
+          !this.rigs.pose(person, a.root, phase, now, false)) {
+        actor(draw, resident.id, iconById[resident.id]?.color || rust, Math.sin(phase) * 0.49, 0);
+      }
     }
     const findings = {
       artifact: 'radio',

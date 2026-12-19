@@ -53,7 +53,158 @@ def save(role):
     b.ops.export_scene.gltf(filepath=os.path.abspath('public/assets3d/'+role+'.glb'),export_format='GLB',export_vertex_color='ACTIVE',export_all_vertex_colors=True,export_yup=True,export_texcoords=False,export_animations=False)
     b.ops.object.select_all(action='SELECT');b.ops.object.delete()
 
-for role,coat,accent in [('enforcer','843922',brass),('gearhead','676a40',brass),('stalker','435338',scarf),('fixer','577979',cream),('doghandler','834b29',cyan),('chronicler','bca16b','8e3932'),('boss','792e27',brass),('slave','807768','a06044'),('medic','d4c7a6',scarf),('merchant','775545',cyan),('arkmutant','697079',scarf)]:
+# Accessories follow the same joint axes as the playable survivors.
+npc = {
+    'mechanic': ('a74c22','ffd151'), 'chief': ('902a23',brass),
+    'archivist': ('573755','a082af'), 'scribe': ('28536a',cream),
+    'elder': ('684d42',cyan), 'oracle': ('492760',brass),
+    'novice': ('413857','ad76c0'), 'dealer': ('962623',cream),
+    'trader': ('28505c',cyan), 'helldriver': ('59291f','fb722f'),
+    'nomad': ('876443',cream), 'exile': ('504939','92824d'),
+    'scrappirate': ('254966',scarf), 'piratecaptain': ('982d29',cream),
+    'gardener': ('446037','ecc85b')
+}
+
+def wardrobe(role,coat,accent):
+    global bone
+    bone='Head'
+    if role in ('oracle','novice','exile','nomad'):
+        ball(coat,0,.033,1,.459,.418,.459)
+        if role in ('oracle','novice'):
+            ball(black,0,-.139,.957,.343,.164,.243)
+            for r,y,col in [(.151,-.212,accent),(.104,-.229,'8648ad'),(.052,-.247,cream)]:
+                tube(col,0,y,.965,r,r,.03,pi/2)
+            if role=='oracle':
+                for j in range(-4,5):
+                    a=j*.34
+                    rod(brass,(0,.07,1.02),(.317*math.sin(a),.07,1.02+.322*math.cos(a)),.026)
+        else:
+            ball(accent,0,-.117,.884,.363,.19,.146)
+            tube(accent,0,0,1.043,.455,.442,.047)
+            if role=='nomad':
+                for i in [-1,1]:rod(cream,(0,.134,1.14),(i*.24,.039,1.19),.055)
+            else:
+                rod(scarf,(-.119,-.15,1.04),(-.052,-.169,.938),.021)
+    if role in ('archivist','scribe','mechanic'):
+        for i in [-1,1]:
+            tube(black,.08*i,-.168,.976,.14,.14,.048,pi/2)
+            tube(cyan,.08*i,-.194,.976,.1,.1,.017,pi/2)
+        if role=='mechanic':
+            ball(accent,0,0,1.089,.431,.41,.253)
+            tube(accent,0,-.038,1.054,.488,.506,.039)
+            box(scarf,0,0,1.196,.058,.206,.032)
+        if role=='archivist':
+            tube(coat,0,0,1.069,.412,.397,.079)
+            ball(hide,0,.173,1.096,.222,.192,.213)
+        if role=='scribe':
+            ball(black,0,.005,1.081,.411,.394,.227)
+            tube(steel,0,0,1.044,.41,.394,.03)
+    if role=='elder':
+        ball(steel,0,.025,1.035,.407,.369,.329)
+        ball(cream,0,-.12,.838,.331,.201,.217)
+        for i in [-1,1]:ball('fff4d8',i*.065,-.19,.891,.162,.057,.068)
+    if role=='chief':
+        tube(brass,0,0,1.093,.419,.406,.089)
+        for j in range(8):
+            a=pi*j/4
+            x,y=.189*math.sin(a),.189*math.cos(a)
+            rod(brass,(x,y,1.114),(x*1.14,y*1.14,1.238),.049)
+            ball(scarf,x*1.14,y*1.14,1.238,.044,.044,.044)
+        tube(black,.081,-.172,.97,.109,.109,.039,pi/2)
+    if role=='helldriver':
+        ball(iron,0,0,.996,.457,.456,.479)
+        box(black,0,-.178,1,.368,.122,.157)
+        box(accent,0,-.24,1.013,.32,.018,.046)
+        for i in range(-2,3):box(steel,i*.034,-.201,.89,.018,.038,.058)
+        for j in range(6):box(scarf,0,(j-2.5)*.052,1.248-abs(j-2.5)*.019,.062,.047,.077)
+    if role in ('gardener','trader'):
+        hat=accent if role=='gardener' else '2b6b88'
+        tube(hat,0,0,1.07,.596 if role=='gardener' else .498,.534,.029)
+        tube(hat,0,0,1.132,.386,.362,.151)
+        tube('862524' if role=='gardener' else cream,0,0,1.104,.399,.371,.038)
+    if role=='scrappirate':
+        ball(scarf,0,.02,1.106,.421,.389,.202)
+        for i in [-1,1]:ball(scarf,.202,.095+i*.035,1.054,.124,.076,.085)
+        box(black,-.079,-.162,.973,.112,.03,.075)
+    if role=='piratecaptain':
+        ball(iron,0,0,1.121,.424,.435,.249)
+        for j in range(3):
+            a=j*2*pi/3
+            part(steel,(.175*math.sin(a),-.175*math.cos(a),1.114),(.528,.073,.138),'box',(.33,0,a))
+        ball(scarf,0,-.222,1.141,.088,.04,.088)
+        box('b92b34',0,-.154,.883,.09,.019,.025)
+    if role=='dealer':
+        ball('d97324',0,.013,1.071,.41,.405,.292)
+        for i in [-1,1]:
+            ball(scarf,i*.151,-.043,1.181,.107,.116,.127)
+            ball(cream,i*.059,-.153,.897,.155,.091,.119)
+            for j in range(3):rod(black,(i*.179,-.09,.944+j*.061),(i*.106,-.151,.917+j*.061),.022)
+        ball(black,0,-.202,.925,.066,.048,.045)
+    bone='Chest'
+    if role in ('gardener','dealer','piratecaptain'):
+        box(cream,0,-.148,.616,.247 if role=='gardener' else .118,.035,.275)
+        for i in [-1,1]:
+            if role=='dealer':ball(scarf,.048*i,-.174,.724,.102,.049,.075)
+            for j in range(3):
+                ball('d95b73' if role=='gardener' else brass,i*.089,-.171,.549+.064*j,.032,.029,.035)
+    if role in ('chief','helldriver'):
+        for i in [-1,1]:
+            ball(steel,i*.217,0,.752,.227,.268,.147)
+            for j in range(4):box(accent,i*.308,j*.047-.07,.711,.024,.027,.096)
+    if role=='scrappirate':
+        for j in range(4):tube(cream,0,0,.556+j*.051,.404,.286,.018)
+    if role in ('exile','nomad','trader','mechanic'):
+        for j in range(2):
+            z=.823+j*.084
+            rod(accent,(-.186,.18,z),(.186,.18,z),.088)
+            for i in [-1,1]:rod(hide,(.102*i,.18,z),(.133*i,.18,z),.099)
+    elif role in ('scribe','archivist','novice'):
+        for j in range(3):
+            box([coat,hide,accent][j],0,.261,.554+j*.079,.236,.093,.069)
+            box(cream,0,.31,.554+j*.079,.169,.012,.026)
+    else:
+        for i in [-1,1]:rod(accent,(i*.13,.26,.532),(-i*.13,.26,.753),.023)
+    bone='Hand1'
+    if role in ('scrappirate','elder','oracle','nomad','chief'):
+        rod(hide,(.242,-.151,.045),(.242,-.188,1.032),.043)
+        for j in range(3):tube(brass,.242,-.184,.888+j*.038,.069,.069,.019)
+        if role=='scrappirate':
+            for i in [-1,1]:rod(steel,(.242+i*.071,-.19,1.003),(.242,-.19,1.173),.038)
+            rod(steel,(.242,-.19,.992),(.242,-.19,1.165),.04)
+        else:ball(cyan if role!='chief' else scarf,.242,-.188,1.046,.102,.108,.13)
+    elif role=='gardener':
+        tube(hide,.25,-.234,.384,.251,.235,.127)
+        tube(oak,.25,-.234,.438,.27,.25,.034)
+        for j in range(5):ball('c44776',.25+math.cos(j*1.257)*.078,-.234+math.sin(j*1.257)*.063,.477,.094,.084,.093)
+    elif role=='mechanic':
+        rod(steel,(.24,-.127,.295),(.307,-.169,.678),.053)
+        for i in [-1,1]:rod(steel,(.307,-.169,.647),(.307+i*.079,-.18,.766),.052)
+    elif role=='trader':
+        tube(cyan,.242,-.188,.538,.139,.139,.206)
+        tube(iron,.242,-.188,.659,.084,.084,.058)
+    elif role in ('piratecaptain','helldriver','exile'):
+        rod(hide,(.24,-.147,.359),(.24,-.168,.535),.071)
+        rod(brass if role=='piratecaptain' else iron,(.24,-.122,.52),(.24,-.362,.55),.107)
+        tube(black,.24,-.359,.55,.073,.073,.018,pi/2)
+    elif role=='dealer':
+        for j in range(3):
+            box(cream,.183+j*.064,-.206-j*.014,.469,.105,.015,.159)
+            ball(scarf,.183+j*.064,-.22-j*.014,.49,.032,.013,.043)
+    else:
+        box(hide,.242,-.206,.471,.205,.081,.258)
+        box(cream,.242,-.249,.471,.183,.017,.207)
+        for j in range(4):box(iron,.242,-.26,.421+.036*j,.138,.009,.009)
+        if role=='scribe':
+            bone='Hand-1'
+            rod(oak,(-.24,-.149,.345),(-.334,-.16,.711),.022)
+            ball(cream,-.334,-.16,.735,.061,.053,.17)
+
+survivors = [('enforcer','843922',brass),('gearhead','676a40',brass),('stalker','435338',scarf),('fixer','577979',cream),('doghandler','834b29',cyan),('chronicler','bca16b','8e3932'),('boss','792e27',brass),('slave','807768','a06044'),('medic','d4c7a6',scarf),('merchant','775545',cyan),('arkmutant','697079',scarf)]
+for role,coat,accent in survivors + [(k,*v) for k,v in npc.items()]:
+    if role in npc:
+        random.seed(role)
+    elif os.getenv('ONLY_NPCS'):
+        continue
     bone='Hip'
     ball(iron,0,0,.463,.351,.238,.201)
     tube(black,0,0,.495,.379,.281,.07)
@@ -135,4 +286,16 @@ for role,coat,accent in [('enforcer','843922',brass),('gearhead','676a40',brass)
         box(cream,.242,-.249,.471,.183,.017,.207)
     elif role=='doghandler':
         for j in range(9):rod(oak,(.241+.088*math.sin(j*.698),-.154,.341+.099*math.cos(j*.698)),(.241+.088*math.sin((j+1)*.698),-.154,.341+.099*math.cos((j+1)*.698)),.025)
+    if role=='arkmutant':
+        # The Ark resident wears a patched forage cap and carries a crank radio.
+        bone='Head'
+        ball(coat,0,0,1.103,.417,.403,.209)
+        ball(iron,0,-.157,1.054,.369,.257,.038)
+        box(brass,0,-.196,1.107,.058,.022,.042)
+        bone='Hand1'
+        box(iron,.239,-.198,.476,.152,.108,.216)
+        rod(black,(.288,-.184,.553),(.316,-.187,.846),.018)
+        box(cyan,.239,-.255,.538,.113,.016,.047)
+        for j in range(4):box(black,.239,-.255,.405+j*.023,.109,.012,.012)
+    if role in npc: wardrobe(role,coat,accent)
     save(role)
