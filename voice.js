@@ -18,6 +18,8 @@
 //   listener-> voice:relay {to}         peer link failed: send me `to`'s audio here
 //   speaker-> voice:pcm  ArrayBuffer    relayed to relay sockets being spoken to
 //   any    -> voice:hello?              list the open speakers (late arrivals)
+//   GM     -> voice:mute {pid, on}      silence a player's voice effects for everyone
+//   server -> voice:mutes {pids}        who is muted, to the whole room
 export function registerVoice(io, socket, { live, room: roomOf }) {
   const channels = registerVoice.channels || (registerVoice.channels = new Map()); // code -> Map(sid -> {pid, talk})
   const here = () => {
@@ -30,11 +32,14 @@ export function registerVoice(io, socket, { live, room: roomOf }) {
   const chans = (code) => channels.get(code);
   const mine = (c) => chans(c.room.code)?.get(socket.id) || null;
   const hears = (ch, s) => ch.talk && s.data.pid !== ch.pid && (!ch.talk.to || ch.talk.to === s.data.pid);
+  const muted = registerVoice.muted || (registerVoice.muted = new Map()); // code -> Set(pid)
+  const isMuted = (code, pid) => !!muted.get(code)?.has(pid);
   const nameOf = (c, pid) => c.room.players[pid]?.name || '';
 
   socket.on('voice:open', (_ = {}, cb) => {
     const c = here();
     if (!c) return cb?.({ error: 'Join a table first.' });
+    if (isMuted(c.room.code, c.p.id)) return cb?.({ error: 'muted' });
     if (!channels.has(c.room.code)) channels.set(c.room.code, new Map());
     chans(c.room.code).set(socket.id, { pid: c.p.id, talk: null });
     for (const s of others(c.room.code)) s.emit('voice:ready', { from: socket.id, pid: c.p.id, name: c.p.name });
@@ -70,6 +75,7 @@ export function registerVoice(io, socket, { live, room: roomOf }) {
     const c = here();
     const ch = c && mine(c);
     if (!ch) return cb?.({ error: 'Open the voice channel first.' });
+    if (isMuted(c.room.code, c.p.id)) return cb?.({ error: 'muted' });
     const to = msg?.to && msg.to !== c.p.id && c.room.players[msg.to] ? msg.to : null;
     const before = ch.talk;
     ch.talk = msg?.on ? { to } : null;
@@ -78,6 +84,31 @@ export function registerVoice(io, socket, { live, room: roomOf }) {
       const now = !!hears(ch, s);
       if (was !== now) s.emit('voice:talk', { from: socket.id, name: nameOf(c, c.p.id), on: now, solo: !!to });
     }
+    cb?.({ ok: true });
+  });
+
+  const announceMutes = (code, to) => {
+    const msg = { pids: [...(muted.get(code) || [])] };
+    for (const s of to ? [to] : sockets(code)) s.emit('voice:mutes', msg);
+  };
+  socket.on('voice:mute', (msg = {}, cb) => {
+    const c = here();
+    if (!c?.p.isGM) return cb?.({ error: 'Only the GM can do that.' });
+    const pid = msg?.pid;
+    if (!pid || pid === c.p.id || !c.room.players[pid]) return cb?.({ error: 'Unknown player.' });
+    const set = muted.get(c.room.code) || new Set();
+    if (msg.on) set.add(pid); else set.delete(pid);
+    muted.set(c.room.code, set);
+    if (msg.on) {
+      // cut whatever they are saying right now
+      for (const s of sockets(c.room.code)) {
+        const ch = s.data.pid === pid && chans(c.room.code)?.get(s.id);
+        if (!ch?.talk) continue;
+        const before = ch.talk; ch.talk = null;
+        for (const o of sockets(c.room.code)) if (o.id !== s.id && !!before && (!before.to || before.to === o.data.pid)) o.emit('voice:talk', { from: s.id, name: nameOf(c, pid), on: false, solo: false });
+      }
+    }
+    announceMutes(c.room.code);
     cb?.({ ok: true });
   });
 
@@ -99,6 +130,7 @@ export function registerVoice(io, socket, { live, room: roomOf }) {
   // a player who arrives while a channel is open says hello too
   socket.on('voice:hello?', () => {
     const c = here();
+    if (c) announceMutes(c.room.code, socket);
     const m = c && chans(c.room.code);
     if (!m) return;
     for (const [sid, ch] of m) if (sid !== socket.id) socket.emit('voice:ready', { from: sid, pid: ch.pid, name: nameOf(c, ch.pid) });

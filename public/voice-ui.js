@@ -151,7 +151,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   function statusText() {
     const online = (getState()?.players || []).filter((p) => p.id !== getState().me && p.online).length;
     const linked = [...gm.peers.values()].filter((p) => p.ok || p.relay).length;
-    return gm.open ? `${Math.min(linked, online)} de ${online} jogador${online === 1 ? '' : 'es'} conectado${online === 1 ? '' : 's'}` : 'Abrindo o microfone…';
+    return gm.fail && !gm.open ? 'Sem microfone: você só ajusta o volume de quem fala.' : gm.open ? `${Math.min(linked, online)} de ${online} jogador${online === 1 ? '' : 'es'} conectado${online === 1 ? '' : 's'}` : 'Abrindo o microfone…';
   }
   function status() {
     const el = box.querySelector('.vox-status');
@@ -168,6 +168,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
       <label class="vox-row">Tom <input type="range" min="0.7" max="1.4" step="0.05" value="${gm.tone}" data-tone><small>${Math.round(gm.tone * 100)}%</small></label>
       <label class="vox-row">Quem ouve <select data-to><option value="">Todos</option>${players.map((p) => `<option value="${p.id}"${gm.to === p.id ? ' selected' : ''}>Só ${esc(p.name)}${p.online ? '' : ' (fora)'}</option>`).join('')}</select></label>
       <label class="vox-row">Sensib. mic <input type="range" min="0" max="1" step="0.05" value="${gm.sens}" data-sens><small>${Math.round(gm.sens * 100)}%</small></label>
+      <details class="vox-mix"${gm.mixOpen ? ' open' : ''}><summary>Volume e mute das pessoas</summary>${players.map((p) => { const x = volOf(p.id); return `<div class="vox-mixrow"><span title="${esc(p.name)}">${esc(p.name)}</span><input type="range" min="0" max="1" step="0.05" value="${x.v}" data-vol="${p.id}" aria-label="Volume de ${esc(p.name)}"><button class="vox-m${x.m ? ' on' : ''}" data-lm="${p.id}" title="Silenciar só para mim">${x.m ? '🔇' : '🔊'}</button>${S.isGM ? `<button class="vox-m${mutedPids.has(p.id) ? ' on' : ''}" data-gmm="${p.id}" title="Calar os efeitos de voz dele para todos">${mutedPids.has(p.id) ? '🚫' : '🎙'}</button>` : ''}</div>`; }).join('') || '<small>Ninguém mais na mesa.</small>'}</details>
       <div class="vox-meter"><i></i><b style="left:${Math.min(100, gateLevel(gm.sens) * 160)}%"></b></div>
       <button class="vox-talk${gm.talking ? ' on' : ''}" data-talk>${gm.talking ? 'Falando…' : 'Segure para falar'}</button>
       <div class="vox-opts">
@@ -180,6 +181,10 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     gm.meter = box.querySelector('.vox-meter i');
     box.querySelector('[data-x]').onclick = hide;
     box.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { gm.preset = b.dataset.p; rebuild(); render(); }));
+    box.querySelector('.vox-mix').ontoggle = (e) => { gm.mixOpen = e.target.open; };
+    box.querySelectorAll('[data-vol]').forEach((i) => (i.oninput = () => setVol(i.dataset.vol, { v: +i.value })));
+    box.querySelectorAll('[data-lm]').forEach((b) => (b.onclick = () => { setVol(b.dataset.lm, { m: !volOf(b.dataset.lm).m }); render(); }));
+    box.querySelectorAll('[data-gmm]').forEach((b) => (b.onclick = () => socket.emit('voice:mute', { pid: b.dataset.gmm, on: !mutedPids.has(b.dataset.gmm) })));
     const sens = box.querySelector('[data-sens]');
     sens.oninput = () => { setSens(+sens.value); sens.nextElementSibling.textContent = Math.round(gm.sens * 100) + '%'; };
     box.querySelector('[data-ns]').onchange = (e) => { gm.ns = e.target.checked; localStorage.setItem('vox-ns', gm.ns ? '1' : '0'); applyNs(); rebuild(); };
@@ -201,11 +206,12 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     box.classList.remove('hidden');
     btn.classList.add('on');
     gm.want = true;
+    gm.fail = false;
     render();
     try { await start(); } catch (err) {
       console.error(err);
       toast(err?.name === 'NotAllowedError' ? 'Libere o microfone no navegador para usar os efeitos de voz.' : 'Não deu para abrir o microfone.');
-      return hide();
+      gm.fail = true;
     }
     render();
   }
@@ -310,6 +316,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
 
   function talk(on, force = false) {
     if (!gm.open) return;
+    if (on && mutedPids.has(getState()?.me)) { toast('O Mestre silenciou você.'); return; }
     if (on === gm.talking && !force) return;
     gm.talking = on;
     gm.out.gain.setTargetAtTime(on ? 1 : 0, gm.ctx.currentTime, 0.015);
@@ -396,6 +403,20 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   document.addEventListener('keyup', (e) => { if (e.code === 'KeyV' && gm.open && !gm.latch) talk(false); });
 
   // ---------- listener side: one link per speaker ----------
+  const vols = (() => { try { return JSON.parse(localStorage.getItem('vox-vols') || '{}'); } catch { return {}; } })(); // pid -> {v, m}
+  const volOf = (pid) => { const x = vols[pid] || {}; return { v: x.v ?? 1, m: !!x.m }; };
+  const level = (pid) => { const { v, m } = volOf(pid); return m ? 0 : v; };
+  let mutedPids = new Set(); // silenced by the GM
+  function setVol(pid, patch) {
+    vols[pid] = { ...volOf(pid), ...patch };
+    localStorage.setItem('vox-vols', JSON.stringify(vols));
+    for (const h of hear.values()) if (h.pid === pid) applyVol(h);
+  }
+  function applyVol(h) {
+    const l = level(h.pid);
+    if (h.audio) h.audio.volume = l;
+    h.gain?.gain.setTargetAtTime(l, rctx?.currentTime || 0, 0.01);
+  }
   const hear = new Map(); // speaker socket id -> {pc, audio, relay, timer, name, next, talking}
   let rctx = null;       // shared context for relayed audio
   const badge = document.createElement('div');
@@ -429,12 +450,13 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     showBadge();
   }
 
-  async function ready({ from, name }) {
+  async function ready({ from, name, pid }) {
     if (!from) return;
     leave(from);
-    const h = { pc: new RTCPeerConnection({ iceServers: ICE }), audio: new Audio(), relay: false, timer: 0, name: name || '', next: 0, talking: false, solo: false };
+    const h = { pid, pc: new RTCPeerConnection({ iceServers: ICE }), audio: new Audio(), relay: false, timer: 0, name: name || '', next: 0, talking: false, solo: false };
     hear.set(from, h);
     const pc = h.pc;
+    applyVol(h);
     h.audio.autoplay = true; h.audio.setAttribute('playsinline', '');
     pc.ontrack = (e) => { h.audio.srcObject = e.streams[0] || new MediaStream([e.track]); h.audio.play().catch(() => {}); };
     pc.onicecandidate = (e) => e.candidate && socket.emit('voice:sig', { to: from, data: { type: 'ice', for: 'speaker', c: e.candidate.toJSON() } });
@@ -470,7 +492,8 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     for (let i = 0; i < i16.length; i++) d[i] = i16[i] / 32768;
     const src = rctx.createBufferSource();
     src.buffer = ab;
-    src.connect(rctx.destination);
+    if (!h.gain) { h.gain = rctx.createGain(); h.gain.connect(rctx.destination); applyVol(h); }
+    src.connect(h.gain);
     const now = rctx.currentTime;
     if (h.next < now + 0.05 || h.next > now + 0.6) h.next = now + 0.15;
     src.start(h.next);
@@ -488,6 +511,14 @@ export function initVoice({ $, esc, socket, toast, getState }) {
       const blocked = h.relay ? rctx?.state === 'suspended' : h.audio?.paused;
       if (blocked) toast('Toque na tela para ouvir a voz.');
     }
+  });
+  socket.on('voice:mutes', ({ pids }) => {
+    const was = mutedPids.has(getState()?.me);
+    mutedPids = new Set(pids);
+    const now = mutedPids.has(getState()?.me);
+    if (now && !was) { talk(false); toast('O Mestre silenciou seus efeitos de voz.'); }
+    if (was && !now) { toast('Você pode usar os efeitos de voz de novo.'); if (gm.open) { socket.emit('voice:open', {}); for (const id of [...gm.peers.keys()]) drop(id); } }
+    if (!box.classList.contains('hidden') && !gm.talking) render();
   });
   socket.on('voice:ready', ready);
   socket.on('voice:closed', ({ from }) => leave(from));
