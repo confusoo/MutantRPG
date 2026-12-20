@@ -48,3 +48,11 @@
 #call video { width:100%; aspect-ratio:4/3; object-fit:contain; }
 #call-status { display:block; color:var(--base); margin-bottom:6px; }
 @media(max-width:720px) { #call-open span { display:none; } #call-open { padding:5px; } }
+
+.vox-mix { font-size: 14px; color: var(--muted); }
+.vox-mix summary { cursor: pointer; }
+.vox-mixrow { display: grid; grid-template-columns: 70px 1fr auto auto; align-items: center; gap: 5px; margin-top: 4px; color: var(--text); }
+.vox-mixrow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vox-mixrow input { width: 100%; accent-color: var(--rust); }
+.vox-m { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; cursor: pointer; font-size: 15px; }
+.vox-m.on { background: var(--rust2); border-color: var(--rust); }

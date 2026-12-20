@@ -111,6 +111,28 @@ test('any player can talk with effects to everyone or to one player only', async
   assert.ok(pa.playerId);
 });
 
+test('the GM can mute a player\'s voice effects, only the GM', async (t) => {
+  const gm = io(url), a = io(url), b = io(url);
+  t.after(() => [gm, a, b].forEach((s) => s.disconnect()));
+  const room = await emit(gm, 'room:create', { name: 'Gus' });
+  await emit(gm, 'room:join', { code: room.code, playerId: room.playerId, key: room.key });
+  const pa = await emit(a, 'room:join', { code: room.code, name: 'Vanja' });
+  await emit(b, 'room:join', { code: room.code, name: 'Rudi' });
+  assert.ok((await emit(b, 'voice:mute', { pid: pa.playerId, on: true })).error, 'players cannot mute');
+  assert.ok((await emit(a, 'voice:open', {})).ok);
+  await emit(a, 'voice:talk', { on: true });
+  const cut = next(b, 'voice:talk'), mutes = next(a, 'voice:mutes');
+  assert.ok((await emit(gm, 'voice:mute', { pid: pa.playerId, on: true })).ok);
+  assert.equal((await cut).on, false);
+  assert.deepEqual((await mutes).pids, [pa.playerId]);
+  assert.equal((await emit(a, 'voice:talk', { on: true })).error, 'muted');
+  assert.equal((await emit(a, 'voice:open', {})).error, 'muted');
+  const un = next(a, 'voice:mutes');
+  await emit(gm, 'voice:mute', { pid: pa.playerId, on: false });
+  assert.deepEqual((await un).pids, []);
+  assert.ok((await emit(a, 'voice:open', {})).ok);
+});
+
 test('player calls isolate tables and invalidate departed participants', async (t) => {
   const a = io(url), b = io(url), c = io(url);
   t.after(() => [a,b,c].forEach(s => s.disconnect()));
