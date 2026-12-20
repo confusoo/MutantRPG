@@ -6,15 +6,18 @@ module.exports = async function arkReview(page) {
     ['yard', 45, 51, 1.12],
     ['market', 72, 113, 1],
     ['homes', 94, 137, 1],
-    ['camp', 64, 51, .84],
+    ['camp', 64, 51, 0.84],
   ]) {
-    await page.evaluate(([x, y, zoom]) => {
-      const v = __mv;
-      v.zoomAt(v.c.clientWidth / 2, v.c.clientHeight / 2, zoom);
-      v.focusCell(x, y);
-    }, [x, y, zoom]);
+    await page.evaluate(
+      ([x, y, zoom]) => {
+        const v = __mv;
+        v.zoomAt(v.c.clientWidth / 2, v.c.clientHeight / 2, zoom);
+        v.focusCell(x, y);
+      },
+      [x, y, zoom],
+    );
     await page.waitForFunction(() => !__mv.dirty);
     await page.waitForTimeout(500);
-    await page.screenshot({path: 'review/ark-' + name + '.png'});
+    await page.screenshot({ path: 'review/ark-' + name + '.png' });
   }
 };

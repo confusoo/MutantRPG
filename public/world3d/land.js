@@ -1,3 +1,4 @@
+import { yardVehicle } from './ark-yard.js';
 import { succession } from './undergrowth.js';
 import { commons, wreck, salvage } from './ark.js';
 import { facade, verge } from './habitat.js';
@@ -508,6 +509,11 @@ export function buildLand(world) {
         (item) => item.at?.[0] === p.x && item.at[1] === p.y && item.kind === p.kind,
       );
       const spot = spec && view.spots.find((item) => item.id === 'a:' + spec.key);
+      if (p.kind === 'bus' && ark) {
+        yardVehicle(at(x+w/2, z+d/2, w, 1.87, Math.min(2.24,w*.35)), true, p.variant);
+        hitbox(spot, x, z, w, d, 1.92);
+        continue;
+      }
       if (p.kind === 'hulk') {
         wreck(at(x + w / 2, z + d / 2));
         hitbox(spot, x, z, w, d, 2.46);
@@ -641,7 +647,8 @@ export function buildLand(world) {
       for (const h of [0.26, 0.656]) draw('box', iron, 0, h, 0, 1.02, 0.083, 0.045);
     } else if (t === 'c' && ark) {
       const offsets = wreckOffsets(x, y, cols).filter(dx => !occupied.has(i+dx));
-      fitted('car', x+offsets[0], y, offsets.length, 1, v);
+      const length = offsets.length;
+      yardVehicle(at(x+offsets[0]+length/2, y+.5, length, Math.min(.98,length*.61), 1), false, v);
     } else if (tileModels[t]) {
       fitted(tileModels[t], x, y, 1, 1, v);
     } else if ('.,;"jar'.includes(t) && r > (',;"j'.includes(t) ? (world.low ? .67 : .32) : (world.low ? .9 : .73)) && !covered.has(i)) {
