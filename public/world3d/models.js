@@ -167,6 +167,26 @@ export function vehicle(draw, type, c = rust, phase = 0) {
     draw('box', c, i * 0.283, 0.337, 0.164, 0.091, 0.061, 0.054);
     draw('box', iron, i * 0.176, 0.159, 0.462, 0.038, 0.113, 0.044);
   }
+  // Replacement doors, cut sheet steel wheel arches and a louvred bonnet.
+  for (const side of sides) {
+    for (let j=0;j<(bus?4:2);j++) {
+      const z=bus ? -.31+.203*j : -.115+.214*j;
+      draw('box', j===0 && side<0 ? 0x64716a : c,side*.273,.192,z,.013,.127,.189);
+      draw('box', soot, side*.281,.234,z-.047,.013,.014,.052);
+      draw('box', rust, side*.282,.139,z,.012,.014,.182);
+    }
+    for (const z of [-.31,.31]) {
+      draw('box',iron,side*.279,.268,z,.07,.029,.217);
+      draw('round',rust,side*.338,.13,z,.057,.014,.057,0,0,half);
+    }
+    if (bus) {
+      draw('box', oak,side*.242,.437,-.18,.024,.052,.457,.36);
+      draw('box', timber,side*.244,.443,-.18,.024,.034,.392,-.42);
+      draw('box', linen,side*.278,.243,0,.012,.018,.831);
+    }
+  }
+  if (!bus) for (let j=0;j<5;j++)
+    draw('box',iron,0,.279,.24+j*.032,.21,.012,.015);
   // Salvaged roof rack, mismatched repairs, wipers and slatted grille.
   for (const side of sides) {
     draw('box', iron, side*.196,.33+h,-.04,.018,.041,depth*.86);
@@ -411,6 +431,24 @@ export function prop(draw, id, v = 0) {
         return;
       }
       posts(0.405, 0.35, 0.79);
+      if (/hut|shack|arkbig/.test(id)) {
+        // Stove flue, flashing, strapped rain barrel and mismatched siding.
+        box(iron,-.29,.911,-.21,.235,.034,.247,-.314);
+        drum(soot,-.29,1.087,-.21,.073,.397,.073);
+        drum(rust,-.29,1.25,-.21,.091,.073,.091);
+        drum(zinc,-.29,1.3,-.21,.13,.024,.13);
+        drum(teal,.345,.157,.469,.201,.314,.201);
+        for (const h of [.043,.236,.318]) drum(iron,.345,h,.469,.216,.019,.216);
+        for (const side of sides) {
+          for (let k=0;k<4;k++)
+            box([zinc,iron,rust,timber][(k+v)%4],side*.452,.367,k*.185-.28,.026,.713,.173);
+          box(oak,side*.467,.414,0,.025,.052,.883,.674*side);
+          box(zinc,side*.321,.422,.389,.15,.185,.021);
+          for (let k=-1;k<=1;k++) box(soot,side*.321,.422+k*.052,.404,.132,.029,.014);
+        }
+        box(timber,0,.725,.462,.538,.036,.241,.15);
+        draw('glow',ember,-.168,.614,.424,.058,.094,.058);
+      }
       if (/hut|shack|arkbig/.test(id)) for (const side of sides)
         for (let j=-8;j<=8;j++) box(j%5 ? zinc : rust,j*.062,.87,side*.265,.024,.036,.59,side*.314);
       for (const i of sides) {

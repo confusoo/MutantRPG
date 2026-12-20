@@ -1,7 +1,7 @@
 import { seed } from './models.js';
 
 // Key colour, sky, reflected ground, key strength and hemisphere strength.
-const day = [0xffdfae, 0xffefd7, 0xa18b84, 2.06, 1.67];
+const day = [0xffddaa, 0xc3deec, 0x857467, 2.32, 1.47];
 const moon = [0xa7c7ff, 0x889efc, 0x655776, 0.38, 0.72];
 const cellar = [0xffc991, 0xbce0f9, 0x856563, 1.12, 1.48];
 const marsh = [0xffe6bc, 0xc0ebe4, 0x819d86, 1.82, 1.71];

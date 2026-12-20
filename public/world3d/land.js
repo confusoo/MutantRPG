@@ -1,3 +1,4 @@
+import { succession } from './undergrowth.js';
 import { commons, wreck, salvage } from './ark.js';
 import { facade, verge } from './habitat.js';
 import { terrainIndex } from './finish.js';
@@ -579,11 +580,13 @@ export function buildLand(world) {
     if (!visible(x, y) || occupied.has(i) || t === '?' || t === 'Z') continue;
     const r = seed(x, y, 1),
       v = Math.floor(r * 5);
+    if (s.floors?.[s.floor]?.level >= 0 && !covered.has(i) && '.,;"jasrTt'.includes(t))
+      succession(at,s,x,y,cols,t,world.low);
     if (t === 'T' || t === 't') {
       if (s.camp && Math.hypot((x - arena.x) / 8, (y - arena.y) / 6) < 1) continue;
       const key = (x >> 4) + ',' + (y >> 4);
       if (!forest.has(key)) forest.set(key, { x: (x & ~15) + 8, z: (y & ~15) + 8, trees: [] });
-      const args = [x + 0.5, 0, y + 0.5, 0.8 + r * 0.42, 0.74 + r * 0.6, 0.8 + r * 0.42, r * 6];
+      const args = [x + .29 + seed(x,y,44)*.42, 0, y + .29 + seed(x,y,45)*.42, 0.8 + r * 0.42, 0.74 + r * 0.6, 0.8 + r * 0.42, r * 6];
       forest.get(key).trees.push({ args, v, dead: t === 't' });
       distant.at(...args);
       distant.put('cone', timber, 0, 0.81, 0, 0.29, 1.65, 0.3);

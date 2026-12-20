@@ -1,3 +1,4 @@
+import { tussock } from './undergrowth.js';
 import * as T from 'three';
 
 // Matrix palette for repeated pieces. All dimensions are diameters, Y is up.
@@ -23,6 +24,7 @@ export function kit() {
 
   const shapes = {
     foliage: foliage(),
+    tussock: tussock(),
     box: new T.BoxGeometry(),
     round: new T.CylinderGeometry(0.5, 0.5, 1, 10),
     cone: new T.CylinderGeometry(0.09, 0.5, 1, 7),
