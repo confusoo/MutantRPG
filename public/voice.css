@@ -1,4 +1,4 @@
-/* GM NPC voice panel and the players' "a voice" badge */
+/* Voice effects panel (everyone) and the "someone is talking" badge */
 .vox { position: fixed; left: max(64px, calc(env(safe-area-inset-left) + 64px)); top: 64px; z-index: 40; width: 300px; max-width: calc(100vw - 80px);
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px #000b; padding: 10px 12px 12px; display: grid; gap: 8px; }
 .vox.hidden, .vox-hear.hidden { display: none; }
@@ -13,7 +13,8 @@
 .vox-row { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 6px; font-size: 15px; }
 .vox-row select { grid-column: 2 / 4; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px; font: inherit; }
 .vox-row input[type=range] { width: 100%; accent-color: var(--rust); }
-.vox-meter { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+.vox-meter { position: relative; height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+.vox-meter b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); opacity: .75; }
 .vox-meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--ok), var(--base), var(--rust)); transition: width 60ms linear; }
 .vox-talk { padding: 14px; font: inherit; font-size: 18px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text);
   background: var(--panel2); border: 2px solid var(--rust); border-radius: 10px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }

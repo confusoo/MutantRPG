@@ -1,7 +1,7 @@
-// GM "NPC voice": the GM holds a button (or V) and talks; the browser changes
-// the voice and sends it to the players' browsers. The group's own call keeps
-// going as usual. Audio goes peer to peer (WebRTC); if a link cannot be made,
-// the server relays it (a bit more delay). See voice.js on the server.
+// Voice effects: anyone (players and GM) holds a button (or V) and talks; the
+// browser changes the voice and sends it to the other players' browsers. The
+// group's own call keeps going as usual. Audio goes peer to peer (WebRTC); if a
+// link cannot be made, the server relays it (a bit more delay). See voice.js.
 
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 const RELAY_RATE = 16000;
@@ -119,11 +119,17 @@ export function toRelay(input, rate, carry = { t: 0 }) {
   return Int16Array.from(out);
 }
 
+// Mic sensitivity (0..1, 0.5 = as the mic is): input gain 0.25x..4x, and the
+// level (0..1 of full scale) a sound must reach for the noise gate to open.
+export const sensGain = (s) => Math.pow(2, (s - 0.5) * 4);
+export const gateLevel = (s) => 0.012 + 0.05 * (1 - s);
+
 export function initVoice({ $, esc, socket, toast, getState }) {
   // ---------- GM side ----------
   const gm = {
     want: false, open: false, ctx: null, mic: null, chain: null, out: null, tap: null,
     preset: 'monstro', tone: 1, to: '', talking: false, latch: false, monitor: false,
+    sens: Math.min(1, Math.max(0, +localStorage.getItem('vox-sens') || 0.5)), gateOn: localStorage.getItem('vox-gate') !== '0', gateOpen: false, hold: 0,
     peers: new Map(), // socket id -> {pc, pid, gate, dest, relay}
     pcm: [], carry: { t: 0 }, timer: 0, meter: null,
   };
@@ -135,15 +141,15 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   document.body.appendChild(box);
 
   const btn = document.createElement('button');
-  btn.className = 'tool gm-only';
+  btn.className = 'tool';
   btn.id = 'vox-open';
-  btn.title = 'Voz do NPC';
+  btn.title = 'Efeitos de voz';
   btn.textContent = '🎙';
   $('#tools').appendChild(btn);
   btn.onclick = () => (box.classList.contains('hidden') ? show() : hide());
 
   function statusText() {
-    const online = (getState()?.players || []).filter((p) => !p.isGM && p.online).length;
+    const online = (getState()?.players || []).filter((p) => p.id !== getState().me && p.online).length;
     const linked = [...gm.peers.values()].filter((p) => p.ok || p.relay).length;
     return gm.open ? `${Math.min(linked, online)} de ${online} jogador${online === 1 ? '' : 'es'} conectado${online === 1 ? '' : 's'}` : 'Abrindo o microfone…';
   }
@@ -154,23 +160,28 @@ export function initVoice({ $, esc, socket, toast, getState }) {
 
   function render() {
     const S = getState();
-    const players = (S?.players || []).filter((p) => !p.isGM);
+    const players = (S?.players || []).filter((p) => p.id !== S.me);
     box.innerHTML = `
-      <header><b>🎙 Voz do NPC</b><button class="vox-x" data-x aria-label="Fechar">✕</button></header>
+      <header><b>🎙 Efeitos de voz</b><button class="vox-x" data-x aria-label="Fechar">✕</button></header>
       <p class="vox-status">${statusText()}</p>
       <div class="vox-presets">${PRESETS.map((p) => `<button class="vox-p${p.id === gm.preset ? ' on' : ''}" data-p="${p.id}" title="${esc(p.hint)}"><span>${p.icon}</span>${esc(p.name)}</button>`).join('')}</div>
       <label class="vox-row">Tom <input type="range" min="0.7" max="1.4" step="0.05" value="${gm.tone}" data-tone><small>${Math.round(gm.tone * 100)}%</small></label>
-      <label class="vox-row">Quem ouve <select data-to><option value="">Todos os jogadores</option>${players.map((p) => `<option value="${p.id}"${gm.to === p.id ? ' selected' : ''}>Só ${esc(p.name)}${p.online ? '' : ' (fora)'}</option>`).join('')}</select></label>
-      <div class="vox-meter"><i></i></div>
+      <label class="vox-row">Quem ouve <select data-to><option value="">Todos</option>${players.map((p) => `<option value="${p.id}"${gm.to === p.id ? ' selected' : ''}>Só ${esc(p.name)}${p.online ? '' : ' (fora)'}</option>`).join('')}</select></label>
+      <label class="vox-row">Sensib. mic <input type="range" min="0" max="1" step="0.05" value="${gm.sens}" data-sens><small>${Math.round(gm.sens * 100)}%</small></label>
+      <div class="vox-meter"><i></i><b style="left:${Math.min(100, gateLevel(gm.sens) * 160)}%"></b></div>
       <button class="vox-talk${gm.talking ? ' on' : ''}" data-talk>${gm.talking ? 'Falando…' : 'Segure para falar'}</button>
       <div class="vox-opts">
+        <label><input type="checkbox" data-gate${gm.gateOn ? ' checked' : ''}> Cortar ruído de fundo (só abre com voz)</label>
         <label><input type="checkbox" data-latch${gm.latch ? ' checked' : ''}> Travar (toque liga/desliga)</label>
         <label><input type="checkbox" data-mon${gm.monitor ? ' checked' : ''}> Ouvir minha voz (use fone)</label>
       </div>
-      <p class="vox-hint">No computador, segure <kbd>V</kbd>. Mute-se na chamada enquanto fala como NPC.</p>`;
+      <p class="vox-hint">No computador, segure <kbd>V</kbd>. Se sua voz falha, suba a sensibilidade; se pega ruído, desça. Mute-se na chamada enquanto fala com efeito.</p>`;
     gm.meter = box.querySelector('.vox-meter i');
     box.querySelector('[data-x]').onclick = hide;
     box.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { gm.preset = b.dataset.p; rebuild(); render(); }));
+    const sens = box.querySelector('[data-sens]');
+    sens.oninput = () => { setSens(+sens.value); sens.nextElementSibling.textContent = Math.round(gm.sens * 100) + '%'; };
+    box.querySelector('[data-gate]').onchange = (e) => { gm.gateOn = e.target.checked; localStorage.setItem('vox-gate', gm.gateOn ? '1' : '0'); };
     const tone = box.querySelector('[data-tone]');
     tone.oninput = () => { gm.tone = +tone.value; tone.nextElementSibling.textContent = Math.round(gm.tone * 100) + '%'; };
     tone.onchange = () => rebuild();
@@ -191,7 +202,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     render();
     try { await start(); } catch (err) {
       console.error(err);
-      toast(err?.name === 'NotAllowedError' ? 'Libere o microfone no navegador para usar a voz do NPC.' : 'Não deu para abrir o microfone.');
+      toast(err?.name === 'NotAllowedError' ? 'Libere o microfone no navegador para usar os efeitos de voz.' : 'Não deu para abrir o microfone.');
       return hide();
     }
     render();
@@ -212,11 +223,9 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     }
     await gm.ctx.resume();
     if (!gm.mic) {
-      gm.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      gm.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
     }
     gm.out = gain(gm.ctx, 0); // the talk gate
-    gm.an = gm.ctx.createAnalyser(); gm.an.fftSize = 512;
-    gm.out.connect(gm.an);
     gm.tap = new AudioWorkletNode(gm.ctx, 'pcm-tap', { numberOfOutputs: 1 });
     gm.out.connect(gm.tap);
     gm.tap.connect(gain(gm.ctx, 0)).connect(gm.ctx.destination); // keeps the tap running
@@ -235,15 +244,32 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     gm.chain?.stop(); gm.chain = null;
     gm.mic?.getTracks().forEach((t) => t.stop()); gm.mic = null;
     gm.ctx?.close(); gm.ctx = null;
-    cancelAnimationFrame(gm.timer);
+    clearInterval(gm.timer);
   }
 
   function rebuild() {
     if (!gm.ctx || !gm.mic) return;
     gm.chain?.stop();
-    const src = gm.ctx.createMediaStreamSource(gm.mic);
+    gm.pre?.disconnect(); gm.noise?.disconnect();
+    // mic -> sensitivity gain -> noise gate -> effect; the analyser listens before the gate
+    const mic = gm.ctx.createMediaStreamSource(gm.mic);
+    gm.pre = gain(gm.ctx, sensGain(gm.sens));
+    gm.noise = gain(gm.ctx, gm.gateOpen || !gm.gateOn ? 1 : 0);
+    gm.an = gm.ctx.createAnalyser(); gm.an.fftSize = 512;
+    line(mic, gm.pre, gm.noise);
+    gm.pre.connect(gm.an);
+    const src = gain(gm.ctx, 1);
+    gm.noise.connect(src);
     gm.chain = buildChain(gm.ctx, src, gm.preset, gm.tone);
     gm.chain.out.connect(gm.out);
+  }
+
+  function setSens(v) {
+    gm.sens = v;
+    localStorage.setItem('vox-sens', String(v));
+    gm.pre?.gain.setTargetAtTime(sensGain(v), gm.ctx.currentTime, 0.02);
+    const mark = box.querySelector('.vox-meter b');
+    if (mark) mark.style.left = Math.min(100, gateLevel(v) * 160) + '%';
   }
 
   // the gate feeds each player through their own little gate, so a player
@@ -268,18 +294,26 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     if (tb) { tb.classList.toggle('on', on); tb.textContent = on ? 'Falando…' : 'Segure para falar'; }
   }
 
+  // one loop (not tied to the screen refresh, so it keeps running in a hidden
+  // tab) reads the mic level: it draws the meter and opens/closes the noise gate
   function meter() {
+    clearInterval(gm.timer);
     if (!gm.an) return;
     const data = new Uint8Array(gm.an.fftSize);
-    const tick = () => {
+    gm.timer = setInterval(() => {
       if (!gm.ctx) return;
       gm.an.getByteTimeDomainData(data);
       let peak = 0;
-      for (const v of data) peak = Math.max(peak, Math.abs(v - 128));
-      if (gm.meter) gm.meter.style.width = Math.min(100, (peak / 128) * 160) + '%';
-      gm.timer = requestAnimationFrame(tick);
-    };
-    tick();
+      for (const v of data) peak = Math.max(peak, Math.abs(v - 128) / 128);
+      if (gm.meter) gm.meter.style.width = Math.min(100, peak * 160) + '%';
+      const now = performance.now();
+      if (peak >= gateLevel(gm.sens)) gm.hold = now + 350;
+      const open = !gm.gateOn || now < gm.hold;
+      if (open !== gm.gateOpen) {
+        gm.gateOpen = open;
+        gm.noise.gain.setTargetAtTime(open ? 1 : 0, gm.ctx.currentTime, open ? 0.005 : 0.06);
+      }
+    }, 30);
   }
 
   function relayChunk(f32) {
@@ -303,7 +337,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     const peer = { pc, pid, gate, dest, relay: false, ok: false };
     gm.peers.set(sid, peer);
     for (const t of dest.stream.getAudioTracks()) pc.addTrack(t, dest.stream);
-    pc.onicecandidate = (e) => e.candidate && socket.emit('voice:sig', { to: sid, data: { type: 'ice', c: e.candidate.toJSON() } });
+    pc.onicecandidate = (e) => e.candidate && socket.emit('voice:sig', { to: sid, data: { type: 'ice', for: 'listener', c: e.candidate.toJSON() } });
     pc.onconnectionstatechange = () => { peer.ok = pc.connectionState === 'connected'; status(); };
     await pc.setLocalDescription(await pc.createOffer());
     socket.emit('voice:sig', { to: sid, data: { type: 'offer', sdp: pc.localDescription.sdp } });
@@ -322,7 +356,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     if (!gm.open) return;
     if (data.type === 'hello') await connect(from, pid);
     else if (data.type === 'answer') await gm.peers.get(from)?.pc.setRemoteDescription({ type: 'answer', sdp: data.sdp }).catch(() => {});
-    else if (data.type === 'ice') await gm.peers.get(from)?.pc.addIceCandidate(data.c).catch(() => {});
+    else if (data.type === 'ice' && data.for === 'speaker') await gm.peers.get(from)?.pc.addIceCandidate(data.c).catch(() => {});
     else if (data.type === 'relay') { const p = gm.peers.get(from); if (p) { p.relay = true; route(); } }
     else if (data.type === 'bye') drop(from);
     status();
@@ -336,8 +370,9 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   });
   document.addEventListener('keyup', (e) => { if (e.code === 'KeyV' && gm.open && !gm.latch) talk(false); });
 
-  // ---------- player side ----------
-  const me = { pc: null, gm: null, audio: null, ctx: null, relay: false, next: 0, timer: 0, asked: false };
+  // ---------- listener side: one link per speaker ----------
+  const hear = new Map(); // speaker socket id -> {pc, audio, relay, timer, name, next, talking}
+  let rctx = null;       // shared context for relayed audio
   const badge = document.createElement('div');
   badge.id = 'vox-hear';
   badge.className = 'vox-hear hidden';
@@ -345,94 +380,112 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   document.body.appendChild(badge);
 
   function unlock() {
-    me.audio?.paused && me.audio.srcObject && me.audio.play().catch(() => {});
-    me.ctx?.state === 'suspended' && me.ctx.resume();
+    for (const h of hear.values()) h.audio?.paused && h.audio.srcObject && h.audio.play().catch(() => {});
+    rctx?.state === 'suspended' && rctx.resume();
   }
   document.addEventListener('pointerdown', unlock, true);
   document.addEventListener('keydown', unlock, true);
 
-  function close() {
-    clearTimeout(me.timer);
-    me.pc?.close(); me.pc = null;
-    if (me.audio) me.audio.srcObject = null;
-    me.relay = false;
-    badge.classList.add('hidden');
+  function showBadge() {
+    const on = [...hear.values()].filter((h) => h.talking);
+    badge.classList.toggle('hidden', !on.length);
+    if (!on.length) return;
+    badge.textContent = on.length > 1 ? '🗣 Várias vozes falam…'
+      : on[0].solo ? `🌀 ${on[0].name ? on[0].name + ': só' : 'Só'} você ouve uma voz…` : `🗣 ${on[0].name || 'Uma voz'} fala com efeito…`;
   }
 
-  async function ready({ gm: sid }) {
-    if (getState()?.isGM) return;
-    close();
-    me.gm = sid;
-    const pc = (me.pc = new RTCPeerConnection({ iceServers: ICE }));
-    if (!me.audio) { me.audio = new Audio(); me.audio.autoplay = true; me.audio.setAttribute('playsinline', ''); }
-    pc.ontrack = (e) => { me.audio.srcObject = e.streams[0] || new MediaStream([e.track]); me.audio.play().catch(() => {}); };
-    pc.onicecandidate = (e) => e.candidate && socket.emit('voice:sig', { data: { type: 'ice', c: e.candidate.toJSON() } });
-    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') useRelay(); };
-    me.timer = setTimeout(() => { if (me.pc === pc && pc.connectionState !== 'connected') useRelay(); }, 7000);
-    socket.emit('voice:sig', { data: { type: 'hello' } });
+  function leave(sid) {
+    const h = hear.get(sid);
+    if (!h) return;
+    clearTimeout(h.timer);
+    h.pc?.close();
+    if (h.audio) h.audio.srcObject = null;
+    hear.delete(sid);
+    showBadge();
   }
 
-  function useRelay() {
-    if (me.relay) return;
-    me.relay = true;
-    if (!me.ctx) me.ctx = new AudioContext();
-    socket.emit('voice:relay');
+  async function ready({ from, name }) {
+    if (!from) return;
+    leave(from);
+    const h = { pc: new RTCPeerConnection({ iceServers: ICE }), audio: new Audio(), relay: false, timer: 0, name: name || '', next: 0, talking: false, solo: false };
+    hear.set(from, h);
+    const pc = h.pc;
+    h.audio.autoplay = true; h.audio.setAttribute('playsinline', '');
+    pc.ontrack = (e) => { h.audio.srcObject = e.streams[0] || new MediaStream([e.track]); h.audio.play().catch(() => {}); };
+    pc.onicecandidate = (e) => e.candidate && socket.emit('voice:sig', { to: from, data: { type: 'ice', for: 'speaker', c: e.candidate.toJSON() } });
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') useRelay(from); };
+    h.timer = setTimeout(() => { if (hear.get(from) === h && pc.connectionState !== 'connected') useRelay(from); }, 7000);
+    socket.emit('voice:sig', { to: from, data: { type: 'hello' } });
   }
 
-  async function playerSignal({ data }) {
-    if (!me.pc) return;
+  function useRelay(sid) {
+    const h = hear.get(sid);
+    if (!h || h.relay) return;
+    h.relay = true;
+    if (!rctx) rctx = new AudioContext();
+    socket.emit('voice:relay', { to: sid });
+  }
+
+  async function playerSignal({ from, data }) {
+    const h = hear.get(from);
+    if (!h) return;
     if (data.type === 'offer') {
-      await me.pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });
-      await me.pc.setLocalDescription(await me.pc.createAnswer());
-      socket.emit('voice:sig', { data: { type: 'answer', sdp: me.pc.localDescription.sdp } });
-    } else if (data.type === 'ice') await me.pc.addIceCandidate(data.c).catch(() => {});
+      await h.pc.setRemoteDescription({ type: 'offer', sdp: data.sdp });
+      await h.pc.setLocalDescription(await h.pc.createAnswer());
+      socket.emit('voice:sig', { to: from, data: { type: 'answer', sdp: h.pc.localDescription.sdp } });
+    } else if (data.type === 'ice' && data.for === 'listener') await h.pc.addIceCandidate(data.c).catch(() => {});
   }
 
-  socket.on('voice:pcm', (buf) => {
-    if (!me.ctx) return;
+  socket.on('voice:pcm', ({ from, buf }) => {
+    const h = hear.get(from);
+    if (!rctx || !h) return;
     const i16 = new Int16Array(buf instanceof ArrayBuffer ? buf : buf.buffer || buf);
-    const ab = me.ctx.createBuffer(1, i16.length, RELAY_RATE);
+    const ab = rctx.createBuffer(1, i16.length, RELAY_RATE);
     const d = ab.getChannelData(0);
     for (let i = 0; i < i16.length; i++) d[i] = i16[i] / 32768;
-    const src = me.ctx.createBufferSource();
+    const src = rctx.createBufferSource();
     src.buffer = ab;
-    src.connect(me.ctx.destination);
-    const now = me.ctx.currentTime;
-    if (me.next < now + 0.05 || me.next > now + 0.6) me.next = now + 0.15;
-    src.start(me.next);
-    me.next += ab.duration;
+    src.connect(rctx.destination);
+    const now = rctx.currentTime;
+    if (h.next < now + 0.05 || h.next > now + 0.6) h.next = now + 0.15;
+    src.start(h.next);
+    h.next += ab.duration;
   });
 
-  socket.on('voice:talk', ({ on, solo }) => {
-    badge.textContent = solo ? '🌀 Só você ouve uma voz…' : '🗣 Uma voz ecoa pela Zona…';
-    badge.classList.toggle('hidden', !on);
+  socket.on('voice:talk', ({ from, name, on, solo }) => {
+    const h = hear.get(from);
+    if (!h) return;
+    if (name) h.name = name;
+    h.talking = on; h.solo = solo;
+    showBadge();
     if (on) {
       unlock();
-      const blocked = me.relay ? me.ctx?.state === 'suspended' : me.audio?.paused;
-      if (blocked) toast('Toque na tela para ouvir a voz do Mestre.');
+      const blocked = h.relay ? rctx?.state === 'suspended' : h.audio?.paused;
+      if (blocked) toast('Toque na tela para ouvir a voz.');
     }
   });
   socket.on('voice:ready', ready);
-  socket.on('voice:closed', close);
+  socket.on('voice:closed', ({ from }) => leave(from));
   // one message at a time, so an ICE candidate never lands before its offer/answer
   let queue = Promise.resolve();
   socket.on('voice:sig', (msg) => {
-    queue = queue.then(() => (getState()?.isGM ? gmSignal(msg) : playerSignal(msg))).catch((e) => console.warn('voice', e));
+    const speaker = msg.data?.type === 'hello' || msg.data?.type === 'answer' || msg.data?.type === 'relay' || msg.data?.type === 'bye' || (msg.data?.type === 'ice' && msg.data.for === 'speaker');
+    queue = queue.then(() => (speaker ? gmSignal(msg) : playerSignal(msg))).catch((e) => console.warn('voice', e));
   });
-  socket.on('connect', () => { me.asked = false; gm.open = false; close(); });
+  socket.on('connect', () => { me.asked = false; gm.open = false; for (const sid of [...hear.keys()]) leave(sid); });
+  const me = { asked: false };
 
   return {
     // called on every state: re-opens after a reconnect, late joiners say hello
     update() {
       const S = getState();
       if (!S) return;
-      if (S.isGM) {
-        if (gm.want && !gm.open && gm.ctx) { gm.open = true; socket.emit('voice:open', {}); for (const id of [...gm.peers.keys()]) drop(id); }
-        const n = S.players.filter((p) => !p.isGM).length;
-        if (n !== gm.seen && !gm.talking && !box.classList.contains('hidden')) render();
-        gm.seen = n;
-        status();
-      } else if (!me.asked) {
+      if (gm.want && !gm.open && gm.ctx) { gm.open = true; socket.emit('voice:open', {}); for (const id of [...gm.peers.keys()]) drop(id); }
+      const n = S.players.length;
+      if (n !== gm.seen && !gm.talking && !box.classList.contains('hidden')) render();
+      gm.seen = n;
+      status();
+      if (!me.asked) {
         me.asked = true;
         socket.emit('voice:hello?');
       }

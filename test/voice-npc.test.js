@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { io } from 'socket.io-client';
-import { toRelay } from '../public/voice-ui.js';
+import { toRelay, sensGain, gateLevel } from '../public/voice-ui.js';
 
 const PORT = 3982;
 const url = `http://localhost:${PORT}`;
@@ -30,72 +30,85 @@ test('relay audio is resampled to 16 kHz 16-bit', () => {
   assert.ok(toRelay(new Float32Array(441).fill(-1), 44100, { t: 0 }).every((v) => v === -32767));
 });
 
-test('the GM talks as an NPC to everyone or to one player only', async () => {
+test('sensitivity maps to gain and gate level', () => {
+  assert.equal(sensGain(0.5), 1);
+  assert.ok(sensGain(0) < 0.3 && sensGain(1) > 3.9);
+  assert.ok(gateLevel(1) < gateLevel(0.5) && gateLevel(0.5) < gateLevel(0));
+});
+
+test('any player can talk with effects to everyone or to one player only', async (t) => {
   const gm = io(url), a = io(url), b = io(url);
+  t.after(() => [gm, a, b].forEach((s) => s.disconnect()));
   const room = await emit(gm, 'room:create', { name: 'Gus' });
   await emit(gm, 'room:join', { code: room.code, playerId: room.playerId, key: room.key });
   const pa = await emit(a, 'room:join', { code: room.code, name: 'Vanja' });
-  await emit(b, 'room:join', { code: room.code, name: 'Rudi' });
+  const pb = await emit(b, 'room:join', { code: room.code, name: 'Rudi' });
 
-  assert.ok((await emit(a, 'voice:open', {})).error, 'a player cannot open the channel');
-  assert.ok((await emit(gm, 'voice:talk', { on: true })).error, 'nothing to talk on yet');
+  assert.ok((await emit(a, 'voice:talk', { on: true })).error, 'nothing to talk on yet');
 
-  const readyA = next(a, 'voice:ready'), readyB = next(b, 'voice:ready');
-  assert.ok((await emit(gm, 'voice:open', {})).ok);
-  const { gm: gmSid } = await readyA;
+  // Vanja (a player, not the GM) opens the channel; the GM and Rudi hear about it
+  const readyGm = next(gm, 'voice:ready'), readyB = next(b, 'voice:ready');
+  assert.ok((await emit(a, 'voice:open', {})).ok);
+  const r = await readyGm;
   await readyB;
-  assert.equal(gmSid, gm.id);
+  assert.equal(r.from, a.id);
+  assert.equal(r.name, 'Vanja');
 
-  // handshake goes player -> GM with the player id, and GM -> that socket only
-  const hello = next(gm, 'voice:sig');
-  a.emit('voice:sig', { data: { type: 'hello' } });
+  // listener -> speaker handshake, then speaker -> that listener only
+  const hello = next(a, 'voice:sig');
+  b.emit('voice:sig', { to: a.id, data: { type: 'hello' } });
   const h = await hello;
-  assert.equal(h.from, a.id);
-  assert.equal(h.pid, pa.playerId);
-  const offer = next(a, 'voice:sig');
-  const notB = none(b, 'voice:sig');
-  gm.emit('voice:sig', { to: a.id, data: { type: 'offer', sdp: 'x' } });
+  assert.equal(h.from, b.id);
+  assert.equal(h.pid, pb.playerId);
+  const offer = next(b, 'voice:sig'), notGm = none(gm, 'voice:sig');
+  a.emit('voice:sig', { to: b.id, data: { type: 'offer', sdp: 'x' } });
   assert.deepEqual((await offer).data, { type: 'offer', sdp: 'x' });
-  await notB;
+  await notGm;
+  // two listeners cannot signal each other (neither is a speaker)
+  const quiet = none(gm, 'voice:sig');
+  b.emit('voice:sig', { to: gm.id, data: { type: 'hello' } });
+  await quiet;
 
-  // a late player asks and is told where the GM is
-  const late = next(b, 'voice:ready');
-  b.emit('voice:hello?');
-  assert.equal((await late).gm, gm.id);
+  // a late arrival asks and is told who is open
+  const late = next(gm, 'voice:ready');
+  gm.emit('voice:hello?');
+  assert.equal((await late).from, a.id);
 
-  // "voices in the head": only Vanja hears it
-  const onA = next(a, 'voice:talk'), quietB = none(b, 'voice:talk');
-  await emit(gm, 'voice:talk', { on: true, to: pa.playerId });
-  assert.deepEqual(await onA, { on: true, solo: true });
+  // only the GM hears it
+  const onGm = next(gm, 'voice:talk'), quietB = none(b, 'voice:talk');
+  await emit(a, 'voice:talk', { on: true, to: room.playerId });
+  assert.deepEqual(await onGm, { from: a.id, name: 'Vanja', on: true, solo: true });
   await quietB;
 
-  // the server relay only reaches a relay socket that is being spoken to
-  a.emit('voice:relay');
-  b.emit('voice:relay');
-  await next(gm, 'voice:sig');
-  await new Promise((r) => setTimeout(r, 100));
-  const pcmA = next(a, 'voice:pcm'), noPcmB = none(b, 'voice:pcm');
-  gm.emit('voice:pcm', new Int16Array([1, 2, 3]).buffer);
-  assert.deepEqual([...new Int16Array(new Uint8Array(await pcmA).buffer)], [1, 2, 3]);
+  // the relay only reaches a relay socket that is being spoken to
+  gm.emit('voice:relay', { to: a.id });
+  b.emit('voice:relay', { to: a.id });
+  await next(a, 'voice:sig');
+  await new Promise((res) => setTimeout(res, 100));
+  const pcmGm = next(gm, 'voice:pcm'), noPcmB = none(b, 'voice:pcm');
+  a.emit('voice:pcm', new Int16Array([1, 2, 3]).buffer);
+  const got = await pcmGm;
+  assert.equal(got.from, a.id);
+  assert.deepEqual([...new Int16Array(new Uint8Array(got.buf).buffer)], [1, 2, 3]);
   await noPcmB;
-  const fake = none(gm, 'voice:pcm');
-  a.emit('voice:pcm', new Int16Array([9]).buffer);
+  const fake = none(a, 'voice:pcm');
+  gm.emit('voice:pcm', new Int16Array([9]).buffer);
   await fake;
 
   // switching to everyone tells Rudi; stopping tells both
   const onB = next(b, 'voice:talk');
-  await emit(gm, 'voice:talk', { on: true, to: null });
-  assert.deepEqual(await onB, { on: true, solo: false });
-  const offA = next(a, 'voice:talk'), offB = next(b, 'voice:talk');
-  await emit(gm, 'voice:talk', { on: false });
-  assert.equal((await offA).on, false);
+  await emit(a, 'voice:talk', { on: true, to: null });
+  assert.deepEqual(await onB, { from: a.id, name: 'Vanja', on: true, solo: false });
+  const offGm = next(gm, 'voice:talk'), offB = next(b, 'voice:talk');
+  await emit(a, 'voice:talk', { on: false });
+  assert.equal((await offGm).on, false);
   assert.equal((await offB).on, false);
 
-  // the GM leaving closes the channel
-  const closed = next(a, 'voice:closed');
-  gm.disconnect();
-  await closed;
-  a.disconnect(); b.disconnect();
+  // the speaker leaving closes only their channel
+  const closed = next(b, 'voice:closed'), aid = a.id;
+  a.disconnect();
+  assert.equal((await closed).from, aid);
+  assert.ok(pa.playerId);
 });
 
 test('player calls isolate tables and invalidate departed participants', async (t) => {
