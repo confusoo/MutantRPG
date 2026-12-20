@@ -4,9 +4,10 @@ import { Scene } from 'three';
 import assert from 'node:assert/strict';
 import { volumes } from '../../sectors.js';
 import { kit } from '../../public/world3d/batch.js';
-import { projection, yaw } from '../../public/world3d/projection.js';
+import { fitArea, projection, yaw } from '../../public/world3d/projection.js';
 import { updateForest, buildLand, disposeLayer } from '../../public/world3d/land.js';
 import { surfaces } from '../../public/world3d/materials.js';
+import { ARK_SPOTS } from '../../public/ark-spots.js';
 import { spotList } from '../../public/spots.js';
 
 globalThis.document = {
@@ -44,9 +45,33 @@ for (const name of readdirSync('maps').filter((f) => f.endsWith('.json'))) {
     assert.equal(world.forest.children.length, 0);
     updateForest(world, true, cols / 2, rows / 2, Infinity, Infinity);
     assert.equal(world.forest.children.length, world.groves.size);
-    const targets = new Set(world.spotBoxes.map((entry) => entry.spot.id));
+    const targets = new Map(world.spotBoxes.map((entry) => [entry.spot.id, entry.box]));
+    const area = fitArea(view.state);
+    assert.equal(world.spotBoxes.length, targets.size, name + ' duplicate interaction');
+    assert.equal(targets.size, view.spots.length, name + ' unexpected interaction');
+
     for (const spot of view.spots) {
       assert.ok(targets.has(spot.id), name + ' level ' + f.level + ' missing ' + spot.id);
+      const { min, max } = targets.get(spot.id);
+      const note = name + ' level ' + f.level + ' ' + spot.id;
+      assert.ok(max.x > min.x && max.z > min.z && max.y > 0 && Number.isFinite(max.y), note);
+      assert.ok(
+        min.x >= area.x && max.x <= area.x + area.w && min.z >= area.y && max.z <= area.y + area.h,
+        note,
+      );
+      // The Ark's 2D hit zones include the painted height. Match their
+      // physical anchors. All other targets must match the exact floor plan.
+      const anchor = spot.ark && ARK_SPOTS.find((entry) => spot.id === 'a:' + entry.key)?.at;
+      if (anchor) {
+        const [x, y] = anchor;
+        assert.ok(x >= min.x && x < max.x && y >= min.z && y < max.z, note);
+      } else {
+        assert.deepEqual(
+          [min.x, min.z, max.x, max.z],
+          [spot.x, spot.y, spot.x + spot.w, spot.y + spot.h],
+          note,
+        );
+      }
       spots++;
     }
     let count = 0;

@@ -48,6 +48,13 @@ const assert = require('node:assert/strict');
     console.log(await p.evaluate(() => [__mv.state.sector?.env, __mv.c.clientWidth, __mv.state.map.cols]));
     await p.evaluate(() => document.querySelector('#mode3d').click());
     await p.waitForFunction(() => __mv.world?.land, null, { timeout: 15000 });
+    if (process.env.ATLAS_ONLY) {
+      await p.selectOption('#quality3d', 'low', { force: true });
+      await p.waitForFunction(() => __mv.world?.land && __mv.world.low);
+      await require('./assets3d/atlas.cjs')(p);
+      assert.deepEqual(errors, []);
+      return;
+    }
     const env = process.argv[2] || 'arca';
     await p.evaluate((env) => document.querySelector('.atlas-card[data-env="' + env + '"]').click(), env);
     await p.waitForFunction((env) => __mv.state.sector?.env === env, env);
