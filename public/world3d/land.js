@@ -57,7 +57,7 @@ const palette = {
   Q: '856b4b',
   k: '926e46',
   A: '706760',
-  X: '524e48',
+  X: '1c1c22',
 };
 export const tileModels = {
   c: 'car',
@@ -139,6 +139,7 @@ function ground(view) {
         ctx.fillStyle = '#12131a90';
         ctx.fillRect(a, b, u, u);
       }
+      if (t === 'X') continue;
       const water = '~w'.includes(t);
       for (let n = 0; n < 14; n++) {
         ctx.fillStyle = n % 2 ? '#ffebaf19' : '#20181220';
@@ -526,17 +527,21 @@ export function buildLand(world) {
       else distant.put('cone', timber, 0.176, 0.97, 0, 0.16, 0.84, 0.16, 0, 0, -0.8);
     } else if ('#BvhUXW'.includes(t)) {
       if (covered.has(i)) continue;
-      let length = 1;
-      if (t === 'X')
-        while (
-          x + length < cols &&
-          structureTile(s, i + length, cols) === 'X' &&
-          visible(x + length, y) &&
-          !occupied.has(i + length) &&
-          !covered.has(i + length)
-        )
-          length++;
-      const draw = at(x + length / 2, y + 0.5);
+      if (t === 'X') {
+        // Only exposed strata project above the dark unexcavated floor.
+        const exposed =
+          (x > 0 && s.tiles[i - 1] !== 'X') ||
+          (x + 1 < cols && s.tiles[i + 1] !== 'X') ||
+          (y > 0 && s.tiles[i - cols] !== 'X') ||
+          (y + 1 < rows && s.tiles[i + cols] !== 'X');
+        if (!exposed) continue;
+        const ledge = at(x + 0.5, y + 0.5);
+        ledge('box', 0x342f32, 0, 0.28, 0, 1, 0.56, 1);
+        ledge('stone', v % 2 ? 0x504843 : 0x433d3c, 0, 0.57, 0, 1.26, 0.65 + r * 0.49, 1.26, 0, r);
+        ledge('stone', 0x696059, 0.18, 0.76, -0.13, 0.79, 0.32 + r * 0.42, 0.81, r);
+        continue;
+      }
+      const draw = at(x + 0.5, y + 0.5);
       const silver = s.templateId === 'cz_oraculo' && t === '#';
       draw(
         'box',
@@ -554,16 +559,15 @@ export function buildLand(world) {
         0,
         0.559,
         0,
-        length - 0.014,
+        0.986,
         1.115,
         0.991,
       );
-      draw('box', zinc, 0, 1.124, 0, length, 0.067, 1);
+      draw('box', zinc, 0, 1.124, 0, 1, 0.067, 1);
       if (t === 'U' || silver) {
         draw('box', t === 'U' ? rust : iron, 0, 0.524, 0, 1.087, 0.139, 1.087);
         draw('glow', silver ? 0x97fffa : brass, 0, 0.84, 0, 0.275, 0.081, 1.105);
       }
-      i += length - 1;
     } else if (t === 'f') {
       const draw = at(x + 0.5, y + 0.5, 1, 1, 1, s.tiles[i + cols] === 'f' ? Math.PI / 2 : 0);
       draw('box', timber, 0, 0.44, 0, 0.088, 0.88, 0.092);

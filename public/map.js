@@ -1,5 +1,5 @@
 import { controls, upright, viewport } from './world3d/controls.js';
-import { around } from './world3d/projection.js';
+import { around, fitArea } from './world3d/projection.js';
 import { volumeCamera } from './volume.js';
 import { prepareObjects, objectLayer } from './objects.js';
 import { lens } from './lens.js';
@@ -222,7 +222,7 @@ export class MapView {
         const cols = state.map.cols, warm = () => { if (this.state?.sector?.id === sec.id) effective(sec.tiles, cols, sec.walls, campGround(sec)); };
         if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 2000 }); else setTimeout(warm, 300);
       }
-      if (sec?.id !== prevSector && this.fitted) this.fit();
+      if (this.fitted && (sec?.id !== prevSector || (this.world && state.isGM && lvl(prevState) !== lvl(state)))) this.fit();
       if (!light || prevSector !== sec?.id) this.focusPending = !!sec && !state.isGM;
     }
     if ((floorChange || lightStarted) && !state.isGM) this.focusPending = true;
@@ -484,12 +484,13 @@ export class MapView {
 
   fit() {
     if (!this.state) return;
-    const W = this.state.map.cols * this.g, H = this.state.map.rows * this.g;
+    const area = this.world ? fitArea(this.state) : { x: 0, y: 0, w: this.state.map.cols, h: this.state.map.rows };
+    const W = area.w * this.g, H = area.h * this.g;
     const cw = this.c.clientWidth, ch = this.c.clientHeight;
     if (!cw || !ch) return;
     const bounds=this.world?.axes.extent(W,H);
     const z = Math.min(cw / (bounds?.w || W), ch / (bounds?.h || H)) * 0.95;
-    this.cam = { z, x: (cw - W * z) / 2, y: (ch - H * z) / 2 };
+    this.cam = { z, x: (cw - W * z) / 2 - area.x * this.g * z, y: (ch - H * z) / 2 - area.y * this.g * z };
     this.dirty = true;
   }
 

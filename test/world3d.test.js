@@ -189,3 +189,14 @@ test('atmosphere follows active floor, visibility and reduced motion time', asyn
   assert.deepEqual(lightPalette('deserto', 0, true), lightPalette('mata_densa', -1, true));
   assert.notDeepEqual(lightPalette('deserto', 0, false), lightPalette('deserto', -1, false));
 });
+
+test('underground fit keeps outlying chambers, unknown cells and tokens in frame', async () => {
+  const { fitArea } = await import('../public/world3d/projection.js');
+  const sector = { floor: 0, floors: [{ level: -1 }], tiles: 'X'.repeat(400) };
+  const state = { map: { cols: 20, rows: 20 }, sector };
+  assert.deepEqual(fitArea(state), { x: 0, y: 0, w: 20, h: 20 });
+  sector.tiles = 'X'.repeat(210) + '.' + 'X'.repeat(188) + '?';
+  assert.deepEqual(fitArea(state), { x: 7, y: 7, w: 13, h: 13 });
+  state.tokens = [{ x: 1, y: 1, size: 2 }];
+  assert.deepEqual(fitArea(state), { x: 0, y: 0, w: 20, h: 20 });
+});

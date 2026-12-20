@@ -44,3 +44,28 @@ export function screenStep(input, turn, diagonal = true) {
   }
   return { dx: x || 0, dy: y || 0, dir };
 }
+
+// Empty rock outside the excavated area need not dictate the zoom. Unknown
+// cells still count, so fitting a player view cannot disclose hidden rooms.
+export function fitArea({ map: { cols, rows }, sector, tokens = [] }) {
+  const full = { x: 0, y: 0, w: cols, h: rows };
+  if (!(sector?.floors?.[sector.floor]?.level < 0) || !sector.tiles) return full;
+  let left = cols,
+    top = rows,
+    right = 0,
+    bottom = 0;
+  function include(x, y, size = 1) {
+    left = Math.min(left, x);
+    top = Math.min(top, y);
+    right = Math.max(right, x + size);
+    bottom = Math.max(bottom, y + size);
+  }
+  for (let i = 0; i < sector.tiles.length; i++) {
+    if (sector.tiles[i] !== 'X') include(i % cols, Math.floor(i / cols));
+  }
+  for (const token of tokens) include(token.x, token.y, token.size);
+  if (!right || !bottom) return full;
+  const x = Math.max(0, left - 3),
+    y = Math.max(0, top - 3);
+  return { x, y, w: Math.min(cols, right + 3) - x, h: Math.min(rows, bottom + 3) - y };
+}
