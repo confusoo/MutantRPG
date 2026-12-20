@@ -84,8 +84,10 @@ export class Batch {
       }
       const m = p.mesh;
       m.count = p.n;
-      m.instanceMatrix.array.set(p.matrices.slice(0, p.n * 16));
-      m.instanceColor.array.set(p.colors.slice(0, p.n * 3));
+      p.matrices.length = p.n * 16;
+      p.colors.length = p.n * 3;
+      m.instanceMatrix.array.set(p.matrices);
+      m.instanceColor.array.set(p.colors);
       m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true;
       m.boundingSphere = null;
     }

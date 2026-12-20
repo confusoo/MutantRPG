@@ -6,7 +6,7 @@ import { surfaces } from './materials.js';
 import { kit, Batch } from './batch.js';
 import { beam, wear, handBeam } from '../vehicles-data.js';
 import { actor, vehicle, prop, soot, rust } from './models.js';
-import { buildLand, allowed, disposeLayer, heightAt } from './land.js';
+import { updateForest, buildLand, allowed, disposeLayer, heightAt } from './land.js';
 import { projection, yaw, elevation, pitch } from './projection.js';
 import { upright } from './controls.js';
 import { iconById } from '../tokens.js';
@@ -220,10 +220,7 @@ export class World {
       r.setPixelRatio(Math.min(this.dpr, devicePixelRatio));
       r.setSize(w, h, false);
     }
-    if (this.forest) {
-      this.forest.visible = u > (this.low ? 21 : 13);
-      this.distant.visible = !this.forest.visible;
-    }
+    updateForest(this, u > (this.low ? 21 : 13), x, z, w / u, h / u);
     cam.left = -w / (2 * u);
     cam.right = -cam.left;
     cam.top = h / (2 * u);

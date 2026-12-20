@@ -4,7 +4,8 @@ import { Scene } from 'three';
 import assert from 'node:assert/strict';
 import { volumes } from '../../sectors.js';
 import { kit } from '../../public/world3d/batch.js';
-import { buildLand, disposeLayer } from '../../public/world3d/land.js';
+import { projection, yaw } from '../../public/world3d/projection.js';
+import { updateForest, buildLand, disposeLayer } from '../../public/world3d/land.js';
 import { surfaces } from '../../public/world3d/materials.js';
 import { spotList } from '../../public/spots.js';
 
@@ -39,6 +40,10 @@ for (const name of readdirSync('maps').filter((f) => f.endsWith('.json'))) {
     const scene = new Scene(),
       world = { kit: parts, scene, view, heroes: new Map(), paint };
     buildLand(world);
+    world.axes = projection(yaw(0));
+    assert.equal(world.forest.children.length, 0);
+    updateForest(world, true, cols / 2, rows / 2, Infinity, Infinity);
+    assert.equal(world.forest.children.length, world.groves.size);
     const targets = new Set(world.spotBoxes.map((entry) => entry.spot.id));
     for (const spot of view.spots) {
       assert.ok(targets.has(spot.id), name + ' level ' + f.level + ' missing ' + spot.id);

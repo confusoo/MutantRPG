@@ -319,7 +319,7 @@ export function buildLand(world) {
   world.scene.add(land);
   world.spotBoxes = [];
   world.roofs = [];
-  world.forest = world.distant = null;
+  world.groves = world.forest = world.distant = null;
   if (!world.surface) {
     const { terrainMap, physicalMap } = world.paint.uniforms;
     terrainMap.value?.dispose();
@@ -335,7 +335,7 @@ export function buildLand(world) {
   const covered = new Set(),
     occupied = new Set(),
     chunks = new Map();
-  const forest = new Map(),
+  const forest = (world.groves = new Map()),
     distant = new Batch(kit);
   world.forest = new T.Group();
   land.add(world.forest);
@@ -517,11 +517,9 @@ export function buildLand(world) {
     if (t === 'T' || t === 't') {
       if (s.camp && Math.hypot((x - arena.x) / 8, (y - arena.y) / 6) < 1) continue;
       const key = (x >> 4) + ',' + (y >> 4);
-      if (!forest.has(key)) forest.set(key, new Batch(kit));
+      if (!forest.has(key)) forest.set(key, { x: (x & ~15) + 8, z: (y & ~15) + 8, trees: [] });
       const args = [x + 0.5, 0, y + 0.5, 0.8 + r * 0.42, 0.74 + r * 0.6, 0.8 + r * 0.42, r * 6];
-      const stand = forest.get(key).at(...args);
-      tree(stand.put.bind(stand), v, t === 't', world.low, s.env);
-      stand.put('shade', soot, 0, 0.01, 0, 1.31, 1, 1.28);
+      forest.get(key).trees.push({ args, v, dead: t === 't' });
       distant.at(...args);
       distant.put('cone', timber, 0, 0.81, 0, 0.29, 1.65, 0.3);
       if (t === 'T') distant.put('stone', v % 2 ? moss : 0x546431, 0, 1.63, 0, 1.53, 1.84, 1.42);
@@ -582,7 +580,31 @@ export function buildLand(world) {
     }
   }
   for (const chunk of chunks.values()) land.add(chunk.seal());
-  for (const stand of forest.values()) world.forest.add(stand.seal());
   world.distant = distant.seal();
   land.add(world.distant);
+}
+
+// A 16-cell square projects to at most 11.32 cells either side of centre.
+// Leave a further margin for crowns, height, and directional shadows.
+export function updateForest(world, detailed, x, z, width, height) {
+  if (!world.forest) return;
+  world.forest.visible = detailed;
+  world.distant.visible = !detailed;
+  if (!detailed) return;
+  for (const grove of world.groves.values()) {
+    const p = world.axes.project(grove.x - x, grove.z - z);
+    const near = Math.abs(p.x) < width / 2 + 18 && Math.abs(p.y) < height / 2 + 18;
+    if (near && !grove.group) {
+      const stand = new Batch(world.kit);
+      const put = stand.put.bind(stand);
+      for (const { args, v, dead } of grove.trees) {
+        stand.at(...args);
+        tree(put, v, dead, world.low, world.view.state.sector.env);
+        put('shade', soot, 0, 0.01, 0, 1.31, 1, 1.28);
+      }
+      world.forest.add((grove.group = stand.seal()));
+      grove.trees = null;
+    }
+    if (grove.group) grove.group.visible = near;
+  }
 }
