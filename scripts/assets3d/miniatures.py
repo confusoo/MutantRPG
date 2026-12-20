@@ -425,4 +425,60 @@ for role,coat,accent in survivors + [(k,*v) for k,v in {**npc, **cast}.items()]:
         for j in range(4):box(black,.239,-.255,.405+j*.023,.109,.012,.012)
     if role in cast: character(role,coat,accent)
     if role in npc: wardrobe(role,coat,accent)
+    # Field repairs on articulated parts, with contact-darkened overlapping layers.
+    for side in (-1,1):
+        bone='Boot'+str(side)
+        for j in range(3):
+            rod('b58d57',(.098*side-.043,-.092,.119+j*.025),(.098*side+.043,-.092,.132+j*.025),.012)
+        box('342c24',.098*side,-.043,.018,.175,.273,.035)
+        bone='Thigh'+str(side)
+        box('54372a',side*.184,-.018,.399,.028,.165,.055)
+        ball(brass,side*.198,-.024,.394,.016,.027,.027)
+    bone='Chest'
+    if role in ['stalker','doghandler','enforcer','boss','gearhead','medic','fixer','merchant','arkmutant']:
+        # Diagonal webbing and a clipped utility pouch.
+        rod('422e25',(-.156,-.113,.755),(.145,-.143,.528),.054)
+        for j in range(4):
+            x=-.098+j*.048
+            rod(brass if role in ['enforcer','stalker'] else oak,(x,-.159,.686-j*.034),(x+.023,-.163,.718-j*.034),.024)
+        box('344237',-.162,.167,.592,.097,.12,.171)
+        tube(iron,-.172,.163,.699,.048,.048,.055)
+        tube(brass,-.172,.163,.727,.055,.055,.017)
+        # Separate irregular folds tucked under the collar.
+        for j in range(3):
+            part(accent if j==0 else coat,(0,-.038,.785-j*.027),(.41-j*.027,.309,.079),'ball',(.08,(-1)**j*.13,0))
+    if role in ['stalker','doghandler']:
+        # Compact spotter scope and a field aerial on the pack.
+        rod(black,(.156,.194,.521),(.217,.219,1.29),.014)
+        for z in [.72,.76,.80]:tube(iron,.177,.202,z,.033,.033,.029)
+        rod(iron,(-.186,.22,.52),(.153,.22,.94),.079)
+        rod(hide,(.091,.22,.864),(.161,.22,.956),.104)
+        rod(cyan,(.161,.22,.956),(.169,.22,.966),.082)
+    if role in ['enforcer','boss','gearhead']:
+        bone='Arm-1'
+        for j in range(3):
+            part(['4a5555','815131','596361'][j],(-.242-j*.014,0,.771-j*.056),(.195,.268,.086),'ball',(0,-.32,0))
+            ball(brass,-.284,-.114,.782-j*.056,.028,.026,.027)
+    if role=='gearhead':
+        bone='Head'
+        box(black,.009,-.188,1.109,.199,.092,.098)
+        for i in [-1,1]:
+            tube(brass,.043*i,-.236,1.11,.067,.067,.032,pi/2)
+            tube(cream,.043*i,-.256,1.11,.046,.046,.015,pi/2)
+    if role=='medic':
+        bone='Chest'
+        for j in range(3):
+            tube(cream,.162,.13+j*.052,.67,.046,.046,.215)
+            tube(scarf,.162,.13+j*.052,.752,.049,.049,.035)
+        bone='Head'
+        box(cream,0,-.191,1.122,.158,.044,.116)
+        for w,h in [(.09,.028),(.028,.09)]:box(scarf,0,-.218,1.122,w,.015,h)
+    if role=='stalker':
+        bone='Head'
+        for side in [-1,1]:
+            tube(iron,side*.102,-.207,.887,.089,.089,.079,pi/2)
+            for j in range(3):tube('302e28',side*.102,-.212-.017*j,.887,.096,.096,.009,pi/2)
+        bone='Hand1'
+        rod(iron,(.251,-.211,.574),(.251,-.404,.597),.055)
+        rod(brass,(.251,-.385,.595),(.251,-.413,.599),.069)
     save(role)
