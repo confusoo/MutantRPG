@@ -208,7 +208,17 @@ test('equipment, ammo, distance, push, round persistence', () => {
   r.sheets[a].items.push(
     sanitizeItem({ kind: 'weapon', skill: 'shoot', range: 'long', ammo: true, dmg: 1, bonus: 1 }, 'w'),
   );
-  send(a, 'maneuver', { kind: 'equip', item: 'w', slot: 'main' });
+  const equip = { kind: 'equip', item: 'w', slot: 'main' };
+  send(a, 'maneuver', equip);
+  const turn = r.table.fight.turn[a];
+  assert.equal(turn.selected, 'w');
+  assert.equal(turn.action,false);
+  assert.equal(turn.moves,1);
+  assert.throws(() => send(a,'attack',{kind:'shoot',to:b}));
+  send(a,'next');
+  send(b,'next');
+  send(a,'maneuver',equip);
+  assert.equal(r.table.fight.turn[a].action,true);
   send(a, 'attack', { kind: 'shoot', to: b });
   const id = r.table.fight.pending.id;
   assert.equal(r.table.fight.pending.attack.mod, -3);
@@ -878,4 +888,42 @@ test('disorientation lasts until the affected player takes the next turn', () =>
   send(b, 'next');
   if (r.table.fight.active === b) send(b, 'next');
   assert.equal(r.table.used[a].blocked, false);
+});
+
+test('two held weapons require an explicit switch and keep reload state', () => {
+  const { r, start, send } = game();
+  for (const sheet of Object.values(r.sheets)) {
+    sheet.items = ['off','main'].map(slot=>({
+      ...sanitizeItem({kind:'weapon',skill:'shoot',range:'short',dmg:1},slot), slot
+    }));
+  }
+  const [a,b]=start();
+  const turn = r.table.fight.turn[a];
+  assert.equal(turn.selected,'main');
+  turn.reload.off=true;
+  const swap = {kind:'equip',item:'off',slot:'off'};
+  assert.throws(()=>send(b,'maneuver',swap));
+  send(a,'maneuver',swap);
+  assert.throws(()=>send(a,'maneuver',{...swap,item:'main',slot:'main'}));
+  send(a,'next');
+  send(b,'next');
+  assert.equal(r.table.fight.turn[a].selected,'off');
+  assert.throws(()=>send(a,'attack',{kind:'shoot',to:b}), /Prepare/);
+});
+
+test('finishing hit survives settlement, caps displayed loss and is undone with the exchange', () => {
+  const { r, start, send, gm } = game();
+  const [a,b]=start();
+  r.sheets[b].attrs.str=1;
+  send(a,'attack',{kind:'fight',to:b});
+  const id=r.table.fight.pending.id;
+  send(b,'respond',{id,defend:false});
+  r.table.fight.pending.attack.successes=3;
+  send(a,'resolve',{id,list:['damage','damage']});
+  assert.equal(r.table.fight,null);
+  assert.equal(r.table.outcome.last.damage,1);
+  assert.deepEqual(r.table.outcome.recap.at(-1).changes,[{from:a,to:b,attr:'str',loss:1}]);
+  gm('undo');
+  assert.equal(r.table.fight.pending.id,id);
+  assert.equal(r.table.outcome,undefined);
 });

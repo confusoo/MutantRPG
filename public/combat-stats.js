@@ -14,18 +14,24 @@ export function protectionLayers(s) {
     ),
   ].filter(Boolean);
 }
-export function weapon(s, kind) {
+export function usableWeapon(i) {
+  return ['fight','shoot'].includes(i.skill) && i.understood && !i.spent && (!i.bonusMax || i.bonus);
+}
+export function initialWeapon(s) {
+  return ['main','off'].map(slot => s.items.find(i => i.slot === slot && usableWeapon(i))).find(Boolean)?.id ?? null;
+}
+export function weapon(s, kind, turn) {
   return s.items.find(
     (i) =>
-      ['main', 'off'].includes(i.slot) && i.skill === kind && i.understood && !i.spent && (!i.bonusMax || i.bonus),
+      ['main', 'off'].includes(i.slot) && i.skill === kind && usableWeapon(i) && (turn?.selected === undefined || turn.selected === i.id),
   );
 }
 export function combatStats(s, tokens, fight, owner) {
   const token = tokens.find((t) => t.owner === owner && fight?.turn[t.id]);
   const turn = token && fight.turn[token.id];
   const current = Object.fromEntries(Object.entries(s.attrs).map(([k, n]) => [k, Math.max(0, n - s.dmg[k])]));
-  const melee = weapon(s, 'fight'),
-    ranged = weapon(s, 'shoot');
+  const melee = weapon(s, 'fight', turn),
+    ranged = weapon(s, 'shoot', turn);
   return {
     current,
     turn,

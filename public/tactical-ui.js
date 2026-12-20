@@ -1,3 +1,5 @@
+import { VEHICLES, canGo, sail } from './vehicles-data.js';
+import { loadout, recap, say } from './combat-panel.js';
 import { battleView, weaponStrip } from './battle-view.js';
 // The turn dock and map overlays for a conflict: where you can walk, which
 // squares give cover, and the odds of each attack shown with the Mutant dice.
@@ -19,7 +21,7 @@ const button = (id, label, { off = false, style = '', key = id, hint = '', kbd =
     kbd ? `<kbd>${kbd}</kbd>` : ''
   }</button>`;
 // keys for the command row; arrows and WASD stay with walking
-const KEYS = { 1: 'move', 2: 'target', 3: 'aim', 4: 'cover', 5: 'more', 6: 'next', 7: 'mutate', g: 'guard', m: 'mutate', q: 'fight', e: 'shoot', tab: 'target' };
+const KEYS = { 1: 'move', 2: 'target', 3: 'aim', 4: 'cover', 5: 'more', 6: 'next', 7: 'mutate', 8: 'weapon', g: 'guard', m: 'mutate', q: 'fight', e: 'shoot', tab: 'target' };
 const STEPS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
 // A row of blank Mutant dice: yellow base, green skill (red when negative), black gear.
@@ -39,7 +41,7 @@ function pool(base, skill, gear) {
 // One attack: why it is unavailable, or its chance and the dice that would be rolled.
 function forecast(s, b, d, kind, clear, guarding) {
   const shot = kind === 'shoot',
-    tool = b.holds ? null : weapon(s, kind);
+    tool = b.holds ? null : weapon(s, kind, b);
   const base = Math.max(0, s.attrs[shot ? 'agi' : 'str'] - s.dmg[shot ? 'agi' : 'str']),
     skill = (s.skills[kind] || 0) + modifier(b, kind, d) - (guarding ? 2 : 0),
     gear = tool?.bonus || 0;
@@ -60,7 +62,7 @@ function forecast(s, b, d, kind, clear, guarding) {
   return { kind, why, pct: why ? 0 : Math.round(100 * odds(base, skill, gear)), base, skill, gear, tool };
 }
 function strike(f) {
-  const name = f.kind === 'shoot' ? 'Atirar' : 'Lutar';
+  const name = f.kind === 'shoot' ? say('Atirar','Fire') : f.tool ? say('Lutar','Melee') : say('Punho','Fist');
   const heat = f.pct >= 65 ? 'good' : f.pct >= 35 ? 'fair' : 'poor';
   return `<button type="button" data-order="${f.kind}" class="tx-strike ${f.why ? '' : heat}" title="Tecla ${
     f.kind === 'shoot' ? 'E' : 'Q'
@@ -77,15 +79,37 @@ const pips = (n, on, cls) =>
   Array.from({ length: n }, (_, i) => `<i class="tx-pip ${cls} ${i < on ? 'on' : ''}"></i>`).join('');
 
 export function initTactics({ mapView: view, send, e, toast, details }) {
-  const wrap = view.c.parentElement,
+  const wrap = view.c.closest('#mapwrap') || view.c.parentElement,
     dock = document.createElement('section');
   dock.id = 'tactics';
   dock.dataset.noi18n = '';
   dock.hidden = true;
   wrap.append(dock);
   const battle = battleView(view,dock,e);
+  function explain(ev) {
+    const btn=ev.target.closest('button[data-order]');
+    const tip=dock.querySelector('.tx-tip');
+    if (!tip || !btn) return;
+    const cmd=btn.dataset.order;
+    const b=state.table.fight.turn[actor.id];
+    const cost=b.moves ? say('1 manobra','1 maneuver') : say('1 ação','1 action');
+    const info={
+      move:say('Escolha uma casa para ver rota e custo','Select a tile to see path and cost'),
+      target:say('Compare alcance, dados e dano','Compare range, dice and damage'),
+      fight:say('Lutar · 1 ação','Melee · 1 action'),
+      shoot:say('Atirar · 1 ação','Shoot · 1 action'),
+      ready:say('Preparar equipamento','Ready equipment')+' · '+cost,
+      stand:say('Ficar de pé','Stand up')+' · '+cost,
+      aim:btn.title+' · '+cost, cover:btn.title+' · '+cost,
+      more:say('Itens, manobras e dados','Items, maneuvers and dice'),
+      next:say('Encerrar turno e perder ações restantes','End turn and lose unused actions')
+    };
+    tip.textContent=(btn.disabled?say('Indisponível · ','Unavailable · '):'')+(btn.querySelector('.tx-why')?.textContent || info[cmd] || btn.title || btn.textContent);
+  }
+  for(const event of ['pointerover','focusin','pointerdown']) dock.addEventListener(event,explain);
   let state,
     actor,
+    body,
     target,
     choices = [],
     moving = false,
@@ -115,7 +139,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     banner.classList.add('show');
   }
   // the squares walked to reach a cell, from the actor outwards
-  function path(cell, fullMap = full, origin = actor, tiles = terrain) {
+  function path(cell, fullMap = full, origin = body, tiles = terrain) {
     const out = [];
     let [x, y] = cell.split(',').map(Number),
       n = fullMap.get(cell);
@@ -137,7 +161,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   }
   function escapes(x, y) {
     const a = state.table.fight.area;
-    return actor.owner && a && (x < a.left || y < a.top || x + actor.size > a.right || y + actor.size > a.bottom);
+    return actor.owner && a && (x < a.left || y < a.top || x + body.size > a.right || y + body.size > a.bottom);
   }
   function destinationCover(cell) {
     const [x, y] = cell.split(',').map(Number);
@@ -147,7 +171,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   function costOf(n, cell) {
     if (escapes(...cell.split(',').map(Number))) return { text: 'Tentar fugir', act: true, flee: true };
     const b = state.table.fight.turn[actor.id],
-      { size, free } = budget(b, false);
+      { size, free } = budget(b, false, !!body.veh);
     const m = Math.max(0, Math.ceil((n - free) / size));
     if (n > normal) return { text: b.moves ? 'Manobra + ação' : '1 ação', act: true };
     return { text: m ? m + (m > 1 ? ' manobras' : ' manobra') : 'Sem custo', act: false };
@@ -155,7 +179,24 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   const sheetOf = (t) => (t.owner ? state.sheets[t.owner] : state.table.npc[t.id]);
   const title = (t) => e(t.label || sheetOf(t)?.name || 'Mutante');
 
-  let quick = {};
+  let quick = {}, choosing=false, remote, expiry, previousPosition, publishTimer;
+  function publish() {
+    clearTimeout(publishTimer);
+    if (!actor || actor.owner !== state.me) return;
+    const data = {actor:actor.id, seq:state.table.seq, fight:state.table.fight.id,
+      cell:moving ? pick || (reach.has(hover) ? hover : null) : null,
+      target:!moving && !choosing ? target?.id : null,
+      command:choosing ? 'weapon' : moving ? 'move' : null};
+    publishTimer=setTimeout(()=>view.shareCombat?.(data),65);
+  }
+  function invalid(cell) {
+    const [x,y]=cell.split(',').map(Number), {cols,rows,fog,dynamicLight,revealed}=state.map;
+    if (!state.isGM && (fog || dynamicLight) && !revealed?.[cell]) return say('Sem visibilidade','Not visible');
+    if (!fits(terrain,cols,rows,x,y,actor.size)) return say('Terreno bloqueado','Blocked terrain');
+    if (blockedBy(state.tokens,body,x,y)) return say('Casa ocupada','Occupied');
+    if (escapes(x,y) && !state.table.fight.turn[actor.id].action) return say('Fuga exige uma ação','Escape needs an action');
+    return say('Fora do alcance','Out of reach');
+  }
   function duel(S, q, find) {
     const react = q.step === 'react', guard = q.step === 'guard';
     const from = find(q.from), to = find(q.to);
@@ -166,7 +207,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     if (!S.isGM && unit?.owner !== S.me) return pair + '<div class="tx-hint">Aguardando ' + name(unit) + '…</div>';
     let hint, actions;
     if (react) {
-      hint = 'Defender usa uma ação. Você mantém a manobra.';
+      hint = S.table.fight.turn[q.to].action ? 'Defender usa uma ação. Você mantém a manobra.' : 'Defender usa a ação da próxima rodada.';
       quick.block = { op: 'respond', defend: true };
       quick.allow = { op: 'respond', defend: false };
       actions = button('block', 'Defender', { key: 'cover', style: 'on wide' }) +
@@ -200,7 +241,11 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       seen = f.last.id;
     }
     const key = f && [S.campaign.init.round, f.active, f.pending?.id].join('/');
-    if (key !== turnKey) {
+    const changed = key !== turnKey;
+    if (changed) {
+      choosing=false;
+      remote=null;
+      previousPosition=null;
       target = null;
       moving = false;
       hover = pick = null;
@@ -208,7 +253,19 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     }
     const find = (id) => S.tokens.find((t) => t.id === id && !t.hidden);
     actor = f && !f.pending && find(f.active);
-    battle.update(S,actor,sheetOf,[S.campaign.init.round,f?.active].join("/"));
+    battle.update(S,actor || find(f?.active),sheetOf,[S.campaign.init.round,f?.active].join("/"));
+    if (changed && f?.pending) {
+      const a=find(f.pending.from), t=find(f.pending.to);
+      if (a || t) queueMicrotask(()=>{ if (state.table.fight?.pending?.id===f.pending.id) battle.follow(a||t,t||a); });
+    }
+    if (actor) {
+      const pos=actor.x+','+actor.y;
+      if (previousPosition && previousPosition!==pos) {
+        remote=null;
+        if (actor.owner!==S.me) battle.follow(actor);
+      }
+      previousPosition=pos;
+    }
     view.dirty = true;
     const who = f && [S.campaign.init.round, f.active].join('/');
     if (actor && who !== turn) {
@@ -222,7 +279,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     turn = actor ? who : f ? turn : null;
     dock.hidden = !actor && !f?.pending;
     wrap.classList.toggle('tactical', !dock.hidden);
-    if (f?.pending) dock.innerHTML = duel(S, f.pending, find);
+    if (f?.pending) dock.innerHTML = duel(S, f.pending, find)+recap(S,e);
     choices = [];
     reach.clear();
     chances = new Map();
@@ -247,35 +304,46 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           (b.aim ? `<span class="tx-tag aim">${icon('aim')}+${b.aim}</span>` : '') +
           `</span>`
         : `<span class="tx-wait">${actor.owner ? 'Vez de outro mutante' : 'A Zona age…'}</span>`) +
-      button('focus', 'Focar', { style: 'ghost', hint: 'Centralizar no personagem' }) +
+      button('focus', mine ? 'Focar' : say('Seguir','Follow'), { style: 'ghost', hint: 'Centralizar no personagem' }) +
       '</header>';
-    if (!mine) {
-      moving = false;
-      hover = pick = null;
-      dock.innerHTML = plate;
+    if (remote?.seq !== S.table.seq) remote=null;
+    if (!mine && (!remote || !s?.attrs)) {
+      moving=false;
+      hover=pick=target=null;
+      dock.innerHTML=plate+recap(S,e);
       return;
+    }
+    if (!mine) {
+      moving=!!remote.cell || remote.command==='move';
+      pick=remote.cell;
+      hover=null;
+      target=find(remote.target);
     }
     const held = b.heldBy || b.holds,
       canAct = b.action && !out(s) && !s.prone && !b.heldBy;
     terrain = sec ? effective(sec.tiles, cols, sec.walls, campGround(sec)) : '';
-    const allowance = budget(b, out(s));
+    body = find(actor.ride) || actor;
+    const passenger = actor.ride && (body.veh?.driver !== actor.id || !canGo(body));
+    const allowance = budget(b, out(s), !!body.veh);
     normal = allowance.normal;
-    const max = held || s.prone ? 0 : Math.min(allowance.max, sec?.moveLimit || 8);
+    const max = held || s.prone || passenger ? 0 : Math.min(allowance.max, body.veh ? 12 : sec?.moveLimit || 8);
     limit = max;
     if (!max) moving = false;
-    if (moving) {
-      full = reachable(vehicleTerrain(terrain, cols, S.tokens, actor), cols, rows, actor, max);
+    if (max) {
+      full = sec && VEHICLES[body.veh?.kind]?.water
+        ? sail(sec.tiles,cols,rows,body,max)
+        : reachable(body.veh ? terrain : vehicleTerrain(terrain, cols, S.tokens, body), cols, rows, body, max);
       reach = new Map(full);
       for (const [k, n] of reach) {
         const [x, y] = k.split(',').map(Number);
         if (
           !n || (escapes(x, y) && (!b.action || out(s))) ||
           (!S.isGM && (S.map.dynamicLight || S.map.fog) && !revealed?.[k]) ||
-          blockedBy(S.tokens, actor, x, y)
+          blockedBy(S.tokens, body, x, y)
         )
           reach.delete(k);
       }
-      if (pick && !reach.has(pick)) pick = null;
+      if (!moving || (pick && !reach.has(pick))) pick = null;
     } else pick = null;
     rating = sec ? coverAt(terrain, cols, actor) : 0;
     choices = canAct
@@ -294,9 +362,20 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       chances.set(t.id, { d, clear, both, best: Math.max(...both.map((x) => x.pct)) });
     }
     target = choices.find((t) => t.id === target?.id) || (!moving && choices.length === 1 ? choices[0] : null);
+    if (!mine) {
+      const label = moving ? (pick ? reach.get(pick)+' · '+costOf(reach.get(pick),pick).text : say('Planejando movimento','Planning movement')) :
+        remote.command==='weapon' ? say('Escolhendo arma','Choosing weapon') : remote.target && target ? '→ '+title(target) : '';
+      if (!remote.target) target=null;
+      dock.innerHTML=plate+'<div class="tx-hint">'+label+'</div>'+recap(S,e);
+      return;
+    }
+    if (choosing) {
+      dock.innerHTML=plate+loadout(s,b,e)+'<footer>'+button('cancel','Cancelar',{kbd:'Esc'})+'</footer>';
+      return;
+    }
     const cost = !b.moves && b.action && !out(s);
     const locked = !!held || (!b.moves && !cost);
-    const shot = weapon(s, 'shoot');
+    const shot = weapon(s, 'shoot', b);
     const ready = shot && b.reload[shot.id];
     const picked = pick && costOf(reach.get(pick), pick);
     let hint = moving
@@ -335,8 +414,9 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         (shot ? ' · Tiro '+(modifier(b,'shoot',o.d)>=0?'+':'')+modifier(b,'shoot',o.d)+' dados (distância e mira)' : '')+'</div>';
     }
     dock.innerHTML =
-      plate + weaponStrip(s,b,shot || weapon(s,'fight'),e) +
+      plate + weaponStrip(s,b,shot || weapon(s,'fight',b),e) +
       (card || `<div class="tx-hint">${hint}</div>`) +
+      (moving ? '' : '<div class="tx-tip" aria-live="polite">'+say('Selecione um comando para ver o custo','Select a command to see its cost')+'</div>') +
       '<footer>' +
       (moving
         ? button('move', 'Cancelar', { style: 'ghost', key: 'cancel', kbd: 'Esc' }) +
@@ -351,6 +431,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         hint: max ? 'Até ' + max + ' casas' : 'Sem movimento',
         kbd: '1',
       }) +
+      (f.id ? button('weapon',say('Arma','Weapon'),{key:'fight',kbd:'8',off:!!held || out(s),hint:say('Trocar arma · 1 ação · sem ataque','Switch weapon · 1 action · no attack')}) : '') +
       button('target', choices.length > 1 && target ? 'Próximo' : 'Alvo', {
         off: !choices.length,
         hint: choices.length + ' alvo(s)',
@@ -373,7 +454,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         : '') +
       button('more', 'Detalhes', { style: 'ghost', kbd: '5' }) +
       button('next', 'Passar', { style: 'end', hint: 'Encerrar o turno', kbd: '6' })) +
-      '</footer>';
+      '</footer>'+recap(S,e);
   }
   async function submit(event, data) {
     if (busy) return;
@@ -387,25 +468,30 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   function go() {
     if (!pick || !reach.get(pick)) return;
     const [x, y] = pick.split(',').map(Number);
+    const cost=costOf(reach.get(pick),pick);
+    if (cost.act && !cost.flee && !confirm(say('Gastar a ação em movimento?','Spend your action on movement?'))) return;
     moving = false;
     pick = null;
     render(state);
-    submit('token:move', { id: actor.id, x, y, tactical: true });
+    submit('token:move', { id: actor.id, x, y, tactical: true, seq:state.table.seq, origin:[actor.x,actor.y] });
   }
   addEventListener('keydown', (ev) => {
     if (dock.hidden || !actor || busy || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('#game.mv-open, dialog[open]'))
       return;
     const k = ev.key.toLowerCase();
+    if (choosing && k==='escape') { choosing=false; render(state); publish(); return; }
+    if (actor.owner!==state.me && !state.isGM) return;
     if (moving && k === 'escape') {
       ev.preventDefault();
       moving = false;
       pick = null;
+      publish();
       return render(state);
     }
     if (k === 'escape' && target) {
       target = null;
-      battle.restore();
+      battle.restore(); publish();
       return render(state);
     }
     if (moving && k === 'enter') {
@@ -421,6 +507,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   function focus(t) {
     battle.frame(actor,t);
   }
+  dock.addEventListener('click',()=>queueMicrotask(publish));
   dock.onclick = (ev) => {
     const cmd = ev.target.closest('button')?.dataset.order;
     if (!cmd || busy) return;
@@ -431,7 +518,18 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     if (!actor) return;
     if (cmd === 'guard') return submit('mesa', { op: 'guard', seq: state.table.seq });
     if (cmd === 'cover' && !rating && state.sector) return details();
-    if (cmd === 'focus') return focus(actor);
+    if (cmd === 'focus') return battle.resume(actor,target || actor);
+    if (cmd==='weapon' || cmd==='cancel') {
+      choosing=cmd==='weapon';
+      return render(state);
+    }
+    if (cmd==='swap') {
+      const item=sheetOf(actor).items.find(i=>i.id===ev.target.closest('button').dataset.item);
+      if (!item || !confirm(say('Trocar por ','Switch to ')+(item.pt||item.name)+say(' por 1 ação?',' for 1 action?'))) return;
+      choosing=false;
+      render(state);
+      return submit('mesa',{op:'maneuver',kind:'equip',slot:item.slot || 'main',item:item.id,seq:state.table.seq});
+    }
     if (cmd === 'mutate')
       return document.dispatchEvent(
         new CustomEvent('cm:open', { detail: { tab: 'mut', who: actor.owner, target: target ? target.owner || target.id : null } }),
@@ -457,6 +555,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     const b = state.table.fight.turn[actor.id];
     if (['fight', 'shoot'].includes(cmd) && !target) return;
     if (cmd === 'next' && b.action && !out(sheetOf(actor)) && !confirm('Passar o turno sem usar a ação?')) return;
+    if (['shoot','fight'].includes(cmd) && actor.owner && target.owner &&
+        !confirm(say('Atacar outro jogador?','Attack a fellow player?'))) return;
     const z =
       cmd === 'next'
         ? { op: 'next' }
@@ -518,7 +618,31 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   const heat = (pct) => (pct >= 65 ? '#7fbf4a' : pct >= 35 ? '#d9b72b' : '#c4572a');
 
   view.tactics = {
-    resize() { if (actor && !dock.hidden) battle.frame(actor,target || actor); },
+    observe(data) {
+      const f=state?.table.fight;
+      if (!actor || !f || actor.owner===state.me || data.fight!==f.id ||
+          data.seq!==state.table.seq || actor.id!==data.actor || data.x!==actor.x || data.y!==actor.y) return;
+      if (state.isGM) {
+        const unit=state.tokens.find(t=>t.id===data.target);
+        if (unit) battle.follow(actor,unit);
+        if (data.cell) {
+          const [x,y]=data.cell.split(',').map(Number);
+          battle.follow(actor,{x,y,size:actor.size});
+        }
+        return;
+      }
+      remote=data;
+      render(state);
+      if (target) battle.follow(actor,target);
+      else if (!pick) battle.follow(actor);
+      if (pick) {
+        const [x,y]=pick.split(',').map(Number);
+        battle.follow(actor,{x,y,size:actor.size});
+      }
+      clearTimeout(expiry);
+      expiry=setTimeout(()=>{if(remote===data){ remote=null; render(state); }},8000);
+    },
+    resize() { if (actor && !dock.hidden) battle.follow(actor,target || actor); },
     tick(now) {
       if (moving && reach.has(pick || hover) && !view.reducedMotion?.matches) view.dirty = true;
       return battle.tick(now);
@@ -527,15 +651,16 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       if (!actor || actor.id!==from.id || from.hidden || to.hidden || from.ride || from.veh) return;
       const {cols, rows} = state.map;
       const tiles = state.sector ? effective(state.sector.tiles,cols,state.sector.walls,campGround(state.sector)) : '';
-      return path(to.x+','+to.y, reachable(tiles,cols,rows,from,8), from, tiles);
+      const floor=vehicleTerrain(tiles,cols,state.tokens,from);
+      return path(to.x+','+to.y, reachable(floor,cols,rows,from,8), from, floor);
     },
     get moving() {
-      return moving;
+      return moving && (state.isGM || actor?.owner===state.me);
     },
     hover(w) {
       const cell = moving && w ? Math.floor(w.x / view.g) + ',' + Math.floor(w.y / view.g) : null;
       if (cell !== hover) {
-        hover = cell;
+        hover = cell; publish();
         view.dirty = true;
       }
     },
@@ -552,7 +677,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       return steps <= normal || confirm('Gastar a ação em movimento?');
     },
     tap(t, w) {
-      if (!actor) return false;
+      if (!actor || (!state.isGM && actor.owner!==state.me)) return false;
+      queueMicrotask(publish);
       if (t && choices.some((o) => o.id === t.id)) {
         target = t;
         focus(t);
@@ -563,7 +689,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       if (!moving || (t && t.id !== actor.id)) return false;
       const cell = Math.floor(w.x / view.g) + ',' + Math.floor(w.y / view.g);
       if (!reach.get(cell)) {
-        toast('Escolha uma casa destacada.');
+        toast(invalid(cell));
         return true;
       }
       // first touch shows the path and its cost, the second one walks
@@ -603,6 +729,14 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       if (!actor) return;
       ctx.save();
       ctx.scale(g, g);
+      if (!moving && !choosing && reach.size) {
+        ctx.fillStyle='#fff3c512';
+        for (const [cell,n] of reach) {
+          if (n>normal) continue;
+          const [x,y]=cell.split(',').map(Number);
+          if (!escapes(x,y)) ctx.fillRect(x,y,1,1);
+        }
+      }
       if (moving) {
         for (const [k, n] of reach) {
           const [x, y] = k.split(',').map(Number);
@@ -612,6 +746,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           ctx.fillRect(x, y, 1, 1);
           // Draw the perimeter of each cost band once, leaving terrain visible.
           ctx.strokeStyle = flee ? '#ff8559' : far ? '#ffa535' : '#fff1cc';
+          ctx.setLineDash(far ? [0.18,0.07] : []);
           ctx.lineWidth = 0.055;
           ctx.beginPath();
           for (const [dx, dy] of [[1,0], [0,1], [-1,0], [0,-1]]) {
@@ -623,10 +758,11 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           }
           ctx.stroke();
         }
+        ctx.setLineDash([]);
         if (state.sector)
           for (const k of reach.keys()) {
             const [x, y] = k.split(',').map(Number);
-            sides(ctx, x, y, actor.size);
+            sides(ctx, x, y, body.size);
           }
         if (hover && !reach.has(hover) && !pick) {
           const [x,y] = hover.split(',').map(Number);
@@ -639,7 +775,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         if (n) {
           const far = n > normal,
             color = costOf(n, end).flee ? '#ff8559' : far ? '#ffa535' : '#fff1cc',
-            o = actor.size / 2;
+            o = body.size / 2;
           const steps = path(end);
           ctx.strokeStyle = color;
           ctx.lineWidth = 0.09;
@@ -660,14 +796,14 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           const [x, y] = end.split(',').map(Number);
           ctx.strokeStyle = color;
           ctx.lineWidth = pick ? 0.1 : 0.06;
-          ctx.strokeRect(x + 0.05, y + 0.05, actor.size - 0.1, actor.size - 0.1);
+          ctx.strokeRect(x + 0.05, y + 0.05, body.size - 0.1, body.size - 0.1);
           ctx.beginPath();
           ctx.ellipse(x + o, y + actor.size * 0.86, actor.size * 0.34, actor.size * 0.13, 0, 0, Math.PI * 2);
           ctx.fillStyle = color + '88';
           ctx.fill();
           ctx.save();
           ctx.globalAlpha = .48;
-          if (view.drawToken) {
+          if (view.drawToken && !body.veh) {
             ctx.scale(1/g,1/g);
             view.drawToken({...actor,x,y,label:''},x*g,y*g,actor.size*g);
           } else {
@@ -732,6 +868,10 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       ctx.scale(g, g);
       const end = moving && (pick || hover),
         n = end && reach.get(end);
+      if (end && !n) {
+        const [x,y]=end.split(',').map(Number);
+        badge(ctx,z*g,x+.5,y+.5,'× '+invalid(end),'#ff8559');
+      }
       if (n) {
         const [x, y] = end.split(',').map(Number),
           c = costOf(n, end);

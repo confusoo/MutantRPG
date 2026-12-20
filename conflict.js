@@ -23,7 +23,7 @@ import {
   take,
 } from './mesa-core.js';
 import { gap, range, modifier, budget, coverAt } from './public/tactics.js';
-import { weapon, protectionLayers } from './public/combat-stats.js';
+import { weapon, initialWeapon, usableWeapon, protectionLayers } from './public/combat-stats.js';
 import { ramTarget, crash, rideRoll, shell, wearGear, strikeVehicle, isVehicle, keepVehicle } from './vehicles.js';
 export function initiative(r, entries) {
   const groups = new Map();
@@ -62,7 +62,7 @@ export function march(r, p, t, x, y, step = false, veh = null, dist = null, conf
       const token = r.tokens[key];
       f.fled.splice(f.fled.indexOf(key), 1);
       list.push({ id: key, name: token.label, color: token.color, value: Math.min(0, list.at(-1).value - 1), agi: 0, tie: 0 });
-      f.turn[key] = { action: true, moves: 1, reload: {}, acted: false };
+      f.turn[key] = { action: true, moves: 1, reload: {}, ...f.fledLoadout?.[key], acted: false };
     }
     r.table.seq++;
     return { message: t.label + ' voltou ao combate • última iniciativa' };
@@ -108,6 +108,7 @@ export function march(r, p, t, x, y, step = false, veh = null, dist = null, conf
     i.turn = i.list.slice(0, i.turn).filter(e => !leaving.includes(e.id)).length;
     i.list = i.list.filter(e => !leaving.includes(e.id));
     for (const key of leaving) {
+      (f.fledLoadout ??= {})[key] = {selected:f.turn[key].selected, reload:f.turn[key].reload};
       delete f.turn[key];
       delete r.table.aura[key];
       f.fled.push(key);
@@ -136,6 +137,7 @@ function startRound(r, entries) {
     const b = f.turn[x.id] || {};
     x.value += b.next || 0;
     f.turn[x.id] = {
+      ...(f.id ? {selected: b.selected === undefined ? initialWeapon(fightActor(r,x.id)) : b.selected} : {}),
       guarding: !!b.guarding,
       action: !b.debt,
       moves: 1,
@@ -154,7 +156,7 @@ function attackRoll(s, q, def = false, r = null) {
   // running someone down: Agility + Move + the vehicle's Gear Bonus
   if (!def && q.kind === 'ram') return rideRoll(s, r.tokens[q.veh], q.mod);
   const key = def ? 'fight' : q.kind;
-  const tool = q.hold ? null : weapon(s, key);
+  const tool = q.hold ? null : weapon(s, key, def ? undefined : q);
   fail(tool || key === 'fight', 'Equipe um item compatível.');
   const attr = key === 'shoot' || (def && has(s, 'Peso mosca')) ? 'agi' : 'str';
   const mod = def ? (has(s, 'Bom jogo de pernas') ? 2 : 0) - (q.armed && !tool ? 2 : 0) : q.mod;
@@ -210,20 +212,24 @@ function result(r, q) {
     opts = q.aChoices || [],
     def = q.dChoices || [];
   const hit = a.successes > def.filter((x) => x === 'cancel').length;
+  const effects = [];
   const out = [
     A.name + ' → ' + D.name + ' • ' + a.successes + ' sucesso(s)' + (d ? ' / defesa ' + d.successes : ''),
     describe([...opts, ...def]),
   ];
   const strike = (s, target, to, n, choices, ranged) => {
-    const car = shell(r, to);
+    const car = shell(r, to), incoming = n, before = now(target,"str");
     if (to === q.to && q.absorb) {
       out.push('Mutação • bloqueio ' + Math.min(n, q.absorb));
       n = Math.max(0, n - q.absorb);
     }
     const x = protect(target, f.turn[to], n, ranged, d6, car);
     if (car) keepVehicle(r, car);
-    if (to === q.to) q.damage = x.amount;
-    out.push(...x.report, target.name + ' −' + x.amount + ' FOR' + hurt(target, 'str', x.amount, true));
+    const wound = hurt(target, 'str', x.amount, true);
+    const loss = before - now(target,'str');
+    effects.push({to, incoming, blocked:incoming-x.amount, loss});
+    if (to === q.to) q.damage = loss;
+    out.push(...x.report, target.name + ' −' + loss + ' FOR' + wound);
     effect(s, target, f.turn[to === q.to ? q.from : q.to], choices);
   };
   if (hit && opts.includes('hold')) {
@@ -246,7 +252,7 @@ function result(r, q) {
     attack: a,
     defense: d,
     hit,
-    damage: q.damage || 0,
+    damage: q.damage || 0, effects,
     lines: out.filter(Boolean),
   };
   f.pending = null;
@@ -310,7 +316,7 @@ export function settleFight(r) {
     const title = !standing.length ? 'Empate' : !mixed ? 'Fim do conflito' : party ? 'Vitória' : 'Derrota';
     const names = standing.map(k => fightActor(r, k).name).join(', ');
     const detail = names ? 'De pé • ' + names : 'Todos fora de combate';
-    m.outcome = { id: id(), title, detail, round: r.campaign.init.round };
+    m.outcome = { id: id(), title, detail, last:f.last, recap:f.recap, round: r.campaign.init.round };
     closeFight(r);
     return title + ' • ' + detail;
   }
@@ -326,7 +332,7 @@ function beginFight(r, entries, scale) {
     right: Math.min(r.map.cols, Math.max(...entries.map(t => t.x + (t.size || 1))) + 4),
     bottom: Math.min(r.map.rows, Math.max(...entries.map(t => t.y + (t.size || 1))) + 4),
   };
-  m.fight = { area, fled: [], turn: {}, scale: num(scale || 2, 2, 20), before: c.phase };
+  m.fight = { id: id(), area, fled: [], turn: {}, scale: num(scale || 2, 2, 20), before: c.phase };
   c.phase = 'combat';
   i.list = initiative(
     r,
@@ -506,6 +512,21 @@ export function conflict(r, p, z) {
   }
   if (z.op === 'maneuver') {
     fail(!b.holds && !b.heldBy, 'Resolva o agarrão.');
+    if (f.id && z.kind === 'equip') {
+      const item = getItem(s,z.item);
+      if (['shoot','fight'].includes(item.skill)) {
+        const slot = z.slot || item.slot || 'main';
+        fail(['main','off'].includes(slot) && slotFits(item,slot) && usableWeapon(item), 'Arma indisponível.');
+        if (b.selected === item.id && item.slot === slot) return 'Arma já selecionada';
+        fail(b.action && !down(s), 'Trocar de arma exige uma ação.');
+        for (const other of s.items) if (other.slot === slot) other.slot = '';
+        item.slot = slot;
+        b.selected = item.id;
+        b.action = false;
+        b.aim = 0;
+        return s.name + ' equipou ' + (item.pt || item.name) + ' • 1 ação';
+      }
+    }
     fail(b.moves || (b.action && !down(s)), 'Sem manobras.');
     if (b.moves) b.moves--;
     else b.action = false;
@@ -579,7 +600,7 @@ export function conflict(r, p, z) {
     const kind = z.kind;
     fail(['fight', 'shoot'].includes(kind) && !b.holds && !b.heldBy);
     fail(t[to].id !== t[k].ride, 'Você está dentro dele.');
-    const tool = weapon(s, kind),
+    const tool = weapon(s, kind, b),
       d = range(gap(t[k], t[to]), f.scale);
     fail(d <= (tool ? ['arm', 'near', 'short', 'long'].indexOf(tool.range || 'arm') : 0), 'Fora de alcance.');
     if (kind === 'shoot') {
@@ -588,7 +609,7 @@ export function conflict(r, p, z) {
       if (tool.src !== 'artifact' || tool.key === 'bow') b.reload[tool.id] = true;
     }
     b.action = false;
-    const a = attackRoll(s, { kind, mod: modifier(b, kind, d) });
+    const a = attackRoll(s, { kind, selected:b.selected, mod: modifier(b, kind, d) });
     b.aim = 0;
     const out = strikeVehicle(r, t[to], a, s.name);
     consume(s, a);
@@ -608,7 +629,7 @@ export function conflict(r, p, z) {
   const kind = z.kind;
   fail(['fight', 'shoot'].includes(kind));
   fail(!b.heldBy && (!b.holds || (b.holds === to && kind === 'fight')), 'Resolva o agarrão.');
-  const tool = b.holds ? null : weapon(s, kind),
+  const tool = b.holds ? null : weapon(s, kind, b),
     d = range(gap(t[k], t[to]), f.scale);
   const sec = activeSector(r);
   if (sec)
@@ -642,6 +663,7 @@ export function conflict(r, p, z) {
     from: k,
     to,
     kind,
+    selected: b.selected,
     armed: !!tool,
     hold: !!b.holds,
     step: 'react',

@@ -632,3 +632,23 @@ header .tx-btn svg { width: 16px; height: 16px; }
   #tactics footer .tx-btn:not(.wide) .tx-ico { width:31px; height:32px }
   #tactics footer .tx-btn:not(.wide) .order-print { width:28px; height:28px }
 }
+
+#tactics .tx-tip, .tx-recap, #tactics .tx-load {
+  font:500 15px/1.2 'Field Barlow',sans-serif;
+  color:#e4ddce; padding:5px 0; text-align:center;
+}
+#tactics .tx-tip { color:#ffd497; border-top:1px solid #ffffff24 }
+#tactics .tx-load { display:grid; gap:5px; max-height:30vh; overflow:auto }
+#tactics .tx-load button {
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px; padding:10px;
+  background:#272623; border:1px solid #9a774a; color:inherit; font:inherit;
+}
+#tactics .tx-load button:disabled { opacity:.62 }
+#tactics .tx-load button:enabled:hover { background:#623814 }
+.tx-recap { border-top:1px solid #856239; max-height:20vh; overflow:auto }
+.tx-recap summary { color:#ffcb86; cursor:pointer }
+.tx-recap div { padding:2px }
+@container (max-width:510px) {
+  #tactics footer:has(> :nth-child(8)) { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px }
+  #tactics footer .tx-btn:not(.wide) { min-width:0; width:100%; justify-self:center }
+}

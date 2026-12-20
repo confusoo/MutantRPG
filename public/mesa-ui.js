@@ -1,3 +1,4 @@
+import { recap } from './combat-panel.js';
 import { initTactics } from './tactical-ui.js';
 import { relics, nextRelic } from './relics.js';
 import { dieFace } from './die-face.js';
@@ -388,7 +389,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
             slots.length
               ? row(
                   sel('slot', 'Posição', Object.fromEntries(slots)),
-                  b('Equipar', 'maneuver', { kind: 'equip', item: it.id }),
+                  b(['shoot','fight'].includes(it.skill) && f.id ? 'Equipar · 1 ação' : 'Equipar', 'maneuver', { kind: 'equip', item: it.id }),
                 )
               : '',
             it.doses || it.oneUse || it.heal ? row(b('Usar', 'maneuver', { kind: 'use', item: it.id })) : '',
@@ -1421,13 +1422,16 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       const dialog = document.createElement('dialog');
       dialog.className = 'tx-result';
       dialog.innerHTML = '<small>RODADA ' + round + '</small><h2>' + e(title) + '</h2><p>' + e(detail) +
-        '</p><form method="dialog"><button>Voltar ao mapa</button></form>';
+        '</p>'+recap(S,e,true)+'<form method="dialog"><button>Voltar ao mapa</button></form>';
       document.body.append(dialog);
       dialog.onclose = () => {
         dialog.remove();
         localStorage.setItem('result-' + id, '1');
       };
-      dialog.showModal();
+      setTimeout(() => {
+        if (S.table.outcome?.id === id && !S.table.fight) dialog.showModal();
+        else dialog.remove();
+      }, was && m.outcome.last ? 1150 : 0);
     }
     else if (first && m.book && !mobile() && !f) show();
     else if (!f && was) show('start');

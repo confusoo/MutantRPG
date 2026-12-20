@@ -175,12 +175,23 @@ function visit(room, player, socket, light = currentLight(room,player)) {
 }
 const visiting = (room, player, socket, light) => visit(room, player, socket, light)?.id || null;
 
+// Only borrow a player's map visibility. All commands, sheets and secrets
+// continue to use the authenticated seat.
+function combatLens(room,p) {
+  const f = room.table.fight;
+  if (!f?.id || p.isGM) return p;
+  const owner = room.tokens[f.active]?.owner;
+  const lens = room.players[owner];
+  return lens && !lens.isGM ? lens : p;
+}
+
 function view(room, p, socket) {
   ensureSectors(room);
   ensureCampaign(room);
   const table = mesaView(room, p);
-  const light = currentLight(room, p);
-  const level = viewLevel(room, p); // the floor this person looks at
+  const lens = combatLens(room,p);
+  const light = currentLight(room, lens);
+  const level = viewLevel(room, lens); // the floor this person looks at
   if (light && table.path?.hint && !light[table.path.hint.join(',')])
     table.path = { ...table.path, hint: undefined };
   if (!p.isGM) {
@@ -190,10 +201,10 @@ function view(room, p, socket) {
     if (!table.merchant) table.stock = {};
     for (const id of Object.keys(table.npc)) {
       const t = room.tokens[id];
-      if (!t || !tokenOnMap(room,t,level) || !tokenVisible(room,t,p,light)) delete table.npc[id];
+      if (!t || !tokenOnMap(room,t,level) || !tokenVisible(room,t,lens,light)) delete table.npc[id];
     }
   }
-  const sectorData = sectorView(room, p, light);
+  const sectorData = sectorView(room, lens, light);
   if (sectorData.sector && level===0) sectorData.sector.departure = departure(room,p);
   if (!p.isGM && sectorData.sector) sectorData.sector.details = publicDetails(sectorData.sector.details);
   journeyPending(room);
@@ -217,7 +228,7 @@ function view(room, p, socket) {
     sheets: table.book && !p.isGM ? publicSheets(room, p) : room.sheets,
     hasDog: Object.values(room.tokens).some(t => t.handler === p.id),
     tokens: Object.values(room.tokens)
-      .filter((t) => tokenOnMap(room, t, level) && tokenVisible(room, t, p, light))
+      .filter((t) => tokenOnMap(room, t, level) && tokenVisible(room, t, lens, light))
       // players only learn that an NPC has something to say, never the script itself
       .map((t) => (p.isGM || (!t.talk && !t.talkDone) ? t : (({ talk, talkDone, ...rest }) => ({ ...rest, talks: !!talk }))(t)))
       // an effect marked secret (the voices) shows only to its player and the GM
@@ -455,6 +466,31 @@ io.on('connection', (socket) => {
     const room = rooms[socket.data.code], p = room?.players[socket.data.pid];
     if (p) sendState(room, p, socket);
   });
+  // Ephemeral intent is never dispatched, logged or persisted.
+  let previewAt = 0;
+  socket.on('combat:preview', data => {
+    const c = ctx();
+    if (!c || !data || Date.now()-previewAt < 40) return;
+    previewAt = Date.now();
+    const {room,p} = c, f = room.table?.fight;
+    if (!f?.id || f.pending || data.seq !== room.table.seq || data.fight !== f.id) return;
+    const actor = room.tokens[f.active];
+    if (!actor || actor.owner !== p.id || p.isGM || actor.id !== data.actor) return;
+    const preview = {actor:actor.id, fight:f.id, seq:data.seq, x:actor.x, y:actor.y};
+    if (typeof data.target === 'string' && data.target) {
+      const t = room.tokens[data.target];
+      if (!t || !f.turn[t.id] || !tokenOnMap(room,t,viewLevel(room,p)) || !tokenVisible(room,t,p)) return;
+      preview.target = t.id;
+    } else if (typeof data.cell === 'string' && /^\d{1,4},\d{1,4}$/.test(data.cell)) {
+      const [x,y] = data.cell.split(',').map(Number);
+      const light = currentLight(room,p);
+      if (x >= room.map.cols || y >= room.map.rows || (light && !light[data.cell])) return;
+      preview.cell = data.cell;
+    } else if (data.command === 'weapon' || data.command === 'move') preview.command = data.command;
+    for (const other of live.get(room.code) || []) {
+      if (other !== socket) other.emit('combat:preview',preview);
+    }
+  });
   const ctx = () => {
     const room = rooms[socket.data.code];
     const p = room?.players[socket.data.pid];
@@ -469,6 +505,8 @@ io.on('connection', (socket) => {
       try {
         const m = ensureTable(c.room);
         if (event !== 'mesa') {
+          if (m.fight?.id && event==='item:equip' && !c.p.isGM)
+            return cb?.({ error:'Use o comando Arma durante o conflito.' });
           if (m.book) {
             const admin = c.p.isGM;
             if (!m.tiger && event.startsWith('bj:') && event !== 'bj:leave') return cb?.({ error: 'El Tigre desativado.' });
@@ -769,7 +807,7 @@ io.on('connection', (socket) => {
 
   const canTouch = (p, tok) => tok && (p.isGM || tok.owner === p.id || tok.handler === p.id);
 
-  on('token:move', {}, (room, p, { id, x, y, dir, step, tactical, confirmSeq }) => {
+  on('token:move', {}, (room, p, { id, x, y, dir, step, tactical, confirmSeq, seq, origin }) => {
     const report = result => {
       if (result?.message) addLog(room, { type: 'system', text: result.message });
       if (result?.stop) broadcast(room);
@@ -780,6 +818,8 @@ io.on('connection', (socket) => {
     const override = p.isGM && !tactical;
     let tok = room.tokens[id];
     // inside a vehicle: the driver's keys steer it, the others sit still
+    if (tactical && seq !== undefined && (!room.table.fight || seq !== room.table.seq ||
+        tok?.x !== origin?.[0] || tok?.y !== origin?.[1])) return {error:'O combate mudou. Tente novamente.'};
     const car = vehicleOf(room, tok);
     if (car && canTouch(p, tok)) {
       if (car.veh.driver !== tok.id) {

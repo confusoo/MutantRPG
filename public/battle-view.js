@@ -9,15 +9,20 @@ export function battleView(view, dock, escape) {
   rail.dataset.noi18n = '';
   view.c.parentElement.append(rail);
   let speed = 1, tween, home, units = [], last, state;
-  let timer, loss;
+  let timer, loss, detached=false, origin, returnTimer;
   const cancel = () => { clearTimeout(timer); home = tween = null; };
   function impact(result) {
     if (result.damage && !view.reducedMotion?.matches) loss = { id:result.to, amount:result.damage, start:performance.now(), duration:780/speed };
     clearTimeout(timer);
     timer = setTimeout(restore,560/speed);
   }
-  view.c.addEventListener('wheel', cancel, { passive: true });
-  view.c.addEventListener('pointermove', ev => { if (ev.buttons) cancel(); });
+  function detach() {
+    clearTimeout(returnTimer);
+    if (state?.table.fight) detached=true;
+    cancel();
+  }
+  view.c.addEventListener('wheel', detach, { passive: true });
+  view.c.addEventListener('pointermove', ev => { if (ev.buttons) detach(); });
   function glide(to) {
     if (!view.cam) return;
     if (view.reducedMotion?.matches) {
@@ -61,7 +66,16 @@ export function battleView(view, dock, escape) {
     state = S;
     const fight = S.table.fight;
     rail.hidden = !fight;
+    if (!fight && origin) {
+      const saved=origin;
+      origin=null;
+      const restoreView=()=>{Object.assign(view.cam,saved); view.dirty=true;};
+      if (S.table.outcome?.last && !view.reducedMotion?.matches) returnTimer=setTimeout(restoreView,1100);
+      else restoreView();
+    }
     if (!fight) { loss=null; cancel(); last = null; rail.replaceChildren(); return; }
+    clearTimeout(returnTimer);
+    origin ||= {...view.cam};
     const visible = S.tokens.filter(t => !t.hidden && fight.turn[t.id]);
     units = (S.campaign.init.list?.length ? S.campaign.init.list : visible).map(i => visible.find(t => t.id === i.id)).filter(Boolean);
     rail.innerHTML = '<div>'+units.map((t,i) => {
@@ -74,11 +88,13 @@ export function battleView(view, dock, escape) {
         ${hp != null ? '<meter min="0" max="'+s.attrs.str+'" value="'+hp+'"></meter>' : ''}
         <span>${b.action?'◆':'◇'} ${b.moves?'◆':'◇'}</span></button>`;
     }).join('')+'</div><button title="Velocidade das animações">'+speed+'×</button>';
-    if (actor && key !== last) {
+    if (key !== last) {
+      detached=false;
+      cancel();
       last = key;
-      if (actor.owner === S.me || S.isGM) {
+      if (actor) {
         // Measure the new turn dock after its contents have been laid out.
-        queueMicrotask(() => { if (state === S && last === key) frame(actor); });
+        queueMicrotask(() => { if (last === key && !detached) frame(actor); });
       }
       else restore();
     }
@@ -118,7 +134,10 @@ export function battleView(view, dock, escape) {
     view.dirty=true;
     return true;
   }
-  return {update,frame,restore,health,tick,impact};
+  return {update,frame,restore,health,tick,impact,
+    follow(a,b) { if (!detached) frame(a,b); },
+    resume(a,b) { detached=false; frame(a,b); }
+  };
 }
 
 export function weaponStrip(s,b,gun,escape) {

@@ -96,8 +96,19 @@ export class CombatFx {
   // compare two states and start what is new
   observe(prev, next) {
     if (!prev || this.reduce.matches) return;
-    const last = next.table?.fight?.last;
-    if (last && last.id !== prev.table?.fight?.last?.id) this.attack(last, next);
+    const fight = next.table?.fight || next.table?.outcome;
+    const last = fight?.last, entry = fight?.recap?.at(-1);
+    if (prev.table?.fight && entry && !prev.table.fight.recap?.some(row => row.id === entry.id)) {
+      const strike = last?.id === entry.id;
+      if (strike) this.attack(last,next);
+      entry.changes.forEach(({to,loss,attr},i) => {
+        if (strike && to === last.to && ['str','veh'].includes(attr)) return;
+        const unit = this.tok(to);
+        if (!unit || unit.t.hidden) return;
+        const label = (loss > 0 ? '−' : '+') + Math.abs(loss) + ' ' + attr.toUpperCase();
+        this.add(1300,(ctx,k,now,z)=>this.floatText(ctx,unit,label,loss>0?'#ff8a6a':'#acc55b',k,z),300+i*260);
+      });
+    }
     const fx = next.table?.fx;
     if (fx && fx.id !== prev.table?.fx?.id) this.power(fx);
   }
@@ -216,7 +227,7 @@ export class CombatFx {
         return { dx: -uy * p, dy: ux * p };
       }, Math.max(0,at - 95));
     }
-    const text = hit ? (dmg ? '−' + dmg + ' FORÇA' : 'BLOQUEOU') : 'ERROU';
+    const text = hit ? (dmg ? '−' + dmg + (D.t.veh ? ' VEÍCULO' : ' FORÇA') : 'BLOQUEOU') : 'ERROU';
     this.add(1300, (ctx, k, now, z) => this.floatText(ctx, D, text, hit ? (dmg ? '#ff8a6a' : '#e8dcc4') : '#bcf3c9', k, z), at);
     const s = this.view.state;
     const sheet = D.t.owner ? s.sheets?.[D.t.owner] : s.table?.npc?.[D.t.id];

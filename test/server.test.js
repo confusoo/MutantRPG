@@ -241,3 +241,36 @@ test(
     assert.deepEqual((await wait).map.revealed, { '23,15': 1 });
   },
 );
+
+test('combat proposals follow the active player without granting control or consuming the turn', {timeout:8000}, async t=>{
+  const gm=io(url), a=io(url), b=io(url);
+  t.after(()=>[gm,a,b].forEach(s=>s.close()));
+  const room=await emit(gm,'room:create',{name:'GM',book:true});
+  await emit(gm,'room:join',{code:room.code, playerId:room.playerId,key:room.key});
+  const seat=await emit(a,'room:join',{code:room.code,name:'A'});
+  await emit(b,'room:join',{code:room.code,name:'B'});
+  await emit(gm,'map:settings',{fog:false});
+  await emit(a,'token:add',{x:2,y:2});
+  const ready=nextState(gm,s=>s.tokens.filter(t=>t.owner).length===2);
+  await emit(b,'token:add',{x:5,y:2});
+  const st=await ready;
+  const ids=st.tokens.filter(t=>t.owner).map(t=>t.id);
+  const started=nextState(gm,s=>s.table.fight);
+  const result=await emit(gm,'mesa',{op:'begin',ids,seq:st.table.seq});
+  assert.equal(result.error,undefined);
+  const {table,tokens}=await started;
+  const actor=tokens.find(x=>x.id===table.fight.active);
+  const [owner,watcher]=actor.owner===seat.playerId?[a,b]:[b,a];
+  const msg={fight:table.fight.id,seq:table.seq,actor:actor.id};
+  const seen=[];
+  gm.on('combat:preview',x=>seen.push(x));
+  watcher.emit('combat:preview',{...msg,cell:'1,1'});
+  assert.ok((await emit(watcher,'mesa',{op:'next',seq:table.seq})).error);
+  const preview=new Promise(resolve=>watcher.once('combat:preview',resolve));
+  owner.emit('combat:preview',{...msg,cell:'3,2',secret:'private'});
+  assert.deepEqual(await preview,{...msg,x:actor.x,y:actor.y,cell:'3,2'});
+  const changed=nextState(gm,s=>s.table.fight.active!==actor.id);
+  assert.equal((await emit(owner,'mesa',{op:'next',seq:table.seq})).error,undefined);
+  await changed;
+  assert.equal(seen.length,1);
+});

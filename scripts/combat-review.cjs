@@ -66,14 +66,14 @@ mkdirSync(OUT, { recursive: true });
       page.on('pageerror', (e) => problems.push(`${who} page error: ${e.message} ${(e.stack || '').split('\n').slice(1, 3).join(' ')}`));
       page.on('console', (m) => m.type() === 'error' && !/favicon|fonts\.g/.test(m.location().url) && problems.push(`${who} console: ${m.text()} ${m.location().url}`));
     };
-    const openAs = async (viewport, scale, extra = {}) => {
+    const openAs = async (viewport, scale, extra = {}, seat = me) => {
       const ctx = await browser.newContext({ viewport, deviceScaleFactor: scale, ...extra });
       const page = await ctx.newPage();
       watch(page, viewport.width + 'px');
       await page.addInitScript(([code, seat]) => {
         localStorage.setItem('zt:seats', JSON.stringify({ [code]: seat }));
         localStorage.setItem('zt:lang', 'pt');
-      }, [room.code, { playerId: me.playerId, key: me.key, name: 'Vanja' }]);
+      }, [room.code, { playerId: seat.playerId, key: seat.key, name: seat===me?'Vanja':'Ivo' }]);
       await page.goto(URL + '/?review&room=' + room.code,{waitUntil:'domcontentloaded'});
       try { await page.locator('dialog.az-news .az-hot').click({ timeout: 4000 }); } catch {}
       await page.waitForSelector('#game:not(.hidden)', { timeout: 10000 });
@@ -85,7 +85,7 @@ mkdirSync(OUT, { recursive: true });
         const v = window.__zt.mapView;
         const t = v.state.tokens.find((x) => x.owner === v.state.me);
         v.cam.z = innerWidth < 700 ? 1.3 : 1.7;
-        v.focusCell(t.x + 1, t.y);
+        if(t) v.focusCell(t.x + 1, t.y);
       });
       await page.waitForTimeout(200);
       return page;
@@ -124,6 +124,22 @@ mkdirSync(OUT, { recursive: true });
     }
     await d.waitForTimeout(900);
 
+    const viewer = io(URL);
+    const seat = await emit(viewer,'room:join',{code:room.code,name:'Ivo'});
+    const watching = await openAs({width:1024,height:740},1,{},seat);
+    await d.locator('#tactics [data-order=move]').click({timeout:4000});
+    await d.evaluate(()=>{
+      const v=window.__zt.mapView,t=v.state.tokens.find(x=>x.owner===v.state.me);
+      v.tactics.hover({x:t.x*v.g,y:(t.y+1)*v.g});
+    });
+    await watching.locator('#tactics .tx-hint').filter({hasText:'manobra'}).waitFor({timeout:5000});
+    if (await watching.locator('#tactics [data-order=go]').count()) problems.push('spectator has movement controls');
+    await shot(watching,'watching');
+    await d.keyboard.press('Escape');
+    await d.locator('#tactics [data-order=weapon]').click({timeout:4000});
+    await shot(d,'weapons');
+    await d.keyboard.press('Escape');
+
     for (const [width,height] of [[1280,800],[390,844],[844,390]]) {
       await d.setViewportSize({width,height});
       await d.locator('#tactics [data-order=target]').click({timeout:3000});
@@ -148,6 +164,13 @@ mkdirSync(OUT, { recursive: true });
         await d.keyboard.press('Escape');
       }
     }
+    d.once('dialog',dialog=>dialog.accept());
+    await d.locator('#tactics [data-order=weapon]').click({timeout:4000});
+    await d.locator('#tactics [data-order=swap]:enabled').first().click({timeout:4000});
+    await d.waitForFunction(()=>{const f=window.__zt.mapView.state.table.fight;return !f.turn[f.active].action && f.turn[f.active].moves===1;},null,{timeout:5000});
+    await d.locator('#tactics [data-order=next]').click({timeout:4000});
+    await watching.waitForFunction(()=>{const v=window.__zt.mapView;return !v.state.tokens.find(t=>t.id===v.state.table.fight.active).owner;},null,{timeout:5000});
+    viewer.close();
     if (problems.length) throw Error(problems.join('\n'));
     console.log('Verified combat views in '+OUT);
     gm.close(); pl.close();

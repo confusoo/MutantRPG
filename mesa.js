@@ -2,7 +2,7 @@ import { vehicleOp } from './vehicles.js';
 import { arkCommand } from './ark-rules.js';
 import { ROLE_ICON } from './public/tokens.js';
 import {
-  ensureTable,
+  ensureTable, fightActor,
   id,
   fail,
   num,
@@ -594,6 +594,38 @@ export function dispatch(room, p, z) {
   const old = Object.fromEntries(keys.map((k) => [k, room[k]]));
   const draft = { ...room, ...structuredClone(old) };
   const action = command(draft, p, z);
+  const fight = draft.table.fight;
+  if (fight && room.table.fight) {
+    const changes = [];
+    for (const to of Object.keys(fight.turn)) {
+      const before = fightActor(room,to), after = fightActor(draft,to);
+      if (!before || !after) continue;
+      for (const attr of Object.keys(after.dmg)) {
+        const loss = after.dmg[attr]-before.dmg[attr];
+        if (loss) changes.push({to,attr,loss});
+      }
+    }
+    const last = fight.last?.id !== room.table.fight.last?.id && fight.last;
+    if (last && draft.tokens[last.to]?.veh) {
+      const current=draft.tokens[last.to].veh, previous=room.tokens[last.to]?.veh;
+      if (previous) {
+        const loss=(previous.bonus-current.bonus)*current.res + current.hits-previous.hits;
+        last.damage=Math.max(0,loss);
+        if (loss>0) changes.push({to:last.to,attr:'veh',loss});
+      }
+    }
+    if (changes.length || last) {
+      const from = last?.from || (z.op === 'cast' ? Object.keys(fight.turn).find(k=>draft.tokens[k].owner===p.id) : fight.active);
+      for (const change of changes) {
+        change.from = last && change.to===last.from ? last.to :
+          z.op==='press' ? change.to : from;
+      }
+      const entry = {id:last?.id || id(), round:draft.campaign.init.round, from, changes,
+        target:last?.to, hit:last?.hit, effects:last?.effects};
+      (fight.recap ??= []).push(entry);
+      if (fight.recap.length > 100) fight.recap.shift();
+    }
+  }
   const outcome = settleFight(draft);
   const message = outcome ? action + ' · ' + outcome : action;
   for (const sheet of Object.values(draft.sheets)) if (!down(sheet)) delete sheet.doctorTried;
