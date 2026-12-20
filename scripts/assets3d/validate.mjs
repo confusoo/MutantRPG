@@ -16,7 +16,8 @@ globalThis.document = {
 };
 const parts = kit(),
   paint = surfaces();
-let floors = 0;
+let floors = 0,
+  spots = 0;
 for (const name of readdirSync('maps').filter((f) => f.endsWith('.json'))) {
   const m = JSON.parse(readFileSync('maps/' + name)),
     { cols, rows, env, templateId, anim } = m;
@@ -38,6 +39,11 @@ for (const name of readdirSync('maps').filter((f) => f.endsWith('.json'))) {
     const scene = new Scene(),
       world = { kit: parts, scene, view, heroes: new Map(), paint };
     buildLand(world);
+    const targets = new Set(world.spotBoxes.map((entry) => entry.spot.id));
+    for (const spot of view.spots) {
+      assert.ok(targets.has(spot.id), name + ' level ' + f.level + ' missing ' + spot.id);
+      spots++;
+    }
     let count = 0;
     scene.traverse((m) => {
       if (!m.isInstancedMesh) return;
@@ -54,4 +60,4 @@ for (const name of readdirSync('maps').filter((f) => f.endsWith('.json'))) {
 }
 paint.dispose();
 parts.dispose();
-console.log('Validated', floors, 'floors');
+console.log('Validated', floors, 'floors and', spots, 'interaction targets');

@@ -194,6 +194,7 @@ export class World {
       id;
     for (const hit of (spots ? this.spotBoxes : this.picks) || []) {
       if (this.ray.ray.intersectBox(hit.box, pt) && cam.distanceToSquared(pt) < dist) {
+        if (spots && !allowed(v.state, pt.x, pt.z)) continue;
         dist = cam.distanceToSquared(pt);
         id = spots ? hit.spot : hit.id;
       }

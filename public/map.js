@@ -555,10 +555,11 @@ export class MapView {
       this.state.map.revealed?.[Math.floor(x)+','+Math.floor(y)]!==1)return null;
     const item = this.state.sector?.items.find(i => i.x === Math.floor(x) && i.y === Math.floor(y));
     const raised=this.world?.pick(w,true);
-    const s = raised || spotAt(this.spots || [], x, y) || (item && findCard(item));
+    const s = raised || (!this.world && spotAt(this.spots || [], x, y)) || (item && findCard(item));
     return s && this.spotSeen(s) ? s : null;
   }
   spotSeen(s) {
+    if(this.world && s.footprint) s = s.footprint;
     const { map, isGM } = this.state;
     if (this.underRoof(s.x,s.y)) return false;
     if (isGM || !(map.fog || map.dynamicLight)) return true;
@@ -596,7 +597,8 @@ export class MapView {
     ctx.save();
     for (const [s, k, label] of marks) {
       if (this.underRoof(s.x,s.y)) continue;
-      const pad = 0.12 * g, x = s.x * g - pad, y = s.y * g - pad, w = s.w * g + pad * 2, h = s.h * g + pad * 2;
+      const rect = this.world && s.footprint || s;
+      const pad = 0.12 * g, x = rect.x * g - pad, y = rect.y * g - pad, w = rect.w * g + pad * 2, h = rect.h * g + pad * 2;
       const pulse = label ? 1 : 1 - k;
       ctx.globalAlpha = k;
       ctx.fillStyle = `rgba(255,196,96,${0.07 + 0.05 * pulse})`;

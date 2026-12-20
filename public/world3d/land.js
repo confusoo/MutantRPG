@@ -1,3 +1,4 @@
+import { commons, wreck, salvage } from './ark.js';
 import { facade, verge } from './habitat.js';
 import { terrainIndex } from './finish.js';
 import { PROP_INFO } from '../world-art.js';
@@ -329,15 +330,16 @@ export function buildLand(world) {
   function hitbox(spot, x, y, w, d, h) {
     if (!spot) return;
     const box = new T.Box3(new T.Vector3(x, 0, y), new T.Vector3(x + w, h, y + d));
-    world.spotBoxes.push({ box, spot });
+    world.spotBoxes.push({ box, spot: { ...spot, footprint: { x, y, w, h: d } } });
   }
   function place(id, x, y, w = 1, d = 1, v = 0, top = []) {
-    if (!visible(x, y)) return;
+    let seen = false;
     for (let i = 0; i < w; i++)
       for (let j = 0; j < d; j++) {
         occupied.add(x + i + (y + j) * cols);
-        if (!visible(x + i, y + j)) return;
+        seen ||= visible(x + i, y + j);
       }
+    if (!seen) return;
     const cx = x + w / 2,
       cz = y + d / 2;
     const spot = view.spots?.find((p) => p.x === x && p.y === y && !p.ark);
@@ -389,6 +391,7 @@ export function buildLand(world) {
         for (let j = 1; j < d; j += 2) if (visible(x + i, y + j)) prop(at(x + i + 0.5, y + j + 0.5), 'fern');
   }
   if (s.camp) {
+    commons(at, visible, occupied, hitbox, view.spots || [], s.tiles, cols);
     for (const p of camp) {
       if (!propShown(p, s.tiles, cols)) continue;
       const cells = campFootprint(p);
@@ -399,13 +402,23 @@ export function buildLand(world) {
       const w = Math.max(...xs) - x + 1,
         d = Math.max(...zs) - z + 1;
       for (const [dx, dz] of cells) occupied.add((p.y + dz) * cols + p.x + dx);
-      if (!visible(p.x, p.y)) continue;
+      if (!cells.some(([dx, dz]) => visible(p.x + dx, p.y + dz))) continue;
       const height = Math.min(4, Math.max(1.3, Math.sqrt(w * d)));
       const draw = at(x + w / 2, z + d / 2, w, height, d);
       const spec = ARK_SPOTS.find(
         (item) => item.at?.[0] === p.x && item.at[1] === p.y && item.kind === p.kind,
       );
       const spot = spec && view.spots.find((item) => item.id === 'a:' + spec.key);
+      if (p.kind === 'hulk') {
+        wreck(at(x + w / 2, z + d / 2));
+        hitbox(spot, x, z, w, d, 2.46);
+        continue;
+      }
+      if (p.kind === 'stack') {
+        salvage(draw, p.variant);
+        hitbox(spot, x, z, w, d, height * 0.81);
+        continue;
+      }
       hitbox(spot, x, z, w, d, height * (p.kind === 'tower' ? 1.66 : 1));
       // A bus's long axis is Z in local space and X on this map.
       if (p.kind === 'bus' || p.kind === 'boat') {
@@ -429,9 +442,9 @@ export function buildLand(world) {
       }
     }
     const clutter = [
-      'barrel',
-      'crate',
-      'fern',
+      'barrels',
+      'crates',
+      'planter',
       'kettle',
       'bench',
       'bicycle',
