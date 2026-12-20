@@ -4,7 +4,7 @@ export function initCall(socket) {
   const kinds = ['audio', 'video'];
   const peers = new Map();
   const local = new MediaStream();
-  let session, preview;
+  let session, preview, micLocked = false;
 
   open.onclick = () => open.setAttribute('aria-expanded', !panel.classList.toggle('hidden'));
   el('call-hide').onclick = () => open.click();
@@ -55,6 +55,7 @@ export function initCall(socket) {
   for (const kind of kinds) {
     const button = el(kind + '-toggle');
     button.onclick = async () => {
+      if (kind === 'audio' && micLocked) return status.textContent = 'Encerre o teste de voz primeiro.';
       const current = session;
       status.textContent = '';
       if (track(kind)) return stop(track(kind));
@@ -65,7 +66,7 @@ export function initCall(socket) {
           [kind]: kind === 'audio' ? { echoCancellation: true } : { width: 480, height: 360, frameRate: 20 }
         });
         const [t] = stream.getTracks();
-        if (session !== current) return t.stop();
+        if (session !== current || (kind === 'audio' && micLocked)) return t.stop();
         local.addTrack(t);
         t.onended = () => stop(t);
         refresh();
@@ -176,4 +177,9 @@ export function initCall(socket) {
     socket.emit('call:leave');
   };
   window.addEventListener('pagehide', () => { if (session) el('call-leave').click(); });
+  return function lockCallMic(locked) {
+    if (locked && track('audio')) return false;
+    micLocked = locked;
+    return true;
+  };
 }

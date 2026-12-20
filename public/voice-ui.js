@@ -6,15 +6,9 @@
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 const RELAY_RATE = 16000;
 
-export const PRESETS = [
-  { id: 'natural', name: 'Natural', icon: '🙂', hint: 'Só sua voz, com o tom ajustado' },
-  { id: 'monstro', name: 'Monstro', icon: '👹', hint: 'Grave, áspero, enorme' },
-  { id: 'criatura', name: 'Criatura', icon: '🐀', hint: 'Aguda e nervosa' },
-  { id: 'robo', name: 'Robô', icon: '🤖', hint: 'Máquina do Velho Mundo' },
-  { id: 'radio', name: 'Rádio', icon: '📻', hint: 'Transmissão chiando' },
-  { id: 'caverna', name: 'Caverna', icon: '🕳️', hint: 'Eco de túnel e ruína' },
-  { id: 'vozes', name: 'Vozes', icon: '🌀', hint: 'Coro de vozes na cabeça' },
-];
+import { PRESETS } from './voice-presets.js';
+import { createStudio } from './voice-studio.js';
+export { PRESETS };
 
 // ---------- the effect chains ----------
 function shaper(ctx, k) {
@@ -39,69 +33,100 @@ function reverb(ctx, seconds, decay) {
 }
 const line = (...nodes) => { for (let i = 0; i < nodes.length - 1; i++) nodes[i].connect(nodes[i + 1]); return nodes[nodes.length - 1]; };
 
-// Builds the preset between `src` and a new output node. Returns {out, stop}.
+const impulses = new WeakMap();
+
+// Each chain owns its input so a retiring effect can fade independently.
 export function buildChain(ctx, src, preset, tone = 1) {
-  const live = [];
-  const ps = (r) => { const n = new AudioWorkletNode(ctx, 'pitch-shift'); n.parameters.get('ratio').value = r * tone; live.push(n); return n; };
-  const out = gain(ctx, 1);
-  const osc = [];
-  const add = (n) => (live.push(n), n);
-  switch (preset) {
-    case 'monstro':
-      line(src, ps(0.62), add(filter(ctx, 'lowshelf', 220, 0.7, 9)), add(shaper(ctx, 5)), add(filter(ctx, 'lowpass', 3200)), add(gain(ctx, 0.7)), out);
-      break;
-    case 'criatura':
-      line(src, ps(1.65), add(filter(ctx, 'highpass', 320)), add(filter(ctx, 'peaking', 3000, 1, 5)), out);
-      break;
-    case 'robo': {
-      const ring = add(gain(ctx, 0));
-      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 55; o.connect(ring.gain); o.start(); osc.push(o);
-      const comb = add(ctx.createDelay(0.05)); comb.delayTime.value = 0.011;
-      const fb = add(gain(ctx, 0.45));
-      line(src, ps(1), ring, add(filter(ctx, 'bandpass', 1300, 0.6)), out);
-      line(ring, comb, fb, comb); comb.connect(out);
-      break;
-    }
-    case 'radio': {
-      line(src, ps(1), add(filter(ctx, 'highpass', 550)), add(filter(ctx, 'lowpass', 2700)), add(shaper(ctx, 18)), add(gain(ctx, 0.55)), out);
-      const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-      const hiss = ctx.createBufferSource(); hiss.buffer = buf; hiss.loop = true; hiss.start(); osc.push(hiss);
-      line(hiss, add(filter(ctx, 'bandpass', 3000, 0.5)), add(gain(ctx, 0.035)), out);
-      break;
-    }
-    case 'caverna': {
-      const p = ps(0.88);
-      line(src, p, add(gain(ctx, 0.7)), out);
-      const echo = add(ctx.createDelay(1)); echo.delayTime.value = 0.32;
-      line(p, add(reverb(ctx, 3, 2.5)), add(gain(ctx, 0.9)), out);
-      line(p, echo, add(filter(ctx, 'lowpass', 1800)), add(gain(ctx, 0.35)), out);
-      break;
-    }
-    case 'vozes': {
-      const wet = add(gain(ctx, 1));
-      line(src, ps(0.74), add(gain(ctx, 0.55)), wet);
-      line(src, ps(1.32), add(gain(ctx, 0.45)), wet);
-      line(src, ps(1), add(gain(ctx, 0.35)), wet);
-      const whisper = add(filter(ctx, 'highpass', 260));
-      line(wet, whisper, add(gain(ctx, 0.6)), out);
-      const echo = add(ctx.createDelay(1)); echo.delayTime.value = 0.18; const fb = add(gain(ctx, 0.4));
-      line(whisper, echo, fb, echo); line(echo, add(gain(ctx, 0.5)), out);
-      line(whisper, add(reverb(ctx, 2.5, 2)), add(gain(ctx, 0.8)), out);
-      break;
-    }
-    default:
-      line(src, ps(1), out);
+  const { fx, values } = PRESETS.find(p => p.id === preset) || PRESETS[0];
+  const input = gain(ctx, 1), out = gain(ctx, 1);
+  src.connect(input);
+  const nodes = [], oscillators = [];
+  function worklet(name) {
+    const node = new AudioWorkletNode(ctx, name, { outputChannelCount:[1] });
+    nodes.push(node);
+    return node;
   }
-  return {
-    out,
-    stop() {
-      for (const o of osc) try { o.stop(); } catch { /* already */ }
-      try { src.disconnect(); } catch { /* fine */ }
-      for (const n of live) try { n.disconnect(); } catch { /* fine */ }
-      out.disconnect();
-    },
-  };
+  function modulate(hz, target) {
+    const osc = ctx.createOscillator(), depth = gain(ctx, 0);
+    osc.frequency.value = hz;
+    osc.connect(depth).connect(target.gain);
+    osc.start();
+    oscillators.push(osc);
+    return depth.gain;
+  }
+  function delay(seconds) {
+    const node = ctx.createDelay();
+    node.delayTime.value = seconds;
+    return node;
+  }
+  const pitch = worklet('pitch-shift'), second = worklet('pitch-shift');
+  const timbre = worklet('voice-timbre');
+  timbre.parameters.get('hiss').value = fx.hiss || 0;
+  const doubled = gain(ctx, 0), sum = gain(ctx, 1);
+  line(input, pitch, timbre, sum);
+  line(input, second, delay(fx.delay || .048), doubled, sum);
+  const third = fx.chorus && worklet('pitch-shift');
+  if (third) line(input, third, delay(.12), gain(ctx, .62), doubled);
+
+  const bass = filter(ctx, 'lowshelf', 300), nasal = filter(ctx, 'peaking', 1550, 1.7);
+  const ring = gain(ctx, 1), pulse = gain(ctx, 1);
+  const metal = modulate(fx.hz || 49, ring), tremor = modulate(fx.speed || 5, pulse);
+  line(sum, bass, nasal, ring, pulse);
+  const clean = gain(ctx, 1), grit = gain(ctx, 0), color = gain(ctx, 1);
+  line(pulse, clean, color);
+  line(pulse, shaper(ctx, 14), grit, color);
+  const signal = line(color, filter(ctx, 'highpass', fx.low || 35), filter(ctx, 'lowpass', fx.high || 18000));
+  const wet = gain(ctx, 1), dry = gain(ctx, 0), echo = gain(ctx, 0), room = gain(ctx, 0);
+  signal.connect(wet);
+  line(signal, delay(fx.time || .32), filter(ctx, 'lowpass', 2400), echo, wet);
+  const hall = ctx.createConvolver();
+  if (!impulses.has(ctx)) impulses.set(ctx, reverb(ctx, 2.6, 2.5).buffer);
+  hall.buffer = impulses.get(ctx);
+  line(signal, hall, room, wet);
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = -16;
+  compressor.ratio.value = 6;
+  compressor.knee.value = 9;
+  compressor.attack.value = .003;
+  compressor.release.value = .16;
+  line(input, dry, compressor);
+  const limiter = ctx.createWaveShaper();
+  limiter.curve = Float32Array.of(-.95, 0, .95);
+  line(wet, compressor, limiter, out);
+
+  function update(v, initial = false) {
+    const set = (param, value) => {
+      if (initial) param.value = value;
+      else param.setTargetAtTime(value, ctx.currentTime, .012);
+    };
+    const ratio = tone * 2 ** (v.pitch / 12);
+    set(pitch.parameters.get('ratio'), ratio);
+    set(second.parameters.get('ratio'), ratio * 2 ** ((fx.interval ?? -4) / 12));
+    if (third) set(third.parameters.get('ratio'), ratio * .74);
+    set(timbre.parameters.get('shift'), 2 ** (v.formant / 12) / ratio);
+    set(timbre.parameters.get('air'), v.air / 100);
+    set(timbre.parameters.get('rasp'), v.rasp / 100);
+    set(bass.gain, -v.resonance * .09);
+    set(nasal.gain, v.resonance * .09);
+    set(metal, v.metal / 100);
+    set(ring.gain, 1 - v.metal / 100);
+    set(tremor, v.tremor / 200);
+    set(pulse.gain, 1 - v.tremor / 200);
+    set(doubled.gain, v.double * .009);
+    set(clean.gain, 1 - v.distortion / 100);
+    set(grit.gain, v.distortion * .0028);
+    set(echo.gain, v.echo * .007);
+    set(room.gain, v.room * .011);
+    set(dry.gain, 1 - v.mix / 100);
+    set(wet.gain, v.mix / 100);
+  }
+  update(values, true);
+  return { out, update, stop() {
+    src.disconnect(input);
+    for (const osc of oscillators) osc.stop();
+    for (const node of nodes) node.port.postMessage('stop');
+    out.disconnect();
+  } };
 }
 
 // Float32 at the context rate -> Int16 at 16 kHz
@@ -124,15 +149,22 @@ export function toRelay(input, rate, carry = { t: 0 }) {
 export const sensGain = (s) => Math.pow(2, (s - 0.5) * 4);
 export const gateLevel = (s) => 0.012 + 0.05 * (1 - s);
 
-export function initVoice({ $, esc, socket, toast, getState }) {
+export function initVoice({ $, esc, socket, toast, getState, lockCallMic = () => true }) {
   // ---------- GM side ----------
   const gm = {
-    want: false, open: false, ctx: null, mic: null, chain: null, out: null, tap: null,
-    preset: 'monstro', tone: 1, to: '', talking: false, latch: false, monitor: false,
+    session: 0, want: false, open: false, ctx: null, mic: null, chain: null, out: null, tap: null,
+    preset: 'monstro', to: '', talking: false, latch: false, monitor: false,
     sens: Math.min(1, Math.max(0, +localStorage.getItem('vox-sens') || 0.5)), gateOn: localStorage.getItem('vox-gate') !== '0', gateOpen: false, hold: 0, ns: localStorage.getItem('vox-ns') !== '0',
     peers: new Map(), // socket id -> {pc, pid, gate, dest, relay}
     pcm: [], carry: { t: 0 }, timer: 0, meter: null,
   };
+
+  let test = null;
+  const studio = createStudio({
+    esc, toast,
+    change(id) { gm.preset = id; switchEffect(); },
+    adjust(values) { gm.chain?.update(values); },
+  });
 
   const box = document.createElement('div');
   box.id = 'vox';
@@ -164,8 +196,12 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     box.innerHTML = `
       <header><b>🎙 Efeitos de voz</b><button class="vox-x" data-x aria-label="Fechar">✕</button></header>
       <p class="vox-status">${statusText()}</p>
-      <div class="vox-presets">${PRESETS.map((p) => `<button class="vox-p${p.id === gm.preset ? ' on' : ''}" data-p="${p.id}" title="${esc(p.hint)}"><span>${p.icon}</span>${esc(p.name)}</button>`).join('')}</div>
-      <label class="vox-row">Tom <input type="range" min="0.7" max="1.4" step="0.05" value="${gm.tone}" data-tone><small>${Math.round(gm.tone * 100)}%</small></label>
+      <div data-studio></div>
+      <div class="vox-actions">
+        ${!test ? '<button data-test>🎧 Testar voz · 4 s</button><small>Privado · use fone</small>' :
+          (test.loop ? '<label><input type="checkbox" data-original> Ouvir original</label>' : '<strong>Gravando 4 s…</strong>') +
+          '<button data-end>Descartar teste</button>'}
+      </div>
       <label class="vox-row">Quem ouve <select data-to><option value="">Todos</option>${players.map((p) => `<option value="${p.id}"${gm.to === p.id ? ' selected' : ''}>Só ${esc(p.name)}${p.online ? '' : ' (fora)'}</option>`).join('')}</select></label>
       <label class="vox-row">Sensib. mic <input type="range" min="0" max="1" step="0.05" value="${gm.sens}" data-sens><small>${Math.round(gm.sens * 100)}%</small></label>
       <div class="vox-meter"><i></i><b style="left:${Math.min(100, gateLevel(gm.sens) * 160)}%"></b></div>
@@ -179,18 +215,29 @@ export function initVoice({ $, esc, socket, toast, getState }) {
       <p class="vox-hint">No computador, segure <kbd>V</kbd>. Se sua voz falha, suba a sensibilidade; se pega ruído, desça. Mute-se na chamada enquanto fala com efeito.</p>`;
     gm.meter = box.querySelector('.vox-meter i');
     box.querySelector('[data-x]').onclick = hide;
-    box.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { gm.preset = b.dataset.p; rebuild(); render(); }));
+    box.querySelector('[data-studio]').append(studio.el);
+    box.querySelector('[data-test]')?.addEventListener('click', beginTest);
+    box.querySelector('[data-end]')?.addEventListener('click', endTest);
+    const original = box.querySelector('[data-original]');
+    if (original) {
+      original.checked = !!test.raw;
+      original.onchange = () => {
+        test.raw = original.checked;
+        test.original.gain.setTargetAtTime(test.raw ? 1 : 0, gm.ctx.currentTime, .01);
+        test.output.gain.setTargetAtTime(test.raw ? 0 : 1, gm.ctx.currentTime, .01);
+      };
+    }
+    box.querySelector('[data-ns]').disabled = !!test;
     const sens = box.querySelector('[data-sens]');
     sens.oninput = () => { setSens(+sens.value); sens.nextElementSibling.textContent = Math.round(gm.sens * 100) + '%'; };
     box.querySelector('[data-ns]').onchange = (e) => { gm.ns = e.target.checked; localStorage.setItem('vox-ns', gm.ns ? '1' : '0'); applyNs(); rebuild(); };
     box.querySelector('[data-gate]').onchange = (e) => { gm.gateOn = e.target.checked; localStorage.setItem('vox-gate', gm.gateOn ? '1' : '0'); };
-    const tone = box.querySelector('[data-tone]');
-    tone.oninput = () => { gm.tone = +tone.value; tone.nextElementSibling.textContent = Math.round(gm.tone * 100) + '%'; };
-    tone.onchange = () => rebuild();
     box.querySelector('[data-to]').onchange = (e) => { gm.to = e.target.value; if (gm.talking) talk(true, true); };
     box.querySelector('[data-latch]').onchange = (e) => { gm.latch = e.target.checked; if (!gm.latch) talk(false); };
     box.querySelector('[data-mon]').onchange = (e) => { gm.monitor = e.target.checked; route(); };
     const tb = box.querySelector('[data-talk]');
+    tb.disabled = !!test;
+    if (test) tb.textContent = 'Teste privado';
     tb.onpointerdown = (e) => { e.preventDefault(); tb.setPointerCapture?.(e.pointerId); talk(gm.latch ? !gm.talking : true); };
     const up = () => { if (!gm.latch) talk(false); };
     tb.onpointerup = up; tb.onpointercancel = up;
@@ -200,34 +247,39 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   async function show() {
     box.classList.remove('hidden');
     btn.classList.add('on');
+    const session = ++gm.session;
     gm.want = true;
     render();
     try { await start(); } catch (err) {
+      if (session !== gm.session) return;
       console.error(err);
       toast(err?.name === 'NotAllowedError' ? 'Libere o microfone no navegador para usar os efeitos de voz.' : 'Não deu para abrir o microfone.');
       return hide();
     }
-    render();
+    if (session === gm.session) render();
   }
 
   function hide() {
     box.classList.add('hidden');
     btn.classList.remove('on');
+    gm.session++;
     gm.want = false;
+    endTest();
     talk(false);
     stop();
   }
 
   async function start() {
-    if (!gm.ctx) {
-      gm.ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 }); // RNNoise wants 48 kHz
-      await gm.ctx.audioWorklet.addModule('/voice-worklet.js');
-      await loadAi(gm.ctx);
-    }
-    await gm.ctx.resume();
-    if (!gm.mic) {
-      gm.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: gm.ns, autoGainControl: false } });
-    }
+    const ctx = gm.ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 });
+    await ctx.audioWorklet.addModule('/voice-worklet.js');
+    if (ctx !== gm.ctx) return;
+    await loadAi(ctx);
+    if (ctx !== gm.ctx) return;
+    await ctx.resume();
+    if (ctx !== gm.ctx) return;
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: gm.ns, autoGainControl: false } });
+    if (ctx !== gm.ctx) return mic.getTracks().forEach(t => t.stop());
+    gm.mic = mic;
     gm.out = gain(gm.ctx, 0); // the talk gate
     gm.tap = new AudioWorkletNode(gm.ctx, 'pcm-tap', { numberOfOutputs: 1 });
     gm.out.connect(gm.tap);
@@ -237,7 +289,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     route();
     gm.open = true;
     await new Promise((r) => socket.emit('voice:open', {}, r));
-    meter();
+    if (ctx === gm.ctx) meter();
   }
 
   function stop() {
@@ -246,14 +298,17 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     for (const id of [...gm.peers.keys()]) drop(id);
     gm.chain?.stop(); gm.chain = null;
     gm.mic?.getTracks().forEach((t) => t.stop()); gm.mic = null;
+    gm.ai?.destroy?.(); gm.ai = null;
     gm.ctx?.close(); gm.ctx = null;
+    gm.hp = gm.pre = gm.noise = gm.tap = gm.an = gm.out = null;
     clearInterval(gm.timer);
   }
 
   function rebuild() {
     if (!gm.ctx || !gm.mic) return;
     gm.chain?.stop();
-    gm.hp?.disconnect(); gm.ai?.disconnect(); gm.pre?.disconnect(); gm.noise?.disconnect();
+    gm.chain = null;
+    gm.hp?.disconnect(); gm.ai?.disconnect(); gm.pre?.disconnect();
     // mic -> sensitivity gain -> noise gate -> effect; the analyser listens before the gate
     const mic = gm.ctx.createMediaStreamSource(gm.mic);
     gm.hp = filter(gm.ctx, 'highpass', gm.ns ? 100 : 10); // cuts rumble and wind
@@ -266,10 +321,86 @@ export function initVoice({ $, esc, socket, toast, getState }) {
       line(mic, gm.hp, gm.ai, gm.pre, gm.noise);
     } else line(mic, gm.hp, gm.pre, gm.noise);
     gm.pre.connect(gm.an);
-    const src = gain(gm.ctx, 1);
-    gm.noise.connect(src);
-    gm.chain = buildChain(gm.ctx, src, gm.preset, gm.tone);
-    gm.chain.out.connect(gm.out);
+    switchEffect();
+  }
+
+  function switchEffect() {
+    if (!gm.mic || (test && !test.loop)) return;
+    const source = test ? test.loop : gm.noise;
+    const old = gm.chain;
+    const next = buildChain(gm.ctx, source, gm.preset);
+    next.update(studio.values, true);
+    next.out.connect(test ? test.output : gm.out);
+    gm.chain = next;
+    if (old) {
+      const now = gm.ctx.currentTime;
+      next.out.gain.setValueAtTime(0, now);
+      next.out.gain.linearRampToValueAtTime(1, now + .075);
+      old.out.gain.setTargetAtTime(0, now + .025, .015);
+      setTimeout(() => old.stop(), 140);
+    }
+  }
+
+  // The recorder taps the mic before the voice effects. Its playback graph
+  // has no connection to the outgoing gate, WebRTC or the server relay.
+  function beginTest() {
+    if (!gm.open || test) return;
+    if (!lockCallMic(true)) return toast('Desligue o microfone da chamada para testar em privado.');
+    talk(false);
+    gm.chain.stop();
+    gm.chain = null;
+    const ctx = gm.ctx;
+    const recorder = new AudioWorkletNode(ctx, 'pcm-tap');
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let offset = 0;
+    test = { recorder };
+    gm.noise.connect(recorder).connect(gain(ctx, 0)).connect(ctx.destination);
+    recorder.port.onmessage = ({ data }) => {
+      if (test?.recorder !== recorder) return;
+      samples.set(data.subarray(0, samples.length - offset), offset);
+      offset += data.length;
+      if (offset < samples.length) return;
+      stopRecording();
+      test.loop = ctx.createBufferSource();
+      test.loop.buffer = buffer;
+      test.loop.loop = true;
+      test.output = gain(ctx, 1);
+      test.original = gain(ctx, 0);
+      test.output.connect(ctx.destination);
+      line(test.loop, test.original, ctx.destination);
+      switchEffect();
+      test.loop.start();
+      render();
+    };
+    recorder.port.postMessage(true);
+    render();
+  }
+
+  function stopRecording() {
+    const { recorder } = test;
+    if (!recorder) return;
+    gm.noise.disconnect(recorder);
+    recorder.port.onmessage = null;
+    recorder.port.postMessage('stop');
+    recorder.disconnect();
+    test.recorder = null;
+  }
+
+  function endTest() {
+    if (!test) return;
+    stopRecording();
+    gm.chain?.stop();
+    gm.chain = null;
+    test.loop?.stop();
+    test.output?.disconnect();
+    test.original?.disconnect();
+    test = null;
+    lockCallMic(false);
+    if (gm.want) {
+      switchEffect();
+      render();
+    }
   }
 
   // the browser's own noise suppression on the live mic, plus a low-cut filter
@@ -300,7 +431,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   // the gate feeds each player through their own little gate, so a player
   // who is not being spoken to receives silence, not muted audio
   function route() {
-    if (!gm.ctx) return;
+    if (!gm.mic) return;
     try { gm.out.disconnect(gm.ctx.destination); } catch { /* not connected */ }
     if (gm.monitor) gm.out.connect(gm.ctx.destination);
     for (const peer of gm.peers.values()) peer.gate.gain.setTargetAtTime(hears(peer) ? 1 : 0, gm.ctx.currentTime, 0.01);
@@ -309,8 +440,9 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   const hears = (peer) => gm.talking && (!gm.to || gm.to === peer.pid);
 
   function talk(on, force = false) {
-    if (!gm.open) return;
+    if (!gm.open || test) return;
     if (on === gm.talking && !force) return;
+    gm.pcm = [];
     gm.talking = on;
     gm.out.gain.setTargetAtTime(on ? 1 : 0, gm.ctx.currentTime, 0.015);
     socket.emit('voice:talk', { on, to: gm.to || null });
@@ -342,6 +474,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   }
 
   function relayChunk(f32) {
+    if (!gm.ctx || test || !gm.talking) return;
     const pcm = toRelay(f32, gm.ctx.sampleRate, gm.carry);
     gm.pcm.push(pcm);
     const total = gm.pcm.reduce((n, a) => n + a.length, 0);
@@ -388,8 +521,10 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   }
 
   document.addEventListener('keydown', (e) => {
+    if (gm.open && !e.repeat && !document.activeElement?.isContentEditable &&
+        !document.activeElement?.matches('textarea,input:not([type=range]):not([type=checkbox])')) studio.shortcut(e);
     if (e.code !== 'KeyV' || e.repeat || !gm.open || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
+    if (document.activeElement?.matches('textarea,select,input:not([type=range]):not([type=checkbox])') || document.activeElement?.isContentEditable) return;
     e.preventDefault();
     talk(gm.latch ? !gm.talking : true);
   });
@@ -505,7 +640,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     update() {
       const S = getState();
       if (!S) return;
-      if (gm.want && !gm.open && gm.ctx) { gm.open = true; socket.emit('voice:open', {}); for (const id of [...gm.peers.keys()]) drop(id); }
+      if (gm.want && !gm.open && gm.mic) { gm.open = true; socket.emit('voice:open', {}); for (const id of [...gm.peers.keys()]) drop(id); }
       const n = S.players.length;
       if (n !== gm.seen && !gm.talking && !box.classList.contains('hidden')) render();
       gm.seen = n;

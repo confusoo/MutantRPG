@@ -1,16 +1,16 @@
 /* Voice effects panel (everyone) and the "someone is talking" badge */
-.vox { position: fixed; left: max(64px, calc(env(safe-area-inset-left) + 64px)); top: 64px; z-index: 40; width: 300px; max-width: calc(100vw - 80px);
+.vox { position: fixed; left: max(64px, calc(env(safe-area-inset-left) + 64px)); top: 64px; z-index: 40; width: 392px; max-width: calc(100vw - 80px);
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px #000b; padding: 10px 12px 12px; display: grid; gap: 8px; }
 .vox.hidden, .vox-hear.hidden { display: none; }
 .vox header { display: flex; align-items: center; justify-content: space-between; font-size: 18px; }
 .vox-x { background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; }
 .vox-status { margin: 0; color: var(--muted); font-size: 14px; }
-.vox-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.vox-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .vox-p { display: grid; justify-items: center; gap: 1px; padding: 5px 2px; font: inherit; font-size: 13px; color: var(--text);
   background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
 .vox-p span { font-size: 20px; line-height: 1.1; }
 .vox-p.on { background: var(--rust2); border-color: var(--rust); }
-.vox-row { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 6px; font-size: 15px; }
+.vox-row { display: grid; grid-template-columns: 104px minmax(0, 1fr) 42px; align-items: center; gap: 6px; font-size: 15px; }
 .vox-row select { grid-column: 2 / 4; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px; font: inherit; }
 .vox-row input[type=range] { width: 100%; accent-color: var(--rust); }
 .vox-meter { position: relative; height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
@@ -48,3 +48,29 @@
 #call video { width:100%; aspect-ratio:4/3; object-fit:contain; }
 #call-status { display:block; color:var(--base); margin-bottom:6px; }
 @media(max-width:720px) { #call-open span { display:none; } #call-open { padding:5px; } }
+
+.vox {
+  max-height: calc(100dvh - 90px - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  grid-template-columns: minmax(0, 1fr);
+}
+.vox-studio { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); }
+.vox .vox-row input[type=range] { min-width: 0; padding: 0; margin: 0; height: 22px; }
+.vox-row small { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vox summary { color: var(--muted); cursor: pointer; padding: 5px 0; }
+.vox details .vox-row { margin: 5px 0; }
+.vox-actions { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
+.vox-actions strong { flex: 1; min-width: 65px; overflow-wrap: anywhere; text-align: center; }
+.vox-actions button, .vox-actions select {
+  font-size: 14px; padding: 6px 9px; cursor: pointer;
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+}
+.vox-actions button:hover, .vox-p:hover { border-color: var(--rust); }
+.vox-actions [data-star] { font-size: 22px; padding: 0 8px; }
+.vox-actions [aria-pressed=true] { color: var(--base); }
+.vox-actions [data-test], .vox-actions [data-save] { flex: 1; background: var(--rust2); }
+.vox-actions label { flex-direction: row; align-items: center; }
+.vox-presets { max-height: 155px; overflow-y: auto; }
+.vox-p { overflow-wrap: anywhere; align-content: center; min-height: 52px; }
+.vox-talk:disabled { opacity: .65; cursor: default; }

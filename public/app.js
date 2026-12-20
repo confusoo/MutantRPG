@@ -146,8 +146,8 @@ $$('[data-tool]').forEach((b) => (b.onclick = () => setTool(b.dataset.tool)));
 const sectors = initSectors({ $, $$, esc, send, toast, mapView, getState: () => S, setTool });
 const blackjack = initBlackjack({ $, send, toast, getState: () => S });
 const talk = initTalk({ $, esc, send, toast, getState: () => S, mapView });
-initCall(socket);
-const voice = initVoice({ $, esc, socket, toast, getState: () => S });
+const lockCallMic = initCall(socket);
+const voice = initVoice({ lockCallMic, $, esc, socket, toast, getState: () => S });
 $('#fit').onclick = () => mapView.fit();
 // buildings standing up (perspective.js) or flat roofs, kept on this device
 const persp = $('#persp');
