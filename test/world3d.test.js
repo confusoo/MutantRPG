@@ -164,6 +164,8 @@ test('props stay in their actual footprints, vehicles face along the longer axis
   }
   assert.equal(check('counter', 2, 1).height, check('counter', 1, 1).height);
   assert.ok(check('bench', 2, 1).height < 1);
+  assert.ok(check('ladder', 1, 1).height > 1.4);
+  assert.ok(check('hatch', 1, 1).height < 1);
   parts.dispose();
 });
 

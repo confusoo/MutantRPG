@@ -107,7 +107,8 @@ export function surfaces(detailed = true) {
             ? `
           vec2 g3d=abs(fract(st3d-.5)-.5)/max(fwidth(st3d),vec2(.0001));
           float line3d=1.-smoothstep(.0,1.05,min(g3d.x,g3d.y));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.84,.59),line3d*cellGrid);
+          float contrast3d = smoothstep(.007,.085,max(diffuseColor.r,diffuseColor.g));
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.84,.59),line3d*cellGrid*mix(.08,1.,contrast3d));
           ${
             kind === 'terrain' && !physical
               ? `

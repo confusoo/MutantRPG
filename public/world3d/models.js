@@ -388,6 +388,39 @@ export function prop(draw, id, v = 0) {
           drum(j % 2 ? brass : teal, (j - 2.5) * 0.123, 0.382, 0.347, 0.08, 0.102, 0.08);
       } else for (const i of sides) box(oak, i * 0.33, 0.34, 0.35, 0.23, 0.67, 0.05);
       return;
+    case 'hatch':
+      drum(iron, 0, 0.045, 0, 0.98, 0.09, 0.98);
+      drum(soot, 0, 0.091, 0, 0.78, 0.012, 0.78);
+      draw('ring', zinc, 0, 0.104, 0, 0.96, 0.96, 0.27, half);
+      for (let i = 0; i < 8; i++)
+        drum(
+          brass,
+          Math.sin((i * half) / 2) * 0.433,
+          0.151,
+          Math.cos((i * half) / 2) * 0.433,
+          0.043,
+          0.034,
+          0.043,
+        );
+      drum(rust, 0, 0.489, -0.36, 0.806, 0.067, 0.806, half - 0.18);
+      draw('ring', oak, 0, 0.489, -0.29, 0.46, 0.46, 0.19, -0.18);
+      for (const side of sides) {
+        box(zinc, side * 0.215, 0.135, -0.396, 0.116, 0.124, 0.094);
+        box(brass, side * 0.259, 0.132, 0.052, 0.04, 0.057, 0.41);
+      }
+      return;
+    case 'ladder':
+      box(soot, 0, 0.029, 0, 0.826, 0.058, 0.826);
+      for (const side of sides) {
+        box(zinc, side * 0.321, 0.77, -0.12, 0.063, 1.52, 0.071, -0.16);
+        box(rust, side * 0.321, 0.094, -0.011, 0.127, 0.153, 0.122);
+        box(brass, side * 0.321, 1.45, -0.231, 0.075, 0.16, 0.086, -0.16);
+      }
+      for (let j = 0; j < 7; j++) {
+        const h = 0.177 + j * 0.183;
+        box(j === 6 ? brass : timber, 0, h, -0.16 * h, 0.648, 0.047, 0.096);
+      }
+      return;
     case 'line':
     case 'rope':
     case 'chain':
@@ -396,10 +429,8 @@ export function prop(draw, id, v = 0) {
     case 'net':
     case 'cage':
     case 'swing':
-    case 'ladder':
       for (const i of sides) box(iron, i * 0.39, 0.48, 0, 0.044, 0.96, 0.044);
-      for (let j = 0; j < (id === 'ladder' ? 8 : 2); j++)
-        box(timber, 0, 0.92 - j * (id === 'ladder' ? 0.11 : 0.43), 0, 0.83, 0.046, 0.063);
+      for (let j = 0; j < 2; j++) box(timber, 0, 0.92 - j * 0.43, 0, 0.83, 0.046, 0.063);
       if (id === 'cage' || id === 'net' || id === 'nets') bars(8, 0.458, 0, 0.095, 0.89, 0.032, iron);
       return;
     case 'arkspot':

@@ -67,7 +67,7 @@ export const tileModels = {
   F: 'fire',
   D: 'tent',
   L: 'ladder',
-  H: 'vent',
+  H: 'hatch',
   C: 'smokestack',
   u: 'mushroom',
   b: 'bone',
@@ -149,6 +149,33 @@ function ground(view) {
           water ? 4 : 1 + (n % 3),
           water ? 0.61 : 1 + (n % 2),
         );
+      }
+      // Contact bands follow neighbouring cells. Do not spread decoration
+      // into an adjacent floor, or reveal the material of unknown terrain.
+      if ((water || '.,;%"arsdj'.includes(t)) && u >= 8) {
+        for (const [dx, dy] of [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+        ]) {
+          if (x + dx < 0 || x + dx >= cols || y + dy < 0 || y + dy >= rows) continue;
+          const other = s.tiles[i + dx + dy * cols];
+          const shore = '~w'.includes(other);
+          if (other === '?' || (water ? shore : !shore && !'#BvhUWX'.includes(other))) continue;
+          const band = (depth, color) => {
+            ctx.fillStyle = color;
+            ctx.fillRect(
+              a + (dx > 0 ? u - depth : 0),
+              b + (dy > 0 ? u - depth : 0),
+              dx ? depth : u,
+              dy ? depth : u,
+            );
+          };
+          band(4, water ? '#b0e8d21d' : '#22191524');
+          band(2, water ? '#c3eee340' : '#1a13132e');
+          band(1, water ? '#dcf7ed62' : '#26191235');
+        }
       }
       if ('NxIk='.includes(t)) {
         ctx.fillStyle = '#231b1950';
