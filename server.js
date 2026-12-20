@@ -354,6 +354,7 @@ createAdmin({
     save();
   },
 }).routes(app, express);
+app.use('/vendor/rnnoise', express.static(path.join(__dirname, 'node_modules/@sapphi-red/web-noise-suppressor/dist')));
 app.use('/vendor/addons', express.static(path.join(__dirname, 'node_modules/three/examples/jsm')));
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three/build')));
 app.use(express.static(path.join(__dirname, 'public')));

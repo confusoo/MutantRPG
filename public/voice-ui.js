@@ -171,7 +171,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
       <div class="vox-meter"><i></i><b style="left:${Math.min(100, gateLevel(gm.sens) * 160)}%"></b></div>
       <button class="vox-talk${gm.talking ? ' on' : ''}" data-talk>${gm.talking ? 'Falando…' : 'Segure para falar'}</button>
       <div class="vox-opts">
-        <label><input type="checkbox" data-ns${gm.ns ? ' checked' : ''}> Supressor de ruído (teclado, ventilador, eco)</label>
+        <label><input type="checkbox" data-ns${gm.ns ? ' checked' : ''}> Supressor de ruído com IA (teclado, ventilador, eco)</label>
         <label><input type="checkbox" data-gate${gm.gateOn ? ' checked' : ''}> Cortar ruído de fundo (só abre com voz)</label>
         <label><input type="checkbox" data-latch${gm.latch ? ' checked' : ''}> Travar (toque liga/desliga)</label>
         <label><input type="checkbox" data-mon${gm.monitor ? ' checked' : ''}> Ouvir minha voz (use fone)</label>
@@ -182,7 +182,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     box.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { gm.preset = b.dataset.p; rebuild(); render(); }));
     const sens = box.querySelector('[data-sens]');
     sens.oninput = () => { setSens(+sens.value); sens.nextElementSibling.textContent = Math.round(gm.sens * 100) + '%'; };
-    box.querySelector('[data-ns]').onchange = (e) => { gm.ns = e.target.checked; localStorage.setItem('vox-ns', gm.ns ? '1' : '0'); applyNs(); };
+    box.querySelector('[data-ns]').onchange = (e) => { gm.ns = e.target.checked; localStorage.setItem('vox-ns', gm.ns ? '1' : '0'); applyNs(); rebuild(); };
     box.querySelector('[data-gate]').onchange = (e) => { gm.gateOn = e.target.checked; localStorage.setItem('vox-gate', gm.gateOn ? '1' : '0'); };
     const tone = box.querySelector('[data-tone]');
     tone.oninput = () => { gm.tone = +tone.value; tone.nextElementSibling.textContent = Math.round(gm.tone * 100) + '%'; };
@@ -220,8 +220,9 @@ export function initVoice({ $, esc, socket, toast, getState }) {
 
   async function start() {
     if (!gm.ctx) {
-      gm.ctx = new AudioContext({ latencyHint: 'interactive' });
+      gm.ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 }); // RNNoise wants 48 kHz
       await gm.ctx.audioWorklet.addModule('/voice-worklet.js');
+      await loadAi(gm.ctx);
     }
     await gm.ctx.resume();
     if (!gm.mic) {
@@ -252,14 +253,18 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   function rebuild() {
     if (!gm.ctx || !gm.mic) return;
     gm.chain?.stop();
-    gm.hp?.disconnect(); gm.pre?.disconnect(); gm.noise?.disconnect();
+    gm.hp?.disconnect(); gm.ai?.disconnect(); gm.pre?.disconnect(); gm.noise?.disconnect();
     // mic -> sensitivity gain -> noise gate -> effect; the analyser listens before the gate
     const mic = gm.ctx.createMediaStreamSource(gm.mic);
     gm.hp = filter(gm.ctx, 'highpass', gm.ns ? 100 : 10); // cuts rumble and wind
     gm.pre = gain(gm.ctx, sensGain(gm.sens));
     gm.noise = gain(gm.ctx, gm.gateOpen || !gm.gateOn ? 1 : 0);
     gm.an = gm.ctx.createAnalyser(); gm.an.fftSize = 512;
-    line(mic, gm.hp, gm.pre, gm.noise);
+    gm.ai?.destroy?.(); gm.ai = null;
+    if (gm.ns && gm.aiLib) {
+      gm.ai = new gm.aiLib.RnnoiseWorkletNode(gm.ctx, { maxChannels: 1, wasmBinary: gm.aiWasm });
+      line(mic, gm.hp, gm.ai, gm.pre, gm.noise);
+    } else line(mic, gm.hp, gm.pre, gm.noise);
     gm.pre.connect(gm.an);
     const src = gain(gm.ctx, 1);
     gm.noise.connect(src);
@@ -271,6 +276,17 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   function applyNs() {
     gm.mic?.getAudioTracks().forEach((t) => t.applyConstraints({ noiseSuppression: gm.ns, echoCancellation: true, autoGainControl: false }).catch(() => {}));
     gm.hp?.frequency.setTargetAtTime(gm.ns ? 100 : 10, gm.ctx.currentTime, 0.02);
+  }
+
+  // AI noise suppression (RNNoise, the same family of model Discord's Krisp
+  // competes with): runs in an audio worklet, nothing leaves the browser
+  async function loadAi(ctx) {
+    try {
+      const lib = await import('/vendor/rnnoise/index.js');
+      await ctx.audioWorklet.addModule('/vendor/rnnoise/rnnoise/workletProcessor.js');
+      gm.aiWasm = await lib.loadRnnoise({ url: '/vendor/rnnoise/rnnoise.wasm', simdUrl: '/vendor/rnnoise/rnnoise_simd.wasm' });
+      gm.aiLib = lib;
+    } catch (e) { console.warn('rnnoise unavailable, using the browser suppressor only', e); gm.aiLib = null; }
   }
 
   function setSens(v) {
