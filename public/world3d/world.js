@@ -1,3 +1,4 @@
+import { emit, lightPalette } from './atmosphere.js';
 import { pose } from '../folk.js';
 import * as T from 'three';
 import { Rigs, loader } from './rigs.js';
@@ -144,7 +145,10 @@ export class World {
     if (
       !this.view.reducedMotion.matches &&
       this.view.cam.z * this.view.g > 12 &&
-      (this.view.state?.tokens.length || this.water || this.residents?.length) &&
+      (this.view.state?.tokens.length ||
+        this.water ||
+        this.view.state?.sector?.anim?.length ||
+        this.residents?.length) &&
       now - this.last > 125 &&
       this.view.c.clientWidth
     )
@@ -232,9 +236,13 @@ export class World {
     const night = !!v.night;
     this.sun.position.set(x - 26, 41, z + 19);
     this.sun.target.position.set(x, 0, z);
-    this.sun.intensity = night ? 0.31 : 2.06;
-    this.hemi.color.set(night ? 0x889efc : 0xffefd7);
-    this.hemi.intensity = night ? 0.67 : 1.67;
+    const level = s.sector?.floors?.[s.sector.floor]?.level ?? 0;
+    const [key, sky, ground, direct, ambient] = lightPalette(s.sector?.env, level, night);
+    this.sun.color.set(key);
+    this.sun.intensity = direct;
+    this.hemi.color.set(sky);
+    this.hemi.groundColor.set(ground);
+    this.hemi.intensity = ambient;
     r.shadowMap.enabled = !this.low && u > 30 && !this.paint.uniforms.restricted.value;
     const lamps = night
       ? v.night.lights.filter((p) => allowed(s, p.x, p.y)).map((p) => [p.x, 1.08, p.y])
@@ -271,6 +279,8 @@ export class World {
     uniforms.focusRadius.value = 0;
     const a = this.actors;
     a.begin();
+    if (u > 12)
+      emit(s.sector, level, s.map.cols, a, (x, z) => allowed(s, x, z), uniforms.elapsed.value, this.low);
     this.rigs.begin();
     const draw = a.put.bind(a);
     this.shown = new Set();

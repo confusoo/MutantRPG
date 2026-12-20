@@ -172,3 +172,20 @@ test('3D structural cells follow GM passages and block edits without changing ti
   assert.equal(Array.from(s.tiles, (_, i) => structureTile(s, i, 3)).join(''), '...#B.');
   assert.equal(s.tiles, 'WXf.B.');
 });
+
+test('atmosphere follows active floor, visibility and reduced motion time', async () => {
+  const { emit, lightPalette } = await import('../public/world3d/atmosphere.js');
+  const sector = { anim: [{ kind: 'smoke', x: 2, y: 1, w: 1, h: 1, level: -1 }] };
+  function sample(level, seen, time) {
+    const parts = [];
+    emit(sector, level, 10, { at() {}, put(...args) { parts.push(args); } }, () => seen, time, false);
+    return parts;
+  }
+  assert.equal(sample(0, true, 0).length, 0);
+  assert.equal(sample(-1, false, 0).length, 0);
+  assert.equal(sample(-1, true, 0).length, 6);
+  assert.deepEqual(sample(-1, true, 0), sample(-1, true, 0));
+  assert.notDeepEqual(sample(-1, true, 0), sample(-1, true, 1));
+  assert.deepEqual(lightPalette('deserto', 0, true), lightPalette('mata_densa', -1, true));
+  assert.notDeepEqual(lightPalette('deserto', 0, false), lightPalette('deserto', -1, false));
+});
