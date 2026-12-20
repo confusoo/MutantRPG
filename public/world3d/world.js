@@ -1,3 +1,4 @@
+import { findModel } from './finds.js';
 import { stairPose } from './stairs.js';
 import { emit, lightPalette } from './atmosphere.js';
 import { pose } from '../folk.js';
@@ -7,7 +8,7 @@ import { landmarks } from './registry.js';
 import { surfaces } from './materials.js';
 import { kit, Batch } from './batch.js';
 import { beam, wear, handBeam } from '../vehicles-data.js';
-import { actor, vehicle, prop, soot, rust } from './models.js';
+import { actor, vehicle, soot, rust } from './models.js';
 import { updateForest, buildLand, allowed, disposeLayer, heightAt } from './land.js';
 import { projection, yaw, elevation, pitch } from './projection.js';
 import { upright } from './controls.js';
@@ -305,19 +306,10 @@ export class World {
         actor(draw, resident.id, iconById[resident.id]?.color || rust, Math.sin(phase) * 0.49, 0);
       }
     }
-    const findings = {
-      artifact: 'radio',
-      scrap: 'debris',
-      water: 'bottle',
-      grub: 'sack',
-      bullets: 'toolbox',
-      threat: 'skull',
-      note: 'journal',
-    };
     for (const item of s.sector?.items || []) {
       if (!allowed(s, item.x, item.y) || v.underRoof(item.x, item.y)) continue;
       a.at(item.x + 0.5, 0.03, item.y + 0.5, 0.58, 0.58, 0.58);
-      prop(draw, findings[item.kind] || 'crate');
+      findModel(draw, item.kind);
       draw('base', item.found ? 0xffbe44 : 0xad9360, 0, 0.005, 0, 1.31, 1, 1.31);
     }
     for (const t of s.tokens) {
