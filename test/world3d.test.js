@@ -139,3 +139,30 @@ test('the joystick and keyboard point along all eight screen directions at every
           );
       }
 });
+
+import { layout } from '../public/world3d/scale.js';
+import { kit } from '../public/world3d/batch.js';
+import { SCENE } from '../public/ark-scene.js';
+test('props stay in their actual footprints, vehicles face along the longer axis and furniture stays human-scale', () => {
+  const parts = kit();
+  const check = (id, w, d, v = 0) => {
+    const fit = layout(parts, id, w, d, v);
+    assert.ok(Object.values(fit).every(Number.isFinite), id);
+    assert.ok(fit.width <= w && fit.depth <= d && fit.height > 0, id);
+    return fit;
+  };
+  for (const asset of inventory().assets) {
+    for (const dims of asset.dimensions.length ? asset.dimensions : ['1x1']) {
+      const [w, d] = dims.split('x').map(Number);
+      for (const v of asset.variants.length ? asset.variants : [0]) check(asset.id, w, d, v);
+    }
+  }
+  for (const entry of SCENE) check(entry[0], entry[3], entry[4], entry[5]);
+  for (const id of ['car', 'bus', 'bike', 'boat', 'truck']) {
+    const parked = check(id, 3, 1);
+    assert.ok(parked.width > 2.8 && parked.depth <= 1 && parked.angle === Math.PI / 2, id);
+  }
+  assert.equal(check('counter', 2, 1).height, check('counter', 1, 1).height);
+  assert.ok(check('bench', 2, 1).height < 1);
+  parts.dispose();
+});

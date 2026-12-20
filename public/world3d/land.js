@@ -1,7 +1,7 @@
 import { commons, wreck, salvage } from './ark.js';
 import { facade, verge } from './habitat.js';
 import { terrainIndex } from './finish.js';
-import { PROP_INFO } from '../world-art.js';
+import { layout, fitLandmark } from './scale.js';
 import { ARK_SPOTS } from '../ark-spots.js';
 import { campaignModels } from './compendium.js';
 import { folkRoute } from '../folk.js';
@@ -321,16 +321,22 @@ export function buildLand(world) {
   world.forest = new T.Group();
   land.add(world.forest);
   buildings(world, s, visible, covered);
-  function at(x, z, w = 1, h = 1, d = 1, angle = 0) {
+  function at(x, z, w = 1, h = 1, d = 1, angle = 0, lift = 0) {
     const key = (x >> 5) + ',' + (z >> 5);
     if (!chunks.has(key)) chunks.set(key, new Batch(kit));
-    const batch = chunks.get(key).at(x, 0.009, z, w, h, d, angle);
+    const batch = chunks.get(key).at(x, 0.009 + lift, z, w, h, d, angle);
     return batch.put.bind(batch);
   }
   function hitbox(spot, x, y, w, d, h) {
     if (!spot) return;
     const box = new T.Box3(new T.Vector3(x, 0, y), new T.Vector3(x + w, h, y + d));
     world.spotBoxes.push({ box, spot: { ...spot, footprint: { x, y, w, h: d } } });
+  }
+  function fitted(id, x, z, w, d, v, vertical = false) {
+    const fit = layout(kit, id, w, d, v, vertical);
+    const draw = at(x + w / 2 + fit.dx, z + d / 2 + fit.dz, fit.sx, fit.sy, fit.sz, fit.angle, fit.dy);
+    prop(draw, id, v);
+    return { draw, fit };
   }
   function place(id, x, y, w = 1, d = 1, v = 0, top = []) {
     let seen = false;
@@ -343,28 +349,37 @@ export function buildLand(world) {
     const cx = x + w / 2,
       cz = y + d / 2;
     const spot = view.spots?.find((p) => p.x === x && p.y === y && !p.ark);
-    if (spot) hitbox(spot, x, y, w, d, id === 'watertower' ? 5.4 : Math.min(2.5, Math.sqrt(w * d) * 0.8));
     if (s.camp && world.heroes.has(id) && SCENE.some((p) => p[0] === id && p[1] === x && p[2] === y)) {
       const model = world.heroes.get(id).clone();
-      model.position.set(cx, 0, cz);
+      hitbox(spot, x, y, w, d, fitLandmark(model, x, y, w, d));
       land.add(model);
       return;
     }
-    const h = Math.min(3, Math.sqrt(w * d));
-    const scale = PROP_INFO[id]?.cat === 'small' ? 0.67 : 1;
-    const north = s.tiles[(y - 1) * cols + x],
-      south = s.tiles[(y + 1) * cols + x];
-    const angle =
-      id === 'window' && '#BvhUWSJ'.includes(north) && '#BvhUWSJ'.includes(south) ? Math.PI / 2 : 0;
-    const draw = at(cx, cz, w * scale, h * scale, d * scale, angle);
-    prop(draw, id, v);
-    draw('shade', soot, 0, 0.001, 0, 1.09, 1, 1);
+    const vertical =
+      id === 'window' && [y - 1, y + 1].every((row) => '#BvhUWSJ'.includes(s.tiles[row * cols + x]));
+    const { fit } = fitted(id, x, y, w, d, v, vertical);
+    hitbox(spot, x, y, w, d, fit.height);
+    at(cx, cz)('shade', soot, 0, 0.001, 0, fit.width, 1, fit.depth);
     if (id === 'counter' && Array.isArray(top))
       top.forEach((type, index) => {
         const px = x + (w * (index + 0.5)) / top.length;
-        const batch = new Batch(kit).at(px, 0.43 * h, cz, 0.41, 0.42, 0.41);
-        prop(batch.put.bind(batch), type, v);
-        land.add(batch.seal());
+        const item = layout(kit, type, 1, 1, v);
+        const ratio = Math.min(
+          0.61,
+          (0.86 * w) / top.length / item.width,
+          0.53 / item.depth,
+          0.35 / item.height,
+        );
+        const draw = at(
+          px + item.dx * ratio,
+          cz + item.dz * ratio,
+          item.sx * ratio,
+          item.sy * ratio,
+          item.sz * ratio,
+          item.angle,
+          fit.height + item.dy * ratio,
+        );
+        prop(draw, type, v);
       });
   }
   campaignModels(s, cols, at, occupied, visible);
@@ -403,8 +418,7 @@ export function buildLand(world) {
         d = Math.max(...zs) - z + 1;
       for (const [dx, dz] of cells) occupied.add((p.y + dz) * cols + p.x + dx);
       if (!cells.some(([dx, dz]) => visible(p.x + dx, p.y + dz))) continue;
-      const height = Math.min(4, Math.max(1.3, Math.sqrt(w * d)));
-      const draw = at(x + w / 2, z + d / 2, w, height, d);
+
       const spec = ARK_SPOTS.find(
         (item) => item.at?.[0] === p.x && item.at[1] === p.y && item.kind === p.kind,
       );
@@ -415,16 +429,14 @@ export function buildLand(world) {
         continue;
       }
       if (p.kind === 'stack') {
-        salvage(draw, p.variant);
-        hitbox(spot, x, z, w, d, height * 0.81);
+        salvage(at(x + w / 2, z + d / 2, w, 4, d), p.variant);
+        hitbox(spot, x, z, w, d, 3.24);
         continue;
       }
-      hitbox(spot, x, z, w, d, height * (p.kind === 'tower' ? 1.66 : 1));
-      // A bus's long axis is Z in local space and X on this map.
-      if (p.kind === 'bus' || p.kind === 'boat') {
-        prop(at(x + w / 2, z + d / 2, d * 1.52, w * 0.72, w, Math.PI / 2), p.kind, p.variant);
-      } else {
-        prop(draw, spec?.shop === 'agua' ? 'watertower' : p.kind, p.variant);
+      const type = spec?.shop === 'agua' ? 'watertower' : p.kind;
+      const { draw, fit } = fitted(type, x, z, w, d, p.variant);
+      hitbox(spot, x, z, w, d, spec?.act === 'radio' ? fit.sy * 3.46 : fit.height);
+      if (spec) {
         if (spec?.shop === 'enfermaria') {
           draw('box', linen, 0, 0.649, 0.447, 0.42, 0.366, 0.057);
           for (const [w, h] of [
@@ -540,8 +552,7 @@ export function buildLand(world) {
       draw('box', timber, 0, 0.44, 0, 0.088, 0.88, 0.092);
       for (const h of [0.26, 0.656]) draw('box', iron, 0, h, 0, 1.02, 0.083, 0.045);
     } else if (tileModels[t]) {
-      const draw = at(x + 0.5, y + 0.5);
-      prop(draw, tileModels[t], v);
+      fitted(tileModels[t], x, y, 1, 1, v);
     } else if ('.,;"jar'.includes(t) && r > (world.low ? 0.92 : 0.79) && !covered.has(i)) {
       verge(
         at(x + 0.23 + seed(x, y, 3) * 0.51, y + 0.23 + seed(x, y, 4) * 0.51, 1, 1, 1, r * 24),
