@@ -57,6 +57,11 @@ export function fragmentFinish(kind) {
   return `
     float layer = ${terrain ? 'floor(texture2D(terrainMap, st3d/boardSize).r * 255. + .5)' : baseLayer};
     vec2 coords = ${kind === 'actors' ? 'finishUV * 1.35' : 'uv3d * .25'};
+    ${terrain ? `
+    if (layer == 1. || layer == 0.) {
+      float patchiness = texture2D(grainMap,st3d*.039).r*.68 + texture2D(grainMap,st3d*.19).r*.32;
+      diffuseColor.rgb *= mix(vec3(.54,.65,.42),vec3(1.22,1.08,.87),smoothstep(.29,.69,patchiness));
+    }` : ''}
     bool wet = layer == 6.;
     if (wet) coords += elapsed * vec2(.019,.046);
     vec4 relief = texture(physicalMap,vec3(coords,layer));
@@ -66,11 +71,11 @@ export function fragmentFinish(kind) {
       diffuseColor.rgb += vec3(.09,.17,.16)*smoothstep(.555,.74,relief.w+second.w*.12);
     }
     diffuseColor.rgb *= .47 + 1.06*relief.w;
-    roughnessFactor = clamp(relief.z,.16,1.);
+    roughnessFactor = clamp(relief.z,wet ? .16 : .72,1.);
     if (layer==5.) {
-      float worn = smoothstep(.49,.81,roughnessFactor);
+      float worn = smoothstep(.49,.81,relief.z);
       metalnessFactor = mix(.62,.07,worn);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.255,.078,.031),worn*.46);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.255,.078,.031),worn*.53);
     }
     // Project the world-space micro-gradient onto the actual face tangent plane.
     vec2 slope = (relief.xy-.5) * ${kind === 'actors' ? '.52' : '1.1'};

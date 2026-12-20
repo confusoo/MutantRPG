@@ -26,7 +26,7 @@ import { isSaurian, saurianFrame, saurianSeed, saurianSig } from './saurian-art.
 import { step as stepSound } from './sfx.js';
 import { findCard, spotList, spotAt, cellBox, spotTitle } from './spots.js';
 import { SHOPS } from './shops.js';
-import { sightObjects, lineOfSight, reachable, checkMove, effective, campGround, objectCells, BLOCK, blockedBy } from '/shared/sector-rules.js';
+import { vehicleTerrain, sightObjects, lineOfSight, reachable, checkMove, effective, campGround, objectCells, BLOCK, blockedBy } from '/shared/sector-rules.js';
 
 export class MapView {
   constructor(canvas, api) {
@@ -139,6 +139,7 @@ export class MapView {
       this.walker.cancel();
       this.walker.cell = null;
       this.glides.clear();
+      this.stairMotion = null;
       this.room = null;
       this.cam.z /= this.roomScale || 1;
       this.roomFade = 0;
@@ -165,8 +166,16 @@ export class MapView {
     }
     // my own floor changed under me (stairs, a door): fade the new place in
     const lvl = (st) => st?.sector ? `${st.sector.id}:${st.sector.floors?.[st.sector.floor]?.level ?? 0}` : '';
-    if (prevState && !state.isGM && state.sector && prevState.sector?.id === state.sector.id && lvl(prevState) !== lvl(state))
-      this.scenery = { t: performance.now(), name: state.sector.floors?.[state.sector.floor]?.name || state.sector.name };
+    if (prevState && !state.isGM && state.sector && prevState.sector?.id === state.sector.id && lvl(prevState) !== lvl(state)) {
+      const sec = state.sector, actor = state.tokens.find(t => t.owner === state.me && !t.ride);
+      const up = sec.floors[sec.floor].level > prevState.sector.floors[prevState.sector.floor].level;
+      const start = performance.now();
+      if (this.world && actor && !this.reducedMotion.matches &&
+          ['L','H'].includes(sec.tiles[actor.y * state.map.cols + actor.x])) {
+        this.stairMotion = { start, up, id: actor.id, x: actor.x, y: actor.y };
+      }
+      this.scenery = { t:start, name:(up ? '↑ ' : '↓ ') + (sec.floors[sec.floor].name || sec.name) };
+    }
     this.state = state;
     (this.perspective ||= new Perspective()).set(state.sector, state.isGM);
     this.fx.observe(prevState, state);
@@ -341,7 +350,7 @@ export class MapView {
     const prev = this.roomFade || 0;
     const fade = this.reducedMotion.matches ? 1 : dt/270;
     this.roomFade = room ? Math.min(1,prev+fade) : Math.max(0,prev-fade);
-    if (room && this.room?.id !== room.id && room.name && !this.reducedMotion.matches)
+    if (!this.stairMotion && room && this.room?.id !== room.id && room.name && !this.reducedMotion.matches)
       this.scenery = { t:now, name:room.name, room:true };
     if (room) this.room = room;
     else if (!this.roomFade) this.room = null;
@@ -824,7 +833,8 @@ export class MapView {
     const { cols, rows } = this.state.map;
     const limit = this.state.table?.fight && this.tactics ? this.tactics.dragLimit(t) : (sec.moveLimit ?? 4);
     if (!limit && this.state.table?.fight) return new Map();
-    return reachable(effective(sec.tiles, cols, sec.walls, campGround(sec)), cols, rows, t, limit);
+    const terrain = effective(sec.tiles, cols, sec.walls, campGround(sec));
+    return reachable(vehicleTerrain(terrain, cols, this.state.tokens, t), cols, rows, t, limit);
   }
 
   paintCell(w) {
@@ -1195,7 +1205,7 @@ export class MapView {
         this.dirty = true;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const w = c.clientWidth, h = c.clientHeight;
-        ctx.fillStyle = `rgba(5,6,5,${Math.max(0, 1 - k * 1.8)})`;
+        ctx.fillStyle = `rgba(5,6,5,${Math.max(0, 1 - k * (this.stairMotion ? 6 : 1.8))})`;
         if (!this.scenery.room) ctx.fillRect(0, 0, w, h);
         const a = k < 0.15 ? k / 0.15 : k > 0.7 ? (1 - k) / 0.3 : 1;
         ctx.globalAlpha = Math.max(0, a);

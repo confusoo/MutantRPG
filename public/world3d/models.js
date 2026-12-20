@@ -31,6 +31,11 @@ export function tree(draw, variant, dead = false, small = false, env = null) {
   if (!dead && variant === 1 && env !== 'esp_delta') {
     for (let j = 0; j < 4; j++) {
       const width = 1.366 - 0.218 * j;
+      if (!small) for (let k = 0; k < 5; k++) {
+        const a = k*1.257 + j*2.4;
+        draw('foliage', k%2 ? pine : 0x34533b, Math.sin(a)*width*.32,
+          .94+j*.398, Math.cos(a)*width*.32, width*.56,.52,width*.66,.45,a);
+      }
       draw(
         'cone',
         [0x314d39, 0x405e44, 0x567344, 0x748e4d][j],
@@ -70,14 +75,16 @@ export function tree(draw, variant, dead = false, small = false, env = null) {
       if (!small && willow)
         draw('cone', canopy[i % 5], x * 0.486, y - 0.057, z * 0.486, 0.194, 0.946, 0.183, 3.051, a);
       const size = 0.61 + r(i) * 0.45;
+      if (!small) draw('foliage', canopy[(variant+i+2)%5], x*.49,y+.58,z*.49,
+        size*1.23,size*1.12,size*1.21,.25,a,r(i+9));
       draw(
-        'ball',
+        small ? 'ball' : 'stone',
         canopy[(variant + i) % 5],
         x * 0.36,
         y + 0.44,
         z * 0.36,
         size,
-        size * 0.89,
+        size * 0.74,
         size,
         0.12,
         a,
@@ -85,7 +92,7 @@ export function tree(draw, variant, dead = false, small = false, env = null) {
       );
     }
   }
-  if (!dead) draw('ball', canopy[3], 0, 2.18, 0, 0.88, 0.94, 0.87, 0.35, r(2), 0);
+  if (!dead) draw(small ? 'ball' : 'foliage', canopy[3], 0, 2.18, 0, 0.88, 0.94, 0.87, 0.35, r(2), 0);
 }
 export function vehicle(draw, type, c = rust, phase = 0) {
   if (type === 'raft') {
@@ -159,6 +166,21 @@ export function vehicle(draw, type, c = rust, phase = 0) {
     draw('box', zinc, i * 0.272, 0.206, -0.075, 0.026, 0.027, 0.093);
     draw('box', c, i * 0.283, 0.337, 0.164, 0.091, 0.061, 0.054);
     draw('box', iron, i * 0.176, 0.159, 0.462, 0.038, 0.113, 0.044);
+  }
+  // Salvaged roof rack, mismatched repairs, wipers and slatted grille.
+  for (const side of sides) {
+    draw('box', iron, side*.196,.33+h,-.04,.018,.041,depth*.86);
+    draw('box', rust, side*.267,.189,side*.174,.019,.106,.17,side*.08);
+    draw('box', soot, side*.114,.27+h*.32,depth*.5-.036,.162,.012,.014,0,0,.39);
+    draw('box', blood, side*.202,.203,-.446,.068,.052,.025);
+  }
+  for (let i=-1;i<=1;i++) {
+    draw('box', zinc, 0,.356+h,-.04+i*depth*.31,.43,.015,.022);
+    draw('box', iron, 0,.218+i*.019,.452,.216,.007,.012);
+  }
+  if (bus) {
+    draw('box', soot, 0,.65,-.18,.27,.055,.21);
+    for(let i=-3;i<=3;i++) draw('box',zinc,0,.684,-.18+i*.027,.254,.014,.011);
   }
   if (type === 'steamcar') {
     draw('round', iron, 0, 0.363, -0.247, 0.251, 0.484, 0.251, 0, 0, half);
@@ -374,7 +396,23 @@ export function prop(draw, id, v = 0) {
     case 'bar':
     case 'arkbig':
     case 'arklow':
+      if (id === 'tent') {
+        for (const side of sides) {
+          box(v%2 ? 0x77734d : 0x976e45, side*.263,.48,0,.039,1.08,.96,0,0,side*.514);
+          box(timber,0,.48,side*.47,.041,.96,.043);
+          box(iron,side*.51,.074,.49,.032,.15,.035);
+          for (let j=-2;j<=2;j++)
+            box(linen,side*.283,.49,j*.217,.015,1.065,.017,0,0,side*.514);
+          box(oak,side*.324,.31,.464,.084,.68,.071,0,0,side*.51);
+        }
+        box(timber,0,.96,0,.061,.05,1.08);
+        box(soot,0,.025,0,1,.05,.92);
+        box(moss,.31,.446,-.15,.048,.29,.34,0,0,.514);
+        return;
+      }
       posts(0.405, 0.35, 0.79);
+      if (/hut|shack|arkbig/.test(id)) for (const side of sides)
+        for (let j=-8;j<=8;j++) box(j%5 ? zinc : rust,j*.062,.87,side*.265,.024,.036,.59,side*.314);
       for (const i of sides) {
         box(c, 0, 0.84, i * 0.265, 1.073, 0.046, 0.591, i * 0.314);
         for (let j = 0; j < 6; j++)

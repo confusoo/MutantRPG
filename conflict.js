@@ -2,7 +2,7 @@ import { has, beasts } from './public/livro.js';
 import { slotFits, SLOTS } from './items.js';
 import { blankSheet } from './sheet.js';
 import { tokenOnMap, activeSector, tokenVisible } from './sectors.js';
-import { effective, campGround, lineOfSight, reachable, fits, blockedBy } from './sector-rules.js';
+import { vehicleTerrain, effective, campGround, lineOfSight, reachable, fits, blockedBy } from './sector-rules.js';
 import {
   id,
   fail,
@@ -85,7 +85,8 @@ export function march(r, p, t, x, y, step = false, veh = null, dist = null, conf
   const distance =
     dist ??
     (sec
-      ? reachable(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, sec.rows, body, Math.max(1, max)).get(
+      ? reachable(vehicleTerrain(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)),
+          sec.cols, Object.values(r.tokens).filter(t => tokenOnMap(r, t)), body), sec.cols, sec.rows, body, Math.max(1, max)).get(
           x + ',' + y,
         )
       : Math.max(Math.abs(x - body.x), Math.abs(y - body.y)));

@@ -1,3 +1,4 @@
+import { stairPose } from './stairs.js';
 import { emit, lightPalette } from './atmosphere.js';
 import { pose } from '../folk.js';
 import * as T from 'three';
@@ -274,7 +275,8 @@ export class World {
       if (material.opacity !== target) v.dirty = true;
     }
     const uniforms = this.paint.uniforms;
-    uniforms.cellGrid.value = Math.min(0.19, Math.max(0, (u - 3) * 0.016));
+    uniforms.cellGrid.value = s.table?.fight || v.drag?.type === 'token' || v.tactics?.moving
+      ? Math.min(0.073, Math.max(0, (u - 6) * 0.004)) : 0;
     uniforms.elapsed.value = v.reducedMotion.matches ? 0 : now / 1000;
     uniforms.focusRadius.value = 0;
     const a = this.actors;
@@ -336,9 +338,12 @@ export class World {
         uniforms.focusRadius.value = 0.66 * k;
       }
       const dead = s.table?.npc?.[t.id]?.defeated;
+      const stair = !dragging && !dead && !v.reducedMotion.matches && stairPose(v.stairMotion, t, now);
+      if (stair) v.dirty = true;
+      else if (v.stairMotion?.id === t.id) v.stairMotion = null;
       const radius = k * (t.veh ? 0.36 : 0.183),
         height = k * (t.veh || dead ? 0.46 : 1.13),
-        lift = k * (o?.lift || 0);
+        lift = k * ((o?.lift || 0) + (stair?.lift || 0));
       this.picks.push({
         id: t.id,
         box: new T.Box3(
@@ -358,7 +363,7 @@ export class World {
           l.target.position.set(cx + Math.cos(ang) * 4, 0, cz + Math.sin(ang) * 4);
         }
       }
-      const phase = p && !v.reducedMotion.matches ? (p.k + p.n) * Math.PI : 0;
+      const phase = stair ? stair.phase : (p && !v.reducedMotion.matches ? (p.k + p.n) * Math.PI : 0);
       a.at(cx, 0.012, cz, k, 1, k);
       draw('shade', soot, 0, 0, 0, 0.79, 1, 0.65);
       const ring =
@@ -371,12 +376,12 @@ export class World {
       if (o?.glow) draw('base', 0xb7f875, 0, 0.02, 0, 1.12, 1, 1.12);
       a.at(
         cx,
-        dead ? 0.219 * k : 0.024 + (o?.lift || 0) * k,
+        dead ? 0.219 * k : 0.024 + lift,
         cz,
         k,
         k,
         k,
-        facing[t.dir] || 0,
+        stair ? Math.PI : facing[t.dir] || 0,
         dead ? -Math.PI / 2 : (o?.tilt || 0) * Math.PI,
       );
       if (o?.wings)
@@ -416,7 +421,7 @@ export class World {
       } else if (
         k * u < (this.low ? 32 : 21) ||
         !this.nearCamera(cx, cz, k) ||
-        !this.rigs.pose(t, a.root, phase, now, dead, o)
+        !this.rigs.pose(t, a.root, phase, now, dead, o, stair?.grip)
       )
         actor(
           draw,

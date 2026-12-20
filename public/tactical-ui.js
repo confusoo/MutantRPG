@@ -2,7 +2,7 @@ import { battleView, weaponStrip } from './battle-view.js';
 // The turn dock and map overlays for a conflict: where you can walk, which
 // squares give cover, and the odds of each attack shown with the Mutant dice.
 // All rules are checked again on the server; this file only forecasts.
-import { fits, reachable, blockedBy, effective, campGround, lineOfSight } from '/shared/sector-rules.js';
+import { vehicleTerrain, fits, reachable, blockedBy, effective, campGround, lineOfSight } from '/shared/sector-rules.js';
 import { weapon } from './combat-stats.js';
 import { budget, coverAt, coverSides, gap, range, modifier, odds } from './tactics.js';
 
@@ -264,7 +264,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     limit = max;
     if (!max) moving = false;
     if (moving) {
-      full = reachable(terrain, cols, rows, actor, max);
+      full = reachable(vehicleTerrain(terrain, cols, S.tokens, actor), cols, rows, actor, max);
       reach = new Map(full);
       for (const [k, n] of reach) {
         const [x, y] = k.split(',').map(Number);

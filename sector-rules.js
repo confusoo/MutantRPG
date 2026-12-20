@@ -25,14 +25,17 @@ export const campGround = (s) => !!s?.camp && (s.floors?.[s.floor]?.level ?? 0) 
 // The tiles the rules run on, before the GM's marks: solid objects block
 // walking and the big props of the Ark block their whole drawn footprint
 // (stand-ins: '#' blocks walking and sight, 'y' blocks walking, '.' is open).
-// Solid objects never close a way that walls alone left open: where they
+// Wrecks remain fixed. Other objects can yield where they
 // would split a walkable area, the cheapest gap through them stays open.
 let memo = { tiles: null, cols: 0, camp: false, out: '' };
 export function solid(tiles, cols, camp = false) {
   if (memo.tiles === tiles && memo.cols === cols && memo.camp === !!camp) return memo.out;
   const t = tiles.split('');
-  if (camp) for (const [i, v] of campSolids(tiles, cols)) t[i] = v === 'o' ? '#' : v === 'b' ? 'y' : '.';
-  const out = keepOpen(tiles, t, cols);
+  const vehicles = new Set();
+  if (camp) for (const [i, v] of campSolids(tiles, cols, vehicles)) t[i] = v === 'o' ? '#' : v === 'b' ? 'y' : '.';
+  // Route connectivity repairs around wrecks, never through their bodywork.
+  for (const i of vehicles) if (t[i] === '.' && tiles[i] !== 'c') vehicles.delete(i);
+  const out = keepOpen(tiles, t, cols, vehicles);
   memo = { tiles, cols, camp: !!camp, out };
   return out;
 }
@@ -40,9 +43,9 @@ export function solid(tiles, cols, camp = false) {
 // t: the tiles with objects made solid; base: the same map before. Reopen
 // object cells (never walls) until every area that was one piece in `base`
 // is one piece again.
-function keepOpen(base, t, cols) {
+function keepOpen(base, t, cols, vehicles) {
   const n = t.length, rows = Math.floor(n / cols);
-  const wasOpen = (i) => !WALLS_ONLY.has(base[i]);
+  const wasOpen = (i) => base[i] !== 'c' && !vehicles.has(i) && !WALLS_ONLY.has(base[i]);
   const open = (i) => !BLOCK.has(t[i]);
   const nbrs = (i, f) => {
     const x = i % cols, y = (i / cols) | 0;
@@ -143,6 +146,19 @@ export function fits(tiles, cols, rows, x, y, size = 1) {
       if (t === null || BLOCK.has(t)) return false;
     }
   return true;
+}
+
+// Parked vehicle tokens occupy their entire footprint during path search.
+export function vehicleTerrain(tiles, cols, tokens, actor) {
+  let out;
+  for (const t of tokens) {
+    if (!t.veh || t.hidden || t.id === actor.id || t.ride) continue;
+    out ||= tiles.split('');
+    for (let y=t.y; y<t.y+(t.size || 1); y++)
+      for (let x=t.x; x<t.x+(t.size || 1); x++)
+        if (x>=0 && x<cols && y>=0 && y*cols+x<tiles.length) out[y*cols+x]='c';
+  }
+  return out ? out.join('') : tiles;
 }
 
 // Every cell a token can reach in at most `max` steps (8 directions, a

@@ -6,6 +6,12 @@ WASD, as setas do teclado e o controle de toque seguem a orientação da tela. A
 
 A versão 3D está em avaliação. A mesa inicia em 2D até este navegador escolher 3D. A opção 2D continua disponível em qualquer sala. Em caso de falha do WebGL 2, o jogo restaura o mapa em 2D. Mapas livres usam a imagem do mestre no chão. Retratos pessoais continuam nas fichas.
 
+### Exploração e deslocamento
+
+A grade fica oculta durante a exploração em 3D. Ela aparece de leve ao arrastar uma peça ou durante o combate. A distância continua sendo calculada em casas. Os carros e ônibus do acampamento bloqueiam a passagem, e os veículos estacionados entram no cálculo do caminho a pé. O mestre conserva as permissões de edição.
+
+Quando a personagem chega a uma escada ou escotilha no novo piso, a miniatura sobe ou desce durante cerca de um segundo. Um novo movimento interrompe a animação. Com a preferência de movimento reduzido, aparece apenas a transição de tela. Na Arca, o mestre continua controlando o andar do grupo.
+
 ## Implementation checkpoint
 
 - Keep the server, movement and visibility rules authoritative. No new fields in room saves. The only server additions serve locally installed Three.js modules.

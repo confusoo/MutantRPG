@@ -13,7 +13,7 @@ import { arkMap, residents, hatch } from './ark-map.js';
 import { blankSheet } from './sheet.js';
 import { LORE } from './zone-lore.js';
 import { beamCells, handBeam } from './public/vehicles-data.js';
-import { checkMove, sightObjects, sight, lineOfSight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
+import { vehicleTerrain, checkMove, sightObjects, sight, lineOfSight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
 
 // The sector environments of the Zone (names as in the Brazilian edition's
 // "Criando a Zona" table). ruin/artifacts say what the environment usually has.
@@ -1150,11 +1150,12 @@ export const radii = (s) => [s.sight || 5, s.glimpse ?? (s.sight || 4) * 2 + 2];
 export const moveLimit = (s) => s.moveLimit ?? 4;
 
 // may this player put the token at (x, y)? The GM goes anywhere.
-export function sectorMove(s, tok, x, y, isGM) {
+export function sectorMove(s, tok, x, y, isGM, tokens = [], step = false) {
   if (isGM) return { ok: true };
   const n = moveLimit(s);
   s = layer(s, tokLevel(s, tok)); // the floor the token stands on
-  const r = checkMove(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, s.rows, tok, x, y, n);
+  const terrain = vehicleTerrain(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, tokens, tok);
+  const r = checkMove(terrain, s.cols, s.rows, tok, x, y, step ? 1 : n);
   return r.error ? { ...r, args: { n } } : r;
 }
 

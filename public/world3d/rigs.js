@@ -57,7 +57,7 @@ export class Rigs {
     if (!this.world.view.reducedMotion.matches)
       this.actions.set(id, { type, start: performance.now() + delay, duration, angle });
   }
-  pose(t, root, phase, now, dead, effect) {
+  pose(t, root, phase, now, dead, effect, grip = 0) {
     const role = roleOf(t.icon);
     this.load(role);
     const source = this.sources.get(role);
@@ -91,11 +91,11 @@ export class Rigs {
     b.Head.rotation.set(nod - idle * .5, -idle * 2 + strike * .43, -.15 * dodge);
     b.Hip.position.y = .444 + Math.abs(stride) * .024 - dodge * .065;
     for (const i of [-1, 1]) {
-      const arm = (i === 1 ? strike * 1.35 + aim * .64 : aim * .78 + gesture * .51) + block * .73;
+      const arm = (i === 1 ? strike * 1.35 + aim * .64 : aim * .78 + gesture * .51) + block * .73 + grip * (1.96 - i * stride * .14);
       b['Arm' + i].rotation.set(i * stride * .332 - arm, -i * block * .5, i * (.06 + hit * .43));
       b['Hand' + i].rotation.x = -.102 - arm * .25 - block * .8 - (i < 0 ? gesture * .6 : 0);
-      b['Thigh' + i].rotation.x = -i * stride * .52 - dodge * .54;
-      b['Boot' + i].rotation.x = Math.max(0, -i * stride) * .48 + dodge * 1.05;
+      b['Thigh' + i].rotation.x = -i * stride * .52 - dodge * .54 - grip * .47;
+      b['Boot' + i].rotation.x = Math.max(0, -i * stride) * .48 + dodge * 1.05 + grip * .4;
     }
     model.traverse((o) => {
       if (!o.isSkinnedMesh) return;

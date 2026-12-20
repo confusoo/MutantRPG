@@ -6,7 +6,7 @@ import { ARK_SPOTS } from '../ark-spots.js';
 import { campaignModels } from './compendium.js';
 import { folkRoute } from '../folk.js';
 import * as T from 'three';
-import { arena, camp, campDetails, campFootprint, propShown } from '../camp.js';
+import { arena, camp, campDetails, campFootprint, propShown, wreckOffsets } from '../camp.js';
 import { SCENE, DECOR, TOWERS, LINES, PLOTS, pieceShown, sceneOn } from '../ark-scene.js';
 import { enclosed } from '../exploration.js';
 import { Batch } from './batch.js';
@@ -107,6 +107,38 @@ export function disposeLayer(group) {
   group.removeFromParent();
 }
 
+// Feather only natural surfaces. Walls, water and unrevealed cells never
+// contribute colour. The same noise field spans neighbouring tile edges.
+function blendSoil(ctx, tiles, cols, rows, u) {
+  if (u < 4 || !ctx.getImageData) return;
+  const soil = '.,;"Tt%jasrodubz';
+  const w = cols*u;
+  const image = ctx.getImageData(0,0,w,rows*u);
+  const pixels = image.data;
+  const colors = {};
+  for (const t of soil) colors[t] = (palette[t] || '827052').match(/../g).map(c => parseInt(c,16));
+  for (let y=0; y<rows; y++) for (let x=0; x<cols; x++) {
+    const i = y*cols+x, base = colors[tiles[i]];
+    if (!base) continue;
+    for (const dir of [-1,1,-cols,cols]) {
+      const other = colors[tiles[i+dir]];
+      if (!other || other === base || (dir === -1 && !x) || (dir === 1 && x === cols-1)) continue;
+      const vertical = Math.abs(dir) === cols;
+      for (let k=0; k<u; k++) {
+        const px = x*u+(vertical ? k : dir>0 ? u-1 : 0);
+        const py = y*u+(vertical ? dir>0 ? u-1 : 0 : k);
+        const width = u*(.24+.32*seed(px>>2,py>>2,71)+.13*seed(px,py,72));
+        for (let j=0; j<width; j++) {
+          const index = 4*(py*w+px-j*(vertical ? w : 1)*Math.sign(dir));
+          const f = .5*(1-j/width)**1.4;
+          for (let c=0; c<3; c++) pixels[index+c] += (other[c]-base[c])*f;
+        }
+      }
+    }
+  }
+  ctx.putImageData(image,0,0);
+}
+
 function ground(view) {
   const { map, sector: s } = view.state,
     { cols, rows } = map;
@@ -191,6 +223,7 @@ function ground(view) {
         for (const k of [0.2, 0.77]) ctx.fillRect(a + k * u, b, 1, u);
       }
     }
+  if (s) blendSoil(ctx,s.tiles,cols,rows,u);
   const tex = new T.CanvasTexture(cv);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -259,8 +292,12 @@ function buildings(world, s, visible, covered) {
           roof.at(x + 0.5, h + lift, y + 0.5);
           const depth = 1.025 / Math.cos(angle);
           roof.put('box', paint, 0, 0, 0, 1.015, 0.114, depth, angle);
-          for (let k = 0; k < 4; k++)
-            roof.put('box', iron, k * 0.25 - 0.38, 0.061, 0, 0.028, 0.039, depth, angle);
+          for (let k = 0; k < 8; k++)
+            roof.put('box', k === 0 ? iron : paint, k * 0.125 - 0.438, 0.061, 0, 0.044, 0.042, depth, angle);
+          if (seed(x,y,17) > .84) {
+            roof.put('box', rust, .07,.093,0,.54,.018,.4,angle,.04);
+            for (const side of [-1,1]) roof.put('box', zinc,.07+side*.21,.108,0,.031,.027,.039,angle);
+          }
           if (lift && (i === 0 || i === b.w - 1))
             roof.put('box', timber, i === 0 ? -0.438 : 0.438, -lift * 0.5, 0, 0.118, lift + 0.147, 1);
           if (pitched && j === Math.floor(b.h / 2))
@@ -550,7 +587,7 @@ export function buildLand(world) {
       forest.get(key).trees.push({ args, v, dead: t === 't' });
       distant.at(...args);
       distant.put('cone', timber, 0, 0.81, 0, 0.29, 1.65, 0.3);
-      if (t === 'T') distant.put('stone', v % 2 ? moss : 0x546431, 0, 1.63, 0, 1.53, 1.84, 1.42);
+      if (t === 'T') distant.put(world.low ? 'stone' : 'foliage', v % 2 ? moss : 0x546431, 0, 1.63, 0, 1.53, 1.84, 1.42);
       else distant.put('cone', timber, 0.176, 0.97, 0, 0.16, 0.84, 0.16, 0, 0, -0.8);
     } else if ('#BvhUXW'.includes(t)) {
       if (covered.has(i)) continue;
@@ -599,9 +636,12 @@ export function buildLand(world) {
       const draw = at(x + 0.5, y + 0.5, 1, 1, 1, s.tiles[i + cols] === 'f' ? Math.PI / 2 : 0);
       draw('box', timber, 0, 0.44, 0, 0.088, 0.88, 0.092);
       for (const h of [0.26, 0.656]) draw('box', iron, 0, h, 0, 1.02, 0.083, 0.045);
+    } else if (t === 'c' && ark) {
+      const offsets = wreckOffsets(x, y, cols).filter(dx => !occupied.has(i+dx));
+      fitted('car', x+offsets[0], y, offsets.length, 1, v);
     } else if (tileModels[t]) {
       fitted(tileModels[t], x, y, 1, 1, v);
-    } else if ('.,;"jar'.includes(t) && r > (world.low ? 0.92 : 0.79) && !covered.has(i)) {
+    } else if ('.,;"jar'.includes(t) && r > (',;"j'.includes(t) ? (world.low ? .67 : .32) : (world.low ? .9 : .73)) && !covered.has(i)) {
       verge(
         at(x + 0.23 + seed(x, y, 3) * 0.51, y + 0.23 + seed(x, y, 4) * 0.51, 1, 1, 1, r * 24),
         t,

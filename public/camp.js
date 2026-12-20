@@ -294,10 +294,16 @@ export function campSightObjects(tiles, cols, mark) {
   }
 }
 
+// Trim the wreck at a gathering point so the drawn shell and movement agree.
+export function wreckOffsets(x, y, cols) {
+  return [-1,0,1].filter(dx => x+dx >= 0 && x+dx < cols &&
+    (!dx || ![...residents, ...districts].some(([a,b,,,level]) => !level && a===x+dx && b===y)));
+}
+
 // The camp's solid things, for the movement rules: a Map cell index ->
 // 'o' (blocks walking and sight), 'b' (blocks walking only) or 'p' (walkable,
 // though the tile under it would say otherwise: the washing line's middle).
-export function campSolids(tiles, cols) {
+export function campSolids(tiles, cols, vehicles = new Set()) {
   const rows = Math.floor(tiles.length / cols);
   const out = new Map();
   const put = (x, y, v) => {
@@ -309,7 +315,10 @@ export function campSolids(tiles, cols) {
     if (!propShown(p, tiles, cols)) continue;
     const v = TALL.has(p.kind) ? 'o' : 'b';
     if (p.kind === 'line') put(p.x, p.y, 'p');
-    for (const [dx, dy] of FOOTPRINT[p.kind](propWidth(p))) put(p.x + dx, p.y + dy, v);
+    for (const [dx, dy] of campFootprint(p)) {
+      put(p.x + dx, p.y + dy, v);
+      if (p.kind === 'bus') vehicles.add((p.y + dy) * cols + p.x + dx);
+    }
   }
   for (let i = 0; i < tiles.length; i++) {
     const ch = tiles[i], x = i % cols, y = (i / cols) | 0;
@@ -317,7 +326,10 @@ export function campSolids(tiles, cols) {
     else if (ch === 't') put(x, y, 'b');
     else if (ch === 'c' && !camp.some((p) => p.x === x && p.y === y)) {
       // a wrecked car is drawn 2+ cells wide
-      for (const dx of [-1, 0, 1]) put(x + dx, y, 'b');
+      for (const dx of wreckOffsets(x, y, cols)) {
+        put(x + dx, y, 'b');
+        vehicles.add(i + dx);
+      }
     }
   }
   for (const d of campDetails(tiles, cols)) if (SOLID_DETAILS.has(d.kind)) put(d.x, d.y, 'b');

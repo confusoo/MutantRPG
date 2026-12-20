@@ -437,7 +437,7 @@ test('solid objects: the Ark\'s bus, cars, stalls and tents block walking over t
   assert.ok(!campGround({ ...s, floor: s.floors.findIndex((f) => f.level === -1) }));
 });
 
-test('solid objects never cut off a place that walls alone left open', () => {
+test('wrecks stay solid even at a choke point, other objects allow connectivity repairs', () => {
   // a corridor one cell wide, closed by a car wreck, and a room with a table in a corner
   const map = [
     '##########',
@@ -447,9 +447,10 @@ test('solid objects never cut off a place that walls alone left open', () => {
     '##########',
   ].join('');
   const t = effective(map, 10, null);
-  assert.ok(fits(t, 10, 5, 4, 2), 'the only way through stays open');
+  assert.ok(!fits(t, 10, 5, 4, 2), 'a car cannot become a passage');
+  assert.ok(fits(effective(map.replace('c', 'e'), 10, null), 10, 5, 4, 2));
   assert.ok(!fits(t, 10, 5, 1, 3), 'a table in a corner still blocks');
-  assert.ok(reachable(t, 10, 5, { x: 1, y: 1 }, 0).has('8,3'));
+  assert.ok(!reachable(t, 10, 5, { x: 1, y: 1 }, 0).has('8,3'));
   // two ways round: the wreck blocks, nothing is cut off
   const loop = [
     '#######',
@@ -504,4 +505,14 @@ test('First arc keeps dialogue edits and the nest is reachable without restockin
   assert.equal(tokens[0].talk,null);
   assert.equal(nest.items.filter(i=>i.key==='scraprifle').length,1);
   assert.ok(rifle.found);
+});
+
+test('parked vehicles block every occupied cell and paths through a narrow lane', async () => {
+  const { vehicleTerrain } = await import('../sector-rules.js');
+  const actor = {id:'walker',x:0,y:0}, car = {id:'car',veh:{},x:2,y:0,size:2};
+  const floor = '.'.repeat(12);
+  const terrain = vehicleTerrain(floor,6,[car],actor);
+  assert.equal(terrain,'..cc....cc..');
+  assert.ok(checkMove(terrain,6,2,actor,4,0,6).error);
+  assert.equal(vehicleTerrain(floor,6,[car],car),floor);
 });

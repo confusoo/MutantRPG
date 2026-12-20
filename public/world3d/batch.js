@@ -1,8 +1,28 @@
 import * as T from 'three';
 
 // Matrix palette for repeated pieces. All dimensions are diameters, Y is up.
+// A shared spray of folded leaves. Uneven radii break the outline in silhouette.
+function foliage() {
+  const vertices = [];
+  for (let i = 0; i < 44; i++) {
+    const a = i * 2.39996, y = (i + .5) / 44 - .5;
+    const r = Math.sqrt(.25 - y*y) * (.84 + .15*Math.sin(i*37));
+    const x = Math.sin(a), z = Math.cos(a), w = .11 + .055*Math.cos(i*13);
+    const left = [x*r*.65-z*w, y*.7, z*r*.65+x*w];
+    const right = [x*r*.65+z*w, y*.7, z*r*.65-x*w];
+    const tip = [x*r, y-.055, z*r], root = [x*r*.23, y*.5+.09, z*r*.23];
+    vertices.push(...left,...tip,...root, ...root,...tip,...right,
+                  ...root,...tip,...left, ...right,...tip,...root);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
 export function kit() {
+
   const shapes = {
+    foliage: foliage(),
     box: new T.BoxGeometry(),
     round: new T.CylinderGeometry(0.5, 0.5, 1, 10),
     cone: new T.CylinderGeometry(0.09, 0.5, 1, 7),

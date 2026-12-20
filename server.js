@@ -829,7 +829,7 @@ io.on('connection', (socket) => {
     // the floor the token stands on (players take the stairs on their own)
     const floorOf = sector ? tokLevel(sector, tok) : undefined;
     const onFloor = (o) => tokenOnMap(room, o, floorOf);
-    const rule = sector && onFloor(tok) ? sectorMove(sector, tok, nx, ny, override) : { ok: true };
+    const rule = sector && onFloor(tok) ? sectorMove(sector, tok, nx, ny, override, Object.values(room.tokens).filter(onFloor), step) : { ok: true };
     if (rule.error) {
       broadcast(room); // put the token back where it was on every screen
       return rule;
