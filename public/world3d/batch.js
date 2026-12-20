@@ -1,3 +1,4 @@
+import { arkShapes } from './ark-shapes.js';
 import { tussock } from './undergrowth.js';
 import * as T from 'three';
 
@@ -23,6 +24,7 @@ function foliage() {
 export function kit() {
 
   const shapes = {
+    ...arkShapes(),
     foliage: foliage(),
     tussock: tussock(),
     box: new T.BoxGeometry(),

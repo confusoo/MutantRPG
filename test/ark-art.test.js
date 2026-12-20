@@ -18,7 +18,7 @@ test('Ark vehicle silhouettes remain within the reserved horizontal span', () =>
           part.rotation.set(rx, ry, rz, 'YXZ');
           part.scale.set(w, h, d);
           part.updateMatrix();
-          const positions = palette.shapes[shape].attributes.position;
+          const positions = palette.shapes[shape === 'glow' ? 'box' : shape].attributes.position;
           for (let i = 0; i < positions.count; i++)
             bounds.expandByPoint(point.fromBufferAttribute(positions, i).applyMatrix4(part.matrix));
         },

@@ -1,3 +1,4 @@
+import { arkSurfaceShader } from './ark-finish.js';
 import * as T from 'three';
 import { timber, oak, iron, zinc, brass, rust, glass } from './models.js';
 
@@ -77,6 +78,7 @@ export function fragmentFinish(kind) {
       metalnessFactor = mix(.62,.07,worn);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.255,.078,.031),worn*.53);
     }
+    ${arkSurfaceShader(kind)}
     // Project the world-space micro-gradient onto the actual face tangent plane.
     vec2 slope = (relief.xy-.5) * ${kind === 'actors' ? '.52' : '1.1'};
     vec3 grad = mat3(viewMatrix)*vec3(slope.x,${terrain ? '0.' : 'dot(slope,vec2(.73,.92))'},slope.y);

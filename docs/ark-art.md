@@ -1,13 +1,15 @@
-# Arca do Povo · revisão visual 3D
+# Arca do Povo · segunda revisão visual
 
-A primeira etapa cobre a superfície da Arca. A mata da Zona, as chapas oxidadas e as peças desmontáveis dos veículos de Road to Eden servem de referência visual. As formas são originais e usam os materiais e as miniaturas do projeto.
+A superfície da Arca combina luz fria, pontos de luz quente nas bancas, solo úmido e vegetação entre as sucatas. As cinco imagens fornecidas serviram de referência para a paleta e o contraste. O atlas original em `public/assets3d/ark-surfaces.webp` reúne capim, asfalto, metal oxidado e madeira envelhecida. Ele carrega junto aos modelos da Arca. A qualidade baixa conserva o terreno texturizado e dispensa o relevo.
 
-1. Conferir os enquadramentos do ferro-velho, do Mercado do Rio, das moradias e do acampamento. Respeitar as células de colisão e a posição dos balcões.
-2. Dar aos ônibus e carros perfis próprios, rodas expostas e reparos com peças reaproveitadas. Manter a altura relativa ao sobrevivente.
-3. Distinguir as bancas pela mercadoria e pela lona. Variar as chapas das casas. Os objetos expostos são decoração das lojas, sem criar saques ou alterar o estoque.
-4. Misturar manchas de vegetação e terra, agrupar samambaias e preservar a leitura das bases das miniaturas.
-5. Validar a rotação, a seleção e o arraste, conferir o modo econômico e comparar as capturas com `ARK_REVIEW=1 node scripts/world3d-review.cjs`. Aguardar aprovação antes de estender a direção de arte à Zona ou ao subsolo.
+Os ônibus e carros têm carrocerias modeladas por seções. As lonas cedem entre os apoios, e os muros de madeira usam travessas, estacas e chapas sobrepostas. As peças de cenário respeitam o traçado existente. As mercadorias continuam decorativas e não alteram estoques.
 
+## Movimento e verificação
+
+A direção do movimento orienta as miniaturas. O ciclo acompanha a distância percorrida, inclusive na diagonal e no arraste. O modo de movimento reduzido mantém a passada durante o deslocamento e desativa o balanço lateral e a respiração.
+
+- `WALK_CHECK=1 node scripts/world3d-review.cjs` verifica as posições relativas das botas, a flexão do joelho e o retorno ao repouso no esqueleto 3D. A sequência também testa seleção, câmera, arraste e qualidade baixa.
+- `ARK_REVIEW=1 node scripts/world3d-review.cjs` captura os quatro enquadramentos da Arca em `review/`.
 ## Capturas do jogo
 
 Em cada par, a imagem da esquerda mostra a versão anterior e a da direita mostra a revisão.

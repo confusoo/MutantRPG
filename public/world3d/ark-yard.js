@@ -9,7 +9,10 @@ export function yardVehicle(draw, bus, v) {
   const paint = bus ? [0xc98d36, teal][v % 2] : [teal, rust, 0x798263, 0xafa78c, 0x824134][v % 5];
   draw('shade', soot, 0, 0.002, 0, 0.99, 1, 0.99);
   box(soot, 0, 0.22, 0, 0.92, 0.16, 0.78);
-  box(paint, 0, 0.367, 0, 0.944, 0.244, 0.858);
+  draw('steelBody', paint, 0, 0.365, 0, 0.958, 0.296, 0.86);
+  if (!bus) {
+    for (let i = 0; i < 6; i++) box(iron, 0.21 + i * 0.032, 0.505, 0.18, 0.018, 0.012, 0.16, 0, 0, -0.08);
+  }
   box(iron, 0, 0.48, 0, 0.95, 0.036, 0.87);
   for (const s of sides) {
     // Hub rings, mismatched doors and rocker panels.
@@ -48,10 +51,15 @@ export function yardVehicle(draw, bus, v) {
       box(paint, 0, 0.837, s * 0.392, 0.94, 0.068, 0.107, s * 0.48);
       box(iron, 0, 0.897, s * 0.287, 0.896, 0.025, 0.024);
     }
-    box(0xc0ad87, 0, 0.87, 0, 0.938, 0.075, 0.763);
+    draw('coachRoof', zinc, 0, 0.848, 0, 0.947, 0.139, 0.88);
+    for (const s of sides) {
+      box(iron, 0.441, 0.693, s * 0.45, 0.011, 0.31, 0.022, 0, 0, -0.14);
+      box(soot, 0.419, 0.719, s * 0.483, 0.033, 0.116, 0.032);
+    }
     for (let j = -4; j <= 4; j++) box(j === -2 ? rust : zinc, j * 0.103, 0.914, 0, 0.012, 0.018, 0.75);
     box(iron, 0.24, 0.937, 0, 0.179, 0.043, 0.423);
     for (let j = -3; j <= 3; j++) box(soot, 0.24 + j * 0.021, 0.961, 0, 0.012, 0.013, 0.341);
+    draw('glow', 0xffc97a, 0.28, 0.677, 0.435, 0.047, 0.099, 0.037);
     // Luggage rack with a spare and a strapped canvas bundle.
     for (const z of [-0.26, 0.26]) box(timber, -0.23, 0.936, z, 0.376, 0.034, 0.042);
     draw('ring', soot, -0.31, 0.963, 0, 0.127, 0.358, 0.22, half);
@@ -59,19 +67,27 @@ export function yardVehicle(draw, bus, v) {
     for (const z of [-0.16, 0.16]) box(soot, -0.151, 0.981, z, 0.128, 0.097, 0.022);
   } else {
     // Raked windscreen and long sloping tail of a salvaged hatchback.
-    box(glass, -0.085, 0.658, 0, 0.388, 0.332, 0.74);
+    draw('windshield', glass, -0.077, 0.663, 0, 0.59, 0.403, 0.785);
     for (const s of sides) {
-      box(glass, -0.085 + s * 0.238, 0.658, 0, 0.024, 0.369, 0.72, 0, 0, s * 0.305);
       for (const z of [-0.374, 0.374])
-        box(paint, -0.085 + s * 0.237, 0.66, z, 0.024, 0.392, 0.032, 0, 0, s * 0.305);
+        box(paint, -0.084 + s * 0.218, 0.675, z * 0.93, 0.018, 0.407, 0.037, 0, 0, s * 0.412);
       box(iron, -0.098, 0.657, s * 0.378, 0.021, 0.371, 0.038);
       box(paint, -0.086, 0.837, s * 0.354, 0.405, 0.052, 0.065, s * 0.35);
       box(iron, 0.12, 0.566, s * 0.421, 0.048, 0.083, 0.096);
     }
-    box(paint, -0.085, 0.855, 0, 0.408, 0.061, 0.699);
+    draw('coachRoof', paint, -0.086, 0.824, 0, 0.372, 0.113, 0.684);
     box(v % 2 ? rust : paint, 0.325, 0.474, 0, 0.283, 0.04, 0.791, 0, 0, -0.077);
     for (let j = 0; j < 4; j++) box(soot, 0.216 + j * 0.018, 0.541, -0.171, 0.011, 0.015, 0.271);
-    box(rust, -0.19, 0.891, -0.163, 0.169, 0.014, 0.218, 0, 0.137);
+    for (let j = 0; j < 4; j++) {
+      box(iron, 0.139, 0.684, 0.06 + j * 0.056, 0.015, 0.33, 0.017, 0, 0, 0.44);
+    }
+  }
+  // Ivy follows a panel seam up and over the rear quarter.
+  for (let j = 0; j < 14; j++) {
+    const x = -0.32 + 0.045 * Math.sin(j * 0.7),
+      y = 0.15 + 0.061 * j;
+    const z = j < 10 ? 0.443 : 0.443 - (j - 10) * 0.065;
+    draw('foliage', j % 3 ? 0x485d25 : 0x72803a, x, y * (bus ? 1 : 0.87), z, 0.068, 0.174, 0.15, j, 0, 0.1);
   }
   for (let j = 0; j < 5; j++) {
     const x = seed(v, j, 61) * 0.76 - 0.38;

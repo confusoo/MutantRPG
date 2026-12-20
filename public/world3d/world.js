@@ -78,8 +78,15 @@ export class World {
   loadHeroes() {
     if (this.loading) return;
     const gltf = loader();
-    this.loading = Promise.allSettled(
-      landmarks.map(async (name) => {
+    const atlas = new T.TextureLoader().loadAsync('/assets3d/ark-surfaces.webp').then(texture => {
+      if (this.dead) return texture.dispose();
+      texture.colorSpace = T.SRGBColorSpace;
+      texture.anisotropy = this.low ? 1 : 4;
+      this.paint.uniforms.arkAtlas.value = texture;
+    });
+    this.loading = Promise.allSettled([
+      atlas,
+      ...landmarks.map(async (name) => {
         const glb = await gltf.loadAsync('/assets3d/' + name + '.glb');
         const model = glb.scene;
         model.traverse((o) => {
@@ -93,7 +100,7 @@ export class World {
         if (this.dead) this.freeModel(model);
         else this.heroes.set(name, model);
       }),
-    ).then((results) => {
+    ]).then((results) => {
       for (const r of results) if (r.status === 'rejected') console.warn('Landmark load', r.reason);
       if (!this.dead) {
         this.refresh = true;
@@ -237,7 +244,8 @@ export class World {
     cam.position.set(x + span * Math.sin(this.angle), pitch * 1000, z + span * Math.cos(this.angle));
     cam.lookAt(x, 0, z);
     const night = !!v.night;
-    this.sun.position.set(x - 26, 41, z + 19);
+    const ark = s.sector?.camp && !s.sector.floor;
+    this.sun.position.set(x - 26, ark ? 24 : 41, z + (ark ? -23 : 19));
     this.sun.target.position.set(x, 0, z);
     const level = s.sector?.floors?.[s.sector.floor]?.level ?? 0;
     const [key, sky, ground, direct, ambient] = lightPalette(s.sector?.env, level, night);
@@ -249,12 +257,12 @@ export class World {
     r.shadowMap.enabled = !this.low && u > 30 && !this.paint.uniforms.restricted.value;
     const lamps = night
       ? v.night.lights.filter((p) => allowed(s, p.x, p.y)).map((p) => [p.x, 1.08, p.y])
-      : [];
-    const near = night
+      : ark ? this.arkLamps.filter(([a,,b]) => allowed(s, Math.floor(a), Math.floor(b))) : [];
+    const near = lamps.length
       ? lamps.map((p) => ({ p, d: (p[0] - x) ** 2 + (p[2] - z) ** 2 })).sort((a, b) => a.d - b.d)
       : [];
     this.lights.forEach((l, i) => {
-      l.intensity = near[i] ? 6 + (v.reducedMotion.matches ? 0 : 0.4 * Math.sin(now * 0.006 + i)) : 0;
+      l.intensity = near[i] ? (night ? 6 : 3.3) + (v.reducedMotion.matches ? 0 : 0.4 * Math.sin(now * 0.006 + i)) : 0;
       if (near[i]) l.position.set(...near[i].p);
     });
     const eyes = s.tokens
@@ -357,7 +365,9 @@ export class World {
         }
       }
       const walking = !dragging && !dead && !t.veh && p && p.k < 1;
-      const phase = stair ? stair.phase : walking ? walkingPhase(p, k)
+      const dragged = dragging && !dead && !t.veh && v.drag.distance;
+      const phase = dragged ? 2 * Math.PI * v.drag.distance / k
+        : stair ? stair.phase : walking ? walkingPhase(p, k)
         : t.veh && p && !v.reducedMotion.matches ? (p.k + p.n) * Math.PI : 0;
       a.at(cx, 0.012, cz, k, 1, k);
       draw('shade', soot, 0, 0, 0, 0.79, 1, 0.65);
@@ -380,7 +390,7 @@ export class World {
         k,
         k,
         k,
-        stair ? Math.PI : walking ? Math.atan2(p.dx, p.dy) : facing[t.dir] || 0,
+        dragged ? v.drag.heading : stair ? Math.PI : walking ? Math.atan2(p.dx, p.dy) : facing[t.dir] || 0,
         dead ? -Math.PI / 2 : (o?.tilt || 0) * Math.PI,
       );
       if (o?.wings)

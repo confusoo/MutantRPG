@@ -1,3 +1,4 @@
+import { arkUniforms } from './ark-finish.js';
 import { physicalMap, vertexFinish, fragmentFinish } from './finish.js';
 import * as T from 'three';
 import { seed } from './models.js';
@@ -33,6 +34,8 @@ export function surfaces(detailed = true) {
   const vision = new T.DataTexture(new Uint8Array([255]), 1, 1, T.RedFormat);
   vision.needsUpdate = true;
   const uniforms = {
+    arkAtlas: { value: null },
+    arkActive: { value: false },
     vision: { value: vision },
     terrainMap: { value: null },
     physicalMap: { value: detailed ? physicalMap() : null },
@@ -69,11 +72,15 @@ export function surfaces(detailed = true) {
           shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + vertexFinish);
         shader.fragmentShader =
           varyings +
-          'uniform highp sampler2DArray physicalMap; uniform sampler2D terrainMap;\n' +
+          arkUniforms + 'uniform highp sampler2DArray physicalMap; uniform sampler2D terrainMap;\n' +
           shader.fragmentShader.replace(
             '#include <normal_fragment_maps>',
             '#include <normal_fragment_maps>\n' + fragmentFinish(kind),
           );
+      }
+      // Low detail skips the relief library but keeps the Ark ground artwork.
+      if (!physical && kind === 'terrain') {
+        shader.fragmentShader = arkUniforms + 'uniform sampler2D terrainMap;\n' + shader.fragmentShader;
       }
       const ground = kind === 'terrain' || kind === 'board';
       shader.fragmentShader =
@@ -112,6 +119,14 @@ export function surfaces(detailed = true) {
           ${
             kind === 'terrain' && !physical
               ? `
+          if(arkActive) {
+            float tile = texture2D(terrainMap,st3d/boardSize).r * 255.;
+            if(tile < 3.5) {
+              float cover = smoothstep(.3,.6,dust*.6+fleck*.4+diffuseColor.g-diffuseColor.r);
+              diffuseColor.rgb = mix(arkSample(st3d*.19,vec2(1.,1.))*vec3(.46,.69,.86),
+                                      arkSample(st3d*.27,vec2(0.,1.))*vec3(.48,1.15,.88),cover);
+            }
+          }
           if(diffuseColor.b>diffuseColor.r*1.85 && diffuseColor.g>diffuseColor.r*1.7){
             float eddy=texture2D(grainMap,vec2(st3d.x*.13,st3d.y*.76)+elapsed*vec2(.015,.029)).r;
             diffuseColor.rgb+=vec3(.1,.19,.175)*smoothstep(.65,.94,eddy);
@@ -138,6 +153,7 @@ export function surfaces(detailed = true) {
   }
   function sight(state) {
     const { cols, rows, fog, dynamicLight, revealed } = state.map;
+    uniforms.arkActive.value = !!(state.sector?.camp && !state.sector.floor && uniforms.arkAtlas.value);
     uniforms.restricted.value = !state.isGM && (fog || dynamicLight);
     uniforms.boardSize.value.set(cols, rows);
     if (!uniforms.restricted.value) return;
@@ -169,6 +185,7 @@ export function surfaces(detailed = true) {
       uniforms.physicalMap.value = next;
     },
     dispose() {
+      uniforms.arkAtlas.value?.dispose();
       uniforms.physicalMap.value?.dispose();
       uniforms.physicalMap.value = null;
       uniforms.terrainMap.value?.dispose();

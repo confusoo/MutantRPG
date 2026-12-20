@@ -128,18 +128,18 @@ export function market(draw, v) {
     for (const z of [-0.38, 0.11]) box(timber, s * 0.42, 0.444, z, 0.034, 0.888, 0.04);
     box(oak, s * 0.42, 0.698, -0.12, 0.024, 0.044, 0.647, -0.27);
     box(iron, s * 0.42, 0.12, 0.11, 0.041, 0.087, 0.055);
-    box(timber, 0, 0.812, s * 0.258 - 0.14, 0.931, 0.047, 0.048);
+    box(timber, 0, 0.71, s * 0.258 - 0.14, 0.931, 0.032, 0.048);
   }
   for (let j = 0; j < 9; j++) {
     const x = (j - 4) * 0.11;
     const c = j % 3 === 0 ? 0xdbc996 : cloth;
     const drop = 0.067 + seed(v, j, 9) * 0.061;
-    box(c, x, 0.862, -0.166, 0.109, 0.022, 0.616, 0.18);
-    box(c, x, 0.807 - drop / 2, 0.132, 0.108, drop, 0.018, -0.09);
+    draw('canopy', c, x, 0.862 - 0.073 * (1 - 4 * x * x), -0.166, 0.111, 0.018, 0.616, 0.18, 0, 0.57 * x);
+    box(c, x, 0.807 - drop / 2 - 0.073 * (1 - 4 * x * x), 0.132, 0.108, drop, 0.018, -0.09);
     box(j % 2 ? oak : timber, x, 0.145, 0.404, 0.103, 0.288, 0.04);
     box(timber, x, 0.367, -0.37, 0.102, 0.727, 0.041);
   }
-  box(linen, -0.19, 0.883, -0.114, 0.131, 0.009, 0.094, 0.18, 0.12);
+
   box(iron, 0, 0.09, 0.43, 0.979, 0.034, 0.022);
   box(oak, 0, 0.309, 0.317, 1, 0.051, 0.267);
   box(oak, 0, 0.522, -0.289, 0.891, 0.029, 0.121);
@@ -189,4 +189,49 @@ export function roofRepairs(draw, v) {
   draw('box', rust, 0, 1.005, 0, 1.066, 0.04, 0.068);
   draw('ring', soot, 0.279, 0.987, 0.177, 0.176, 0.241, 0.179, half + 0.314);
   draw('box', oak, -0.157, 0.943, 0.244, 0.391, 0.038, 0.057, 0.314, 0.14);
+}
+
+// Salvaged railway sleepers, sheet patches and wire along the old perimeter.
+// The wall still follows its blocking cells, including T junctions.
+export function palisade(draw, x, y, low) {
+  const age = seed(x, y, 59);
+  draw('box', timber, 0, 0.47, 0, 1.005, 0.94, 0.18);
+  const boards = low ? 3 : 6;
+  for (let i = 0; i < boards; i++) {
+    const r = seed(x, y, 101 + i);
+    const h = 1.03 + 0.42 * r;
+    const px = (i + 0.5) / boards - 0.5;
+    draw(
+      'box',
+      r > 0.78 ? 0x5c4231 : r > 0.35 ? timber : oak,
+      px,
+      h / 2,
+      0.006,
+      h > 1.3 ? 0.95 / boards : 0.985 / boards,
+      h,
+      0.208 + 0.1 * r,
+      0,
+      0.12 * (age - 0.5),
+      0.05 * (r - 0.5),
+    );
+    if (r > 0.74 && !low) draw('cone', oak, px, h + 0.091, 0, 0.17, 0.22, 0.21, 0.03, 0, 0.076);
+  }
+  for (const s of sides) {
+    for (const h of [0.31, 0.9]) draw('box', iron, 0, h, s * 0.172, 1.015, 0.065, 0.044);
+    if (age > 0.61) {
+      draw('box', age > 0.81 ? zinc : rust, -0.075, 0.575, s * 0.202, 0.78, 0.797, 0.037, 0, 0, 0.07);
+      if (!low)
+        for (let j = 0; j < 6; j++)
+          draw('box', iron, -0.38 + j * 0.118, 0.57, s * 0.229, 0.023, 0.803, 0.024, 0, 0, 0.07);
+    } else draw('box', oak, 0, 0.606, s * 0.216, 1.12, 0.093, 0.076, 0, 0, s * 0.64);
+    if (!low && age < 0.44) {
+      draw('tussock', 0x596631, s * 0.17, -0.01, s * 0.34, 0.71, 0.69, 0.52, 0, age * 9);
+      draw('foliage', 0x445828, s * 0.27, 0.49, s * 0.252, 0.44, 0.92, 0.35, 0, 0, 0.18);
+    }
+  }
+  if (age > 0.84) {
+    draw('round', iron, 0.32, 0.88, 0, 0.067, 1.76, 0.067);
+    draw('box', soot, 0.32, 1.71, 0, 0.23, 0.087, 0.23);
+    draw('glow', 0xffbc62, 0.32, 1.6, 0, 0.133, 0.154, 0.135);
+  }
 }

@@ -28,7 +28,7 @@ export function tree(draw, variant, dead = false, small = false, env = null) {
   const r = (i) => seed(variant + 1, 331, i);
   const bark = dead ? 0x655247 : 0x5c4231;
   draw('cone', bark, 0, 0.81, 0, 0.32, 1.66, 0.31, 0, 0, r(7) * 0.23 - 0.12);
-  if (!dead && variant === 1 && env !== 'esp_delta') {
+  if (!dead && variant === 1 && env !== 'esp_delta' && env !== 'arca') {
     for (let j = 0; j < 4; j++) {
       const width = 1.366 - 0.218 * j;
       if (!small) for (let k = 0; k < 5; k++) {
@@ -72,6 +72,17 @@ export function tree(draw, variant, dead = false, small = false, env = null) {
       draw('stone', oak, x * 0.451, y + 0.261, z * 0.451, 0.156, 0.061, 0.118, 0.241, a);
     }
     if (!dead) {
+      if (!small && env === 'arca') {
+        // Forked limbs and overlapping sprays replace solid polygon crowns.
+        const h = y + .42;
+        draw('cone', bark, x*.41,h-.1,z*.41,.079,.55,.084,.54,a);
+        for(let j=0;j<3;j++){
+          const side=(j-1)*.29, reach=.52+r(38+i+j)*.31;
+          draw('foliage',[0x375837,0x597042,0x748641][j],
+            x*reach+z*side,h+.24*j,z*reach-x*side,.91,.73,.96,.28,a+j,.36);
+        }
+        continue;
+      }
       if (!small && willow)
         draw('cone', canopy[i % 5], x * 0.486, y - 0.057, z * 0.486, 0.194, 0.946, 0.183, 3.051, a);
       const size = 0.61 + r(i) * 0.45;

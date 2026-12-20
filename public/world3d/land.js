@@ -1,7 +1,7 @@
 import { fern, growth, arkSoil } from './ark-green.js';
 import { yardVehicle } from './ark-yard.js';
 import { succession } from './undergrowth.js';
-import { commons, wreck, salvage, market, roofRepairs } from './ark.js';
+import { commons, wreck, salvage, market, roofRepairs, palisade } from './ark.js';
 import { facade, verge } from './habitat.js';
 import { terrainIndex } from './finish.js';
 import { layout, fitLandmark } from './scale.js';
@@ -389,12 +389,13 @@ export function buildLand(world) {
   const land = (world.land = new T.Group());
   world.scene.add(land);
   world.spotBoxes = [];
+  world.arkLamps = [];
   world.roofs = [];
   world.groves = world.forest = world.distant = null;
   if (!world.surface) {
     const { terrainMap, physicalMap } = world.paint.uniforms;
     terrainMap.value?.dispose();
-    terrainMap.value = s && physicalMap.value ? terrainIndex(s.tiles, cols, rows) : null;
+    terrainMap.value = s && (physicalMap.value || s.camp) ? terrainIndex(s.tiles, cols, rows) : null;
     world.surface = ground(view);
     world.paint.finish(world.surface.material, s ? 'terrain' : 'board');
     world.scene.add(world.surface);
@@ -426,8 +427,10 @@ export function buildLand(world) {
   function fitted(id, x, z, w, d, v, vertical = false) {
     const fit = layout(kit, id, w, d, v, vertical);
     const draw = at(x + w / 2 + fit.dx, z + d / 2 + fit.dz, fit.sx, fit.sy, fit.sz, fit.angle, fit.dy);
-    if (ark && id === 'stall') market(draw, v);
-    else prop(draw, id, v);
+    if (ark && id === 'stall') {
+      market(draw, v);
+      world.arkLamps.push([x + w * .85, 1.13, z + d * .81]);
+    } else prop(draw, id, v);
     if (ark && (id === 'shack' || id === 'hut')) roofRepairs(draw, v);
     return { draw, fit };
   }
@@ -595,7 +598,7 @@ export function buildLand(world) {
       v = Math.floor(r * 5);
     if (s.floors?.[s.floor]?.level >= 0 && !covered.has(i) && '.,;"jasrTt'.includes(t)) {
       const lush = ark && ',;"Tj'.includes(t) && growth(x + 0.5, y + 0.5) > 0.57;
-      if (lush && !world.low && r > 0.47) {
+      if (lush && !world.low && r > 0.25) {
         const scale = 0.62 + r * 0.53;
         at(x + 0.2 + seed(x, y, 51) * 0.6, y + 0.2 + seed(x, y, 52) * 0.6, scale, 0.65 * scale, scale, 6 * r)(
           'fern',
@@ -609,6 +612,15 @@ export function buildLand(world) {
         );
       }
       if (!ark || lush || seed(x, y, 54) > 0.41) succession(at, s, x, y, cols, t, world.low);
+    }
+    if (ark && !world.low && !covered.has(i) && '.,;asr'.includes(t) && seed(x,y,352)>.918) {
+      // Torn notices, washers and bent strips accumulate in small windrows.
+      const scrap=at(x+.5,y+.5,1,1,1,seed(x,y,350)*6);
+      for(let j=0;j<4;j++) {
+        const q=seed(x,y,340+j);
+        scrap('box',q>.77 ? linen : q>.43 ? 0x897864 : rust,j*.153-.23,.019+j*.004,q*.52-.26,.095+q*.087,.012,.074+.162*q,0,q*4,.051);
+      }
+      if(r>.56) scrap('ring',zinc,.19,.04,.06,.12,.12,.09,1.5);
     }
     if (t === 'T' || t === 't') {
       if (s.camp && Math.hypot((x - arena.x) / 8, (y - arena.y) / 6) < 1) continue;
@@ -646,6 +658,13 @@ export function buildLand(world) {
         continue;
       }
       const draw = at(x + 0.5, y + 0.5);
+      if (ark && t === 'W') {
+        const alongZ = s.tiles[i-cols] === 'W' || s.tiles[i+cols] === 'W';
+        const alongX = s.tiles[i-1] === 'W' || s.tiles[i+1] === 'W';
+        if (!alongZ || alongX) palisade(draw,x,y,world.low);
+        if (alongZ) palisade(at(x+.5,y+.5,1,1,1,Math.PI/2),x,y,world.low);
+        continue;
+      }
       const silver = s.templateId === 'cz_oraculo' && t === '#';
       draw(
         'box',

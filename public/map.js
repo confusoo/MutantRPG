@@ -762,6 +762,12 @@ export class MapView {
     if (this.paint) return this.paintCell(w);
     if (!this.drag) return;
     if (this.drag.type === 'token') {
+      const dx = w.x - this.drag.ox - this.drag.wx;
+      const dy = w.y - this.drag.oy - this.drag.wy;
+      if (this.world && (dx || dy)) {
+        this.drag.distance = (this.drag.distance || 0) + Math.hypot(dx, dy) / this.g;
+        this.drag.heading = Math.atan2(dx, dy);
+      }
       this.drag.wx = w.x - this.drag.ox;
       this.drag.wy = w.y - this.drag.oy;
     } else {
