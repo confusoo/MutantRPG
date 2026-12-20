@@ -1,4 +1,4 @@
-import { direction as orient } from './world3d/projection.js';
+import { screenStep } from './world3d/projection.js';
 // Walking with the keyboard (arrows / WASD) or an on-screen joystick (touch).
 // The token goes square by square in eight directions, gliding between squares,
 // and keeps going while the key or stick is held. Each square is one step the
@@ -37,7 +37,12 @@ export class Walker {
     this.stuck = false; // refused: wait for a fresh press
     addEventListener('keydown', (e) => this.key(e, true));
     addEventListener('keyup', (e) => this.key(e, false));
-    addEventListener('blur', () => (this.held = []));
+    this.pressed = new Map();
+    addEventListener('blur', () => this.cancel());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.cancel(); });
+    document.addEventListener('focusin', e => {
+      if (e.target.closest?.('input, textarea, select, [contenteditable], dialog')) this.cancel();
+    });
     this.stickUi();
   }
 
@@ -61,16 +66,26 @@ export class Walker {
     return car ? (car.veh?.driver === t.id ? car : t) : t;
   }
 
+  cancel() {
+    this.pressed.clear();
+    this.held = [];
+    this.resetStick?.();
+    this.stuck = false;
+  }
+
   key(e, down) {
     const d = KEYS[e.code];
-    if (!d || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!d) return;
     if (!down) {
-      this.held = this.held.filter((x) => x !== d);
+      this.pressed.delete(e.code);
+      this.held = [...new Set(this.pressed.values())];
       this.stuck = false;
       return;
     }
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector('dialog[open]')) return;
     if (e.target?.closest?.('input, textarea, select, [contenteditable="true"], dialog') || !this.visible() || !this.token()) return;
     e.preventDefault();
+    this.pressed.set(e.code, d);
     if (!this.held.includes(d)) {
       this.held.push(d);
       this.stuck = false;
@@ -106,11 +121,13 @@ export class Walker {
     const direction = this.dir;
     if (!direction || this.stuck || !this.view.state || now < this.next || this.inflight >= 2) return;
     const tok = this.token();
-    if (!tok) return;
-    const rotate=d=>orient(d,this.view.world?.turn);
-    const input = intent(this.held.map(rotate), this.stick?.map(rotate), !tok.veh && !tok.ride && !this.view.state.table?.fight);
+    if (!tok || !this.visible() || document.querySelector('dialog[open]')) return this.cancel();
+    if (this.view.world?.tween || this.view.drag || this.view.pinch) return;
+    const diagonal = !tok.veh && !tok.ride && !this.view.state.table?.fight;
+    const raw = intent(this.held, this.stick, diagonal || !!this.view.world);
+    const input = this.view.world ? screenStep(raw, this.view.world.turn, diagonal) : raw;
     const step = stride(input, (x,y) => this.free(tok,tok.x+x,tok.y+y));
-    const d = step?.dir || rotate(direction);
+    const d = step?.dir || input.dir;
     const turned = tok.dir !== d;
     tok.dir = d;
     this.view.dirty = true;
@@ -186,15 +203,17 @@ export class Walker {
       this.stick = keys;
       base.dataset.dir = keys?.at(-1) || '';
     };
-    const end = (e) => {
-      if (e.pointerId !== id) return;
+    this.resetStick = () => {
       id = null;
       this.stick = null;
       knob.style.transform = '';
       base.dataset.dir = '';
       base.classList.remove('on');
     };
+    const end = (e) => { if (e.pointerId === id) this.resetStick(); };
+    base.addEventListener('lostpointercapture', end);
     base.addEventListener('pointerdown', (e) => {
+      if (id !== null || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       id = e.pointerId;
@@ -211,6 +230,7 @@ export class Walker {
   showStick() {
     if (!this.stickEl) return;
     const show = this.touch.matches && !!this.token();
+    if (!show && this.stick) this.resetStick();
     if (this.stickEl.hidden === show) this.stickEl.hidden = !show;
   }
 }

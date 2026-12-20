@@ -62,6 +62,7 @@ module.exports = async function interaction(browser, gm, url) {
     await pl.evaluate(() => document.querySelector('[data-turn="1"]').click());
     await pl.waitForFunction(() => !__mv.dirty);
   }
+  if (process.env.INPUT_3D) await require('./controls.cjs')(pl);
   await pl.evaluate(() => document.querySelector('#mode3d').click());
   await pl.waitForFunction(() => !__mv.world);
   assert.deepEqual(errors, []);

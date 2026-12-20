@@ -136,6 +136,7 @@ export class MapView {
     if (floorChange || prevSector !== state.sector?.id || this.state?.code !== state.code) this.departures = [];
     const prevState = this.state;
     if (floorChange || state.sector?.id !== prevState?.sector?.id) {
+      this.walker.cancel();
       this.walker.cell = null;
       this.glides.clear();
       this.room = null;
@@ -359,7 +360,7 @@ export class MapView {
     if (!t || !(walking || this.chasing || this.glides.has(t.id))) return;
     const unit = this.cam.z * this.g, w = this.c.clientWidth, h = this.c.clientHeight;
     const cx = (p.x+t.size/2)*unit, cy = (p.y+t.size/2)*unit;
-    const x = cx + this.cam.x, y = cy + this.cam.y;
+    const {x,y} = around(this, cx + this.cam.x, cy + this.cam.y);
     let dx, dy;
     if (!s.isGM) {
       // The token already interpolates each step. A second easing pass adds drift.
@@ -380,8 +381,9 @@ export class MapView {
       return;
     }
     const k = this.reducedMotion.matches ? 1 : 1 - Math.exp(-dt / 120);
-    this.cam.x += dx * k;
-    this.cam.y += dy * k;
+    const offset = this.world?.axes.inverse(dx,dy) || {x:dx,y:dy};
+    this.cam.x += offset.x * k;
+    this.cam.y += offset.y * k;
     this.dirty = true;
   }
 

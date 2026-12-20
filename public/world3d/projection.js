@@ -29,3 +29,18 @@ export function direction(name, turn = 0) {
   const dirs = ['up', 'right', 'down', 'left'];
   return dirs[(dirs.indexOf(name) - turn + 4) % 4];
 }
+
+// Compass input starts in screen space. At 45 degrees a screen axis is a
+// diagonal on the grid. The protocol still uses four cardinal facing names.
+export function screenStep(input, turn, diagonal = true) {
+  let x = Math.sign(input.dx + input.dy),
+    y = Math.sign(input.dy - input.dx);
+  for (let i = 0; i < (turn & 3); i++) [x, y] = [y, -x];
+  let dir = direction(input.dir, turn);
+  if (!x || !y) dir = x ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up';
+  else if (!diagonal) {
+    if (dir === 'up' || dir === 'down') x = 0;
+    else y = 0;
+  }
+  return { dx: x || 0, dy: y || 0, dir };
+}

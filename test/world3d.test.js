@@ -113,3 +113,29 @@ test('the physical surface library supplies normal detail and roughness for each
   tiles.dispose();
   texture.dispose();
 });
+
+import { intent, stride, stickKeys } from '../public/exploration.js';
+import { screenStep } from '../public/world3d/projection.js';
+test('the joystick and keyboard point along all eight screen directions at every bearing', () => {
+  for (let q = 0; q < 4; q++)
+    for (const x of [-1, 0, 1])
+      for (const y of [-1, 0, 1]) {
+        if (!x && !y) continue;
+        const keys = [x && (x > 0 ? 'right' : 'left'), y && (y > 0 ? 'down' : 'up')].filter(Boolean);
+        const raw = intent(keys, null, true);
+        const step = screenStep(raw, q);
+        assert.deepEqual(step, screenStep(intent([], stickKeys(x, y), true), q));
+        const pt = projection(yaw(q)).project(step.dx, step.dy);
+        assert.equal(Math.round(pt.x) || 0, x);
+        assert.equal(Math.round(pt.y) || 0, y);
+        const cardinal = screenStep(raw, q, false);
+        assert.equal(Math.abs(cardinal.dx) + Math.abs(cardinal.dy), 1);
+        const p = projection(yaw(q)).project(cardinal.dx, cardinal.dy);
+        assert.ok(p.x * x + p.y * y > 0);
+        if (step.dx && step.dy)
+          assert.equal(
+            stride(step, (dx, dy) => dx && dy),
+            null,
+          );
+      }
+});
