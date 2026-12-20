@@ -85,7 +85,7 @@ export function pose(f, t) {
       const d = u * speed, hx = Math.abs(g.bx - g.ax);
       const x = d < hx ? g.ax + Math.sign(g.bx - g.ax) * d : g.bx;
       const y = d < hx ? g.ay : g.ay + Math.sign(g.by - g.ay) * (d - hx);
-      return { x, y, dir: d < hx ? DIR(g.bx - g.ax, 0) : DIR(0, g.by - g.ay), step: 1 + (Math.floor(d * 2.5) % 2) };
+      return { x, y, distance: d, dir: d < hx ? DIR(g.bx - g.ax, 0) : DIR(0, g.by - g.ay), step: 1 + (Math.floor(d * 2.5) % 2) };
     }
     u -= g.dur;
   }

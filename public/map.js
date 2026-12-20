@@ -321,14 +321,14 @@ export class MapView {
       if (i >= g.route.length-1) { this.glides.delete(id); return null; }
       const [x,y] = g.route[i], [a,b] = g.route[i+1], k = elapsed-i;
       if (i && g.step !== i) { g.step=i; stepSound(t.owner!==this.state.me); }
-      return {x:x+(a-x)*k,y:y+(b-y)*k,k,n:g.n+i};
+      return {x:x+(a-x)*k,y:y+(b-y)*k,k,n:g.n+i,dx:a-x,dy:b-y};
     }
     const k = Math.min(1, (now - g.start) / ms);
     if (k >= 1 && now - g.start > ms + 90) {
       this.glides.delete(id);
       return null;
     }
-    return { x: g.fx + (t.x - g.fx) * k, y: g.fy + (t.y - g.fy) * k, k, n: g.n };
+    return { x: g.fx + (t.x - g.fx) * k, y: g.fy + (t.y - g.fy) * k, k, n: g.n, dx: t.x - g.fx, dy: t.y - g.fy };
   }
 
   // Follow the moving sprite every frame, leaving manual panning available at rest.

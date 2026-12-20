@@ -1,3 +1,4 @@
+import { walkingPhase } from './gait.js';
 import { findModel } from './finds.js';
 import { stairPose } from './stairs.js';
 import { emit, lightPalette } from './atmosphere.js';
@@ -151,7 +152,7 @@ export class World {
         this.water ||
         this.view.state?.sector?.anim?.length ||
         this.residents?.length) &&
-      now - this.last > 125 &&
+      now - this.last > (this.residents?.length ? 40 : 125) &&
       this.view.c.clientWidth
     )
       this.view.dirty = true;
@@ -296,7 +297,7 @@ export class World {
       if (!allowed(s, p.x, p.y) || v.underRoof(p.x + 0.5, p.y + 0.5)) continue;
       const scale = resident.kid ? 0.63 : 0.9;
       a.at(p.x + 0.5, 0.03, p.y + 0.5, scale, scale, scale, facing[p.dir]);
-      const phase = p.step && !v.reducedMotion.matches ? (now * (resident.speed || 1.4) * Math.PI) / 400 : 0;
+      const phase = p.step && !v.reducedMotion.matches ? p.distance * 2 * Math.PI / scale : 0;
       const person = { id: resident, icon: resident.id, x: p.x };
       if (
         scale * u < (this.low ? 32 : 21) ||
@@ -355,7 +356,9 @@ export class World {
           l.target.position.set(cx + Math.cos(ang) * 4, 0, cz + Math.sin(ang) * 4);
         }
       }
-      const phase = stair ? stair.phase : (p && !v.reducedMotion.matches ? (p.k + p.n) * Math.PI : 0);
+      const walking = !dragging && !dead && !t.veh && p && p.k < 1;
+      const phase = stair ? stair.phase : walking ? walkingPhase(p, k)
+        : t.veh && p && !v.reducedMotion.matches ? (p.k + p.n) * Math.PI : 0;
       a.at(cx, 0.012, cz, k, 1, k);
       draw('shade', soot, 0, 0, 0, 0.79, 1, 0.65);
       const ring =
@@ -377,7 +380,7 @@ export class World {
         k,
         k,
         k,
-        stair ? Math.PI : facing[t.dir] || 0,
+        stair ? Math.PI : walking ? Math.atan2(p.dx, p.dy) : facing[t.dir] || 0,
         dead ? -Math.PI / 2 : (o?.tilt || 0) * Math.PI,
       );
       if (o?.wings)

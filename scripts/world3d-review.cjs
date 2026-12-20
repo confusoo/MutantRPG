@@ -90,6 +90,7 @@ const assert = require('node:assert/strict');
     console.log(
       await p.evaluate(() => [__mv.state.sector?.env, __mv.world.heroes.size, __mv.world.renderer.info.render]),
     );
+    if (process.env.WALK_CHECK) await require('./assets3d/walk-check.cjs')(p);
     if (process.env.ARK_REVIEW) {
       await require('./assets3d/ark-review.cjs')(p);
       assert.deepEqual(errors, []);

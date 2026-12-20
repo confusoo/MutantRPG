@@ -1,3 +1,4 @@
+import { legPose } from './gait.js';
 import { GLTFLoader } from '/vendor/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from '/vendor/addons/libs/meshopt_decoder.module.js';
 import { clone } from '/vendor/addons/utils/SkeletonUtils.js';
@@ -81,21 +82,24 @@ export class Rigs {
     // Match the melee lunge at 42% of the action. Wind back before extending.
     const strike = swing * Math.tanh((age - .25) * 13);
     const idle = moving ? Math.sin(now * .0027 + t.x) * .033 : 0;
-    const stride = moving ? Math.sin(phase) : 0;
+    const walking = !dead && phase !== 0 && !grip;
+    const stride = dead ? 0 : Math.sin(phase);
     const talk = this.world.view.state?.talk;
     const speaking = moving && !pulse && !phase && (talk?.mine?.npc === t.id ||
       talk?.all?.some(line => line.npc === t.id));
     const gesture = speaking ? .55 + .45 * Math.sin(now * .006 + t.x) : 0;
     const nod = speaking ? .094 * Math.sin(now * .013) : 0;
-    b.Chest.rotation.set(idle - hit * .33 + dodge * .18, -strike * .61 + stride * .09, hit * .27 + dodge * .42);
+    b.Chest.rotation.set(idle + (walking && moving ? .1 : 0) - hit * .33 + dodge * .18, -strike * .61 + stride * .09, hit * .27 + dodge * .42);
     b.Head.rotation.set(nod - idle * .5, -idle * 2 + strike * .43, -.15 * dodge);
-    b.Hip.position.y = .444 + Math.abs(stride) * .024 - dodge * .065;
+    b.Hip.position.y = .444 - (walking ? stride * stride * .055 : 0) - dodge * .065;
+    b.Hip.position.x = walking && moving ? -.021 * Math.cos(phase) : 0;
     for (const i of [-1, 1]) {
       const arm = (i === 1 ? strike * 1.35 + aim * .64 : aim * .78 + gesture * .51) + block * .73 + grip * (1.96 - i * stride * .14);
-      b['Arm' + i].rotation.set(i * stride * .332 - arm, -i * block * .5, i * (.06 + hit * .43));
+      b['Arm' + i].rotation.set(i * stride * .51 - arm, -i * block * .5, i * (.06 + hit * .43));
       b['Hand' + i].rotation.x = -.102 - arm * .25 - block * .8 - (i < 0 ? gesture * .6 : 0);
-      b['Thigh' + i].rotation.x = -i * stride * .52 - dodge * .54 - grip * .47;
-      b['Boot' + i].rotation.x = Math.max(0, -i * stride) * .48 + dodge * 1.05 + grip * .4;
+      const leg = walking ? legPose(phase, i) : null;
+      b['Thigh' + i].rotation.x = (leg?.thigh ?? -i * stride * .52) - dodge * .54 - grip * .47;
+      b['Boot' + i].rotation.x = (leg?.knee ?? Math.max(0, -i * stride) * .48) + dodge * 1.05 + grip * .4;
     }
     model.traverse((o) => {
       if (!o.isSkinnedMesh) return;
