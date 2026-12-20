@@ -24,24 +24,55 @@ export function seed(x, y, k = 0) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
-export function tree(draw, variant, dead = false, small = false) {
+export function tree(draw, variant, dead = false, small = false, env = null) {
   const r = (i) => seed(variant + 1, 331, i);
   const bark = dead ? 0x655247 : 0x5c4231;
   draw('cone', bark, 0, 0.81, 0, 0.32, 1.66, 0.31, 0, 0, r(7) * 0.23 - 0.12);
+  if (!dead && variant === 1 && env !== 'esp_delta') {
+    for (let j = 0; j < 4; j++) {
+      const width = 1.366 - 0.218 * j;
+      draw(
+        'cone',
+        [0x314d39, 0x405e44, 0x567344, 0x748e4d][j],
+        0.038 * j,
+        1.123 + j * 0.398,
+        0,
+        width,
+        1.167,
+        width,
+        0.02,
+        j * 0.473,
+        -0.057,
+      );
+    }
+    return;
+  }
+  const willow = env === 'esp_delta' || env === 'pantano';
+  const canopy = willow
+    ? [0x345349, 0x4c7053, 0x63814b, 0x798f51, 0x557851]
+    : env === 'mata_morta'
+      ? [0x865b35, 0x8a603e, 0x999044, 0xb47636, 0x745637]
+      : [pine, moss, 0x596f37, 0x9a983a, 0x677c3d];
   for (let i = 0; i < (small ? 3 : 6); i++) {
     const a = 2.4 * i + r(1) * 6,
       x = Math.sin(a),
       z = Math.cos(a),
       y = 0.73 + 0.163 * i;
-    if (!small) {
+    if (!small || dead) {
       draw('cone', bark, x * 0.15, 0.1, z * 0.15, 0.15, 0.47, 0.16, 1.11, a);
       draw('cone', bark, x * 0.19, y, z * 0.19, 0.135, 0.77, 0.13, 0.8, a);
     }
+    if (dead && !small && i % 2 === 0) {
+      draw('cone', bark, x * 0.327, y + 0.337, z * 0.327, 0.074, 0.441, 0.077, -0.16, a);
+      draw('stone', oak, x * 0.451, y + 0.261, z * 0.451, 0.156, 0.061, 0.118, 0.241, a);
+    }
     if (!dead) {
+      if (!small && willow)
+        draw('cone', canopy[i % 5], x * 0.486, y - 0.057, z * 0.486, 0.194, 0.946, 0.183, 3.051, a);
       const size = 0.61 + r(i) * 0.45;
       draw(
         'ball',
-        [pine, moss, 0x596f37, 0x9a983a, 0x677c3d][(variant + i) % 5],
+        canopy[(variant + i) % 5],
         x * 0.36,
         y + 0.44,
         z * 0.36,
@@ -54,7 +85,7 @@ export function tree(draw, variant, dead = false, small = false) {
       );
     }
   }
-  if (!dead) draw('ball', 0x87964e, 0, 2.18, 0, 0.88, 0.94, 0.87, 0.35, r(2), 0);
+  if (!dead) draw('ball', canopy[3], 0, 2.18, 0, 0.88, 0.94, 0.87, 0.35, r(2), 0);
 }
 export function vehicle(draw, type, c = rust, phase = 0) {
   if (type === 'raft') {

@@ -1,3 +1,4 @@
+import { facade, verge } from './habitat.js';
 import { terrainIndex } from './finish.js';
 import { PROP_INFO } from '../world-art.js';
 import { ARK_SPOTS } from '../ark-spots.js';
@@ -226,6 +227,21 @@ function buildings(world, s, visible, covered) {
             roof.put('box', timber, i === 0 ? -0.438 : 0.438, -lift * 0.5, 0, 0.118, lift + 0.147, 1);
           if (pitched && j === Math.floor(b.h / 2))
             roof.put('box', zinc, 0, 0.088, b.h / 2 - j - 0.5, 1.014, 0.104, 0.21);
+          if (pitched && (j === 0 || j === b.h - 1)) {
+            const edge = j === 0 ? -1 : 1;
+            roof.put('box', zinc, 0, -lift, edge * 0.536, 1.018, 0.107, 0.079);
+            if (i === 0 || i === b.w - 1)
+              roof.put(
+                'box',
+                iron,
+                i === 0 ? -0.463 : 0.463,
+                -lift - 0.139,
+                edge * 0.513,
+                0.054,
+                0.326,
+                0.065,
+              );
+          }
           if (seed(x, y) > 0.925) {
             roof.put('round', soot, 0, 0.31, 0, 0.243, 0.604, 0.243);
             roof.put('round', rust, 0, 0.612, 0, 0.353, 0.081, 0.353);
@@ -246,7 +262,8 @@ function buildings(world, s, visible, covered) {
               ? 1.25
               : 0;
           walls.at(x + 0.5 + dx * 0.443, 0, y + 0.5 + dz * 0.443, 1, 1, 1, angle);
-          const color = [timber, iron, 0x806454, 0x90614b][Math.floor(seed(x, y, dx) * 4)];
+          const color = [timber, iron, 0x806454, 0x90614b][Math.floor(seed(b.x, b.y, 3) * 4)];
+          facade(draw, s.env, x, y, dx, dz, lower, n, door, world.low);
           draw('box', color, 0, (base + h) / 2, 0, 1, h - base, 0.122);
           draw('box', soot, 0.458, h / 2, 0.016, 0.081, h, 0.143);
           draw('box', oak, 0, h - 0.059, 0.055, 1, 0.087, 0.13);
@@ -459,7 +476,7 @@ export function buildLand(world) {
       if (!forest.has(key)) forest.set(key, new Batch(kit));
       const args = [x + 0.5, 0, y + 0.5, 0.8 + r * 0.42, 0.74 + r * 0.6, 0.8 + r * 0.42, r * 6];
       const stand = forest.get(key).at(...args);
-      tree(stand.put.bind(stand), v, t === 't', world.low);
+      tree(stand.put.bind(stand), v, t === 't', world.low, s.env);
       stand.put('shade', soot, 0, 0.01, 0, 1.31, 1, 1.28);
       distant.at(...args);
       distant.put('cone', timber, 0, 0.81, 0, 0.29, 1.65, 0.3);
@@ -512,8 +529,13 @@ export function buildLand(world) {
     } else if (tileModels[t]) {
       const draw = at(x + 0.5, y + 0.5);
       prop(draw, tileModels[t], v);
-    } else if ('.,;'.includes(t) && r > 0.73) {
-      at(x + 0.5, y + 0.5)('stone', t === ';' ? moss : oak, r - 0.67, 0.03, 0, 0.186, 0.113, 0.134);
+    } else if ('.,;"jar'.includes(t) && r > (world.low ? 0.92 : 0.79) && !covered.has(i)) {
+      verge(
+        at(x + 0.23 + seed(x, y, 3) * 0.51, y + 0.23 + seed(x, y, 4) * 0.51, 1, 1, 1, r * 24),
+        t,
+        r,
+        s.env,
+      );
     }
   }
   for (const chunk of chunks.values()) land.add(chunk.seal());
