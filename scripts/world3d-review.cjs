@@ -66,6 +66,11 @@ const assert = require('node:assert/strict');
       document.querySelector('[data-lx=go]')?.click();
       __mv.focusCell(...(__mv.state.sector?.env === 'arca' ? [79, 132] : [12, 12]));
     });
+    if (env === "esp_estacao" && process.env.STATION_REVIEW) {
+      await require("./assets3d/station-review.cjs")(p);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.env.SEATS_3D) await require('./assets3d/interaction.cjs')(browser, p, url);
     await p.waitForTimeout(350);
     await p.evaluate(() => {

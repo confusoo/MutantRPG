@@ -1,3 +1,4 @@
+import { station } from './station.js';
 import { walkingPhase } from './gait.js';
 import { findModel } from './finds.js';
 import { stairPose } from './stairs.js';
@@ -76,9 +77,11 @@ export class World {
     this.water = false;
   }
   loadHeroes() {
-    if (this.loading) return;
+    const needModels = this.view.state.sector?.camp && !this.modelsRequested;
+    if (this.loading && !needModels) return;
+    if (needModels) this.modelsRequested = true;
     const gltf = loader();
-    const atlas = new T.TextureLoader().loadAsync('/assets3d/ark-surfaces.webp').then(texture => {
+    const atlas = this.atlasLoading ??= new T.TextureLoader().loadAsync('/assets3d/ark-surfaces.webp').then(texture => {
       if (this.dead) return texture.dispose();
       texture.colorSpace = T.SRGBColorSpace;
       texture.anisotropy = this.low ? 1 : 4;
@@ -86,7 +89,7 @@ export class World {
     });
     this.loading = Promise.allSettled([
       atlas,
-      ...landmarks.map(async (name) => {
+      ...(needModels ? landmarks : []).map(async (name) => {
         const glb = await gltf.loadAsync('/assets3d/' + name + '.glb');
         const model = glb.scene;
         model.traverse((o) => {
@@ -167,7 +170,7 @@ export class World {
   sync() {
     const v = this.view,
       s = v.state;
-    if (s.sector?.camp) this.loadHeroes();
+    if (s.sector?.camp || station(s.sector)) this.loadHeroes();
     if (this.prev === s && !this.refresh && this.bg === v.bg) return;
     this.prev = s;
     this.refresh = false;
@@ -244,7 +247,7 @@ export class World {
     cam.position.set(x + span * Math.sin(this.angle), pitch * 1000, z + span * Math.cos(this.angle));
     cam.lookAt(x, 0, z);
     const night = !!v.night;
-    const ark = s.sector?.camp && !s.sector.floor;
+    const ark = (s.sector?.camp && !s.sector.floor) || station(s.sector);
     this.sun.position.set(x - 26, ark ? 24 : 41, z + (ark ? -23 : 19));
     this.sun.target.position.set(x, 0, z);
     const level = s.sector?.floors?.[s.sector.floor]?.level ?? 0;
@@ -265,8 +268,10 @@ export class World {
       l.intensity = near[i] ? (night ? 6 : 3.3) + (v.reducedMotion.matches ? 0 : 0.4 * Math.sin(now * 0.006 + i)) : 0;
       if (near[i]) l.position.set(...near[i].p);
     });
+    // Station NPCs are stationed indoors. Keep exteriors visible until a
+    // player enters, combat starts, or the GM chooses the cutaway.
     const eyes = s.tokens
-      .filter((t) => (s.isGM ? !t.ride : t.owner === s.me))
+      .filter((t) => (s.isGM ? !t.ride && (!station(s.sector) || t.owner || s.table?.fight) : t.owner === s.me))
       .map((t) => {
         const p = v.glidePos(t.id, now) || t;
         return { x: p.x + t.size / 2, y: p.y + t.size / 2 };
@@ -328,6 +333,8 @@ export class World {
         size = t.size || 1;
       if (t.owner !== s.me && (!allowed(s, t.x, t.y) || v.underRoof(pos.x + size / 2, pos.y + size / 2)))
         continue;
+      if (s.isGM && station(s.sector) && this.roofs.some(({group,b}) =>
+        group.visible && heightAt(b, Math.floor(pos.x)-b.x, Math.floor(pos.y)-b.y)>0)) continue;
       this.shown.add(t.id);
       const dragging = v.drag?.type === 'token' && v.drag.t.id === t.id;
       const o = dragging ? null : v.fx.offset(t.id, now);

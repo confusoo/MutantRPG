@@ -1,3 +1,4 @@
+import { station, lakeside } from './station.js';
 import { arkUniforms } from './ark-finish.js';
 import { physicalMap, vertexFinish, fragmentFinish } from './finish.js';
 import * as T from 'three';
@@ -34,6 +35,8 @@ export function surfaces(detailed = true) {
   const vision = new T.DataTexture(new Uint8Array([255]), 1, 1, T.RedFormat);
   vision.needsUpdate = true;
   const uniforms = {
+    lakeMask: { value: null },
+    onLake: { value: false },
     arkAtlas: { value: null },
     arkActive: { value: false },
     vision: { value: vision },
@@ -81,6 +84,10 @@ export function surfaces(detailed = true) {
       // Low detail skips the relief library but keeps the Ark ground artwork.
       if (!physical && kind === 'terrain') {
         shader.fragmentShader = arkUniforms + 'uniform sampler2D terrainMap;\n' + shader.fragmentShader;
+      }
+      if (kind === 'terrain') {
+        shader.fragmentShader = 'uniform sampler2D lakeMask; uniform bool onLake;\n' +
+          shader.fragmentShader.replace('#include <lights_physical_fragment>', lakeside + '\n#include <lights_physical_fragment>');
       }
       const ground = kind === 'terrain' || kind === 'board';
       shader.fragmentShader =
@@ -153,7 +160,8 @@ export function surfaces(detailed = true) {
   }
   function sight(state) {
     const { cols, rows, fog, dynamicLight, revealed } = state.map;
-    uniforms.arkActive.value = !!(state.sector?.camp && !state.sector.floor && uniforms.arkAtlas.value);
+    uniforms.onLake.value = !!(station(state.sector) && uniforms.arkAtlas.value);
+    uniforms.arkActive.value = !!(((state.sector?.camp && !state.sector.floor) || station(state.sector)) && uniforms.arkAtlas.value);
     uniforms.restricted.value = !state.isGM && (fog || dynamicLight);
     uniforms.boardSize.value.set(cols, rows);
     if (!uniforms.restricted.value) return;
@@ -185,6 +193,7 @@ export function surfaces(detailed = true) {
       uniforms.physicalMap.value = next;
     },
     dispose() {
+      uniforms.lakeMask.value?.dispose();
       uniforms.arkAtlas.value?.dispose();
       uniforms.physicalMap.value?.dispose();
       uniforms.physicalMap.value = null;

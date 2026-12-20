@@ -12,7 +12,7 @@ const ash = [0xffe5cc, 0xcad9ed, 0x99827e, 1.82, 1.74];
 export function lightPalette(env, level, night) {
   if (night) return moon;
   if (level < 0) return cellar;
-  if (env === 'arca') return [0xd3e4ee, 0xaccfee, 0x60888b, 2.48, 1.03];
+  if (env === 'arca' || env === 'esp_estacao') return [0xd3e4ee, 0xaccfee, 0x60888b, 2.48, 1.03];
   if (/^(pantano|esp_delta|cz_saurios)$/.test(env)) return marsh;
   if (/^(mata_densa|matagal|cz_semente|ruinas_encobertas)$/.test(env)) return canopy;
   if (/^(cratera|deserto|esp_helldrivers)$/.test(env)) return dust;

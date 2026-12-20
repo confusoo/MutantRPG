@@ -1,3 +1,4 @@
+import { station, plant, plantRoof, pipeline, stationMask, stationLevel } from './station.js';
 import { fern, growth, arkSoil } from './ark-green.js';
 import { yardVehicle } from './ark-yard.js';
 import { succession } from './undergrowth.js';
@@ -170,7 +171,7 @@ function ground(view) {
       if (!s) continue;
       ctx.fillStyle = '#' + (palette[t] || '827052');
       ctx.fillRect(a, b, u, u);
-      if (arkSurface(s, cols, rows) && '.,;"Tjt'.includes(t)) arkSoil(ctx, x, y, u, t);
+      if ((station(s) || arkSurface(s, cols, rows)) && '.,;"Tjt'.includes(t)) arkSoil(ctx, x, y, u, t);
       if (t === 'Z' && s.below?.[i]) {
         ctx.fillStyle = '#' + (palette[s.below[i]] || '57483c');
         ctx.fillRect(a, b, u, u);
@@ -270,6 +271,9 @@ function buildings(world, s, visible, covered) {
     draw = walls.put.bind(walls);
   for (const b of s.volumes?.blobs || []) {
     const house = s.buildings?.find((h) => h.id === b.id);
+    // The upper nest creates a synthetic two-floor block. The shaft below
+    // replaces that projection, leaving the summit itself playable.
+    if (station(s) && !house && b.x === 142 && b.y === 42) continue;
     const roofed =
       !s.volumes.base &&
       house &&
@@ -292,7 +296,10 @@ function buildings(world, s, visible, covered) {
         const solid = '#BvhUXW'.includes(structureTile(s, index, map.cols));
         const h = 1.56 + Math.min(n - 1, 5) * 1.31 + Math.max(n - 6, 0) * 0.13;
         const paint = [zinc, rust, teal, oak, iron][(Number(b.roof || 0) + (seed(x, y) > 0.75 ? 1 : 0)) % 5];
-        if (roofed || n > 1) {
+        if (station(s) && roofed) {
+          plantRoof(roof, b, i, j);
+          if (house.door.x === x && house.door.y === y) world.arkLamps.push([x + .5, 1.16, y + .5]);
+        } else if (roofed || n > 1) {
           const lift = slope * Math.min(j + 0.5, b.h - j - 0.5);
           const angle = Math.sign(j + 0.5 - b.h / 2) * Math.atan(slope);
           roof.at(x + 0.5, h + lift, y + 0.5);
@@ -393,9 +400,11 @@ export function buildLand(world) {
   world.roofs = [];
   world.groves = world.forest = world.distant = null;
   if (!world.surface) {
-    const { terrainMap, physicalMap } = world.paint.uniforms;
+    const { terrainMap, physicalMap, lakeMask } = world.paint.uniforms;
+    lakeMask.value?.dispose();
+    lakeMask.value = station(s) ? stationMask(s, cols, rows) : null;
     terrainMap.value?.dispose();
-    terrainMap.value = s && (physicalMap.value || s.camp) ? terrainIndex(s.tiles, cols, rows) : null;
+    terrainMap.value = s && (physicalMap.value || s.camp || station(s)) ? terrainIndex(s.tiles, cols, rows) : null;
     world.surface = ground(view);
     world.paint.finish(world.surface.material, s ? 'terrain' : 'board');
     world.scene.add(world.surface);
@@ -479,7 +488,9 @@ export function buildLand(world) {
       });
   }
   campaignModels(s, cols, at, occupied, visible);
-  if (ark && !world.low) kit.shapes.fern ??= fern();
+  const lushSurface = ark || station(s);
+  if (station(s)) plant(world, s, cols, at, occupied, visible);
+  if (lushSurface && !world.low) kit.shapes.fern ??= fern();
   if (ark) {
     for (const p of SCENE) if (pieceShown(p, s.tiles, cols)) place(...p);
     for (const [id, x, y, v] of DECOR) place(id, x, y, 1, 1, v);
@@ -594,10 +605,12 @@ export function buildLand(world) {
       y = Math.floor(i / cols),
       t = structureTile(s, i, cols);
     if (!visible(x, y) || occupied.has(i) || t === '?' || t === 'Z') continue;
+    if (s.env === 'esp_estacao' && s.floor && '#Nx'.includes(t) &&
+      stationLevel(at(x+.5,y+.5), t, x, y, s.floors[s.floor].level)) continue;
     const r = seed(x, y, 1),
       v = Math.floor(r * 5);
     if (s.floors?.[s.floor]?.level >= 0 && !covered.has(i) && '.,;"jasrTt'.includes(t)) {
-      const lush = ark && ',;"Tj'.includes(t) && growth(x + 0.5, y + 0.5) > 0.57;
+      const lush = lushSurface && ',;"Tj'.includes(t) && growth(x + 0.5, y + 0.5) > 0.57;
       if (lush && !world.low && r > 0.25) {
         const scale = 0.62 + r * 0.53;
         at(x + 0.2 + seed(x, y, 51) * 0.6, y + 0.2 + seed(x, y, 52) * 0.6, scale, 0.65 * scale, scale, 6 * r)(
@@ -611,9 +624,9 @@ export function buildLand(world) {
           1,
         );
       }
-      if (!ark || lush || seed(x, y, 54) > 0.41) succession(at, s, x, y, cols, t, world.low);
+      if (!lushSurface || lush || seed(x, y, 54) > 0.41) succession(at, s, x, y, cols, t, world.low);
     }
-    if (ark && !world.low && !covered.has(i) && '.,;asr'.includes(t) && seed(x,y,352)>.918) {
+    if (lushSurface && !world.low && !covered.has(i) && '.,;asr'.includes(t) && seed(x,y,352)>.918) {
       // Torn notices, washers and bent strips accumulate in small windrows.
       const scrap=at(x+.5,y+.5,1,1,1,seed(x,y,350)*6);
       for(let j=0;j<4;j++) {
@@ -695,6 +708,8 @@ export function buildLand(world) {
       const draw = at(x + 0.5, y + 0.5, 1, 1, 1, s.tiles[i + cols] === 'f' ? Math.PI / 2 : 0);
       draw('box', timber, 0, 0.44, 0, 0.088, 0.88, 0.092);
       for (const h of [0.26, 0.656]) draw('box', iron, 0, h, 0, 1.02, 0.083, 0.045);
+    } else if (station(s) && t === 'p') {
+      pipeline(at(x + .5, y + .5), s.tiles, i, cols);
     } else if (t === 'c' && ark) {
       const offsets = wreckOffsets(x, y, cols).filter((dx) => !occupied.has(i + dx));
       const length = offsets.length;
@@ -703,7 +718,7 @@ export function buildLand(world) {
         false,
         v,
       );
-    } else if (ark && ',;"'.includes(t)) {
+    } else if (lushSurface && ',;"'.includes(t)) {
       // Leave breaks between clumps instead of marking every tile centre.
       if (growth(x, y) > 0.43 && r > 0.46)
         verge(
