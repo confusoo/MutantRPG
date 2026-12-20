@@ -13,6 +13,7 @@ const PT = {
   'This game was closed by the admin.': 'Este jogo foi fechado pelo administrador.', 'New games are closed for now. Ask the admin.': 'A criação de novos jogos está bloqueada. Fale com o administrador.',
   // ---- top / tools / tabs ----
   'Toggle 3D map': 'Alternar mapa 3D', 'Rotate left (Q)': 'Girar à esquerda (Q)', 'Rotate right (E)': 'Girar à direita (E)',
+  'Show building interiors': 'Mostrar interiores dos edifícios',
   '3D detail':'Detalhes 3D', Automatic:'Automático', Low:'Baixo', Medium:'Médio', High:'Alto',
   '3D unavailable. Switched to 2D.':'3D indisponível. Mapa em 2D.',
   'Copy invite link': 'Copiar link de convite', 'Code ': 'Código ', 'Move and pan': 'Mover e arrastar', 'Ping a spot': 'Marcar um ponto',
