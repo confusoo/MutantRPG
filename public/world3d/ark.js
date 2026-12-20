@@ -118,3 +118,75 @@ export function salvage(draw, variant) {
     }
   for (const i of sides) draw('box', zinc, i * 0.196, 0.393, -0.378, 0.04, 0.794, 0.052, 0.11, 0, i * 0.214);
 }
+
+// A short canvas fly leaves the goods visible from the tactical camera.
+// Local dimensions follow the fitted stall, including the old camp kiosks.
+export function market(draw, v) {
+  const box = (...args) => draw('box', ...args);
+  const cloth = [0xb55732, 0x327a79, 0x717e41, 0x995039][v % 4];
+  for (const s of sides) {
+    for (const z of [-0.38, 0.11]) box(timber, s * 0.42, 0.444, z, 0.034, 0.888, 0.04);
+    box(oak, s * 0.42, 0.698, -0.12, 0.024, 0.044, 0.647, -0.27);
+    box(iron, s * 0.42, 0.12, 0.11, 0.041, 0.087, 0.055);
+    box(timber, 0, 0.812, s * 0.258 - 0.14, 0.931, 0.047, 0.048);
+  }
+  for (let j = 0; j < 9; j++) {
+    const x = (j - 4) * 0.11;
+    const c = j % 3 === 0 ? 0xdbc996 : cloth;
+    const drop = 0.067 + seed(v, j, 9) * 0.061;
+    box(c, x, 0.862, -0.166, 0.109, 0.022, 0.616, 0.18);
+    box(c, x, 0.807 - drop / 2, 0.132, 0.108, drop, 0.018, -0.09);
+    box(j % 2 ? oak : timber, x, 0.145, 0.404, 0.103, 0.288, 0.04);
+    box(timber, x, 0.367, -0.37, 0.102, 0.727, 0.041);
+  }
+  box(linen, -0.19, 0.883, -0.114, 0.131, 0.009, 0.094, 0.18, 0.12);
+  box(iron, 0, 0.09, 0.43, 0.979, 0.034, 0.022);
+  box(oak, 0, 0.309, 0.317, 1, 0.051, 0.267);
+  box(oak, 0, 0.522, -0.289, 0.891, 0.029, 0.121);
+  for (let j = 0; j < 8; j++) {
+    const x = j * 0.102 - 0.36;
+    draw('round', j % 3 ? teal : brass, x, 0.588, -0.273, 0.055, 0.116, 0.067);
+    draw('round', zinc, x, 0.666, -0.273, 0.023, 0.048, 0.03);
+  }
+  for (let j = -1; j <= 1; j++) {
+    const x = j * 0.31;
+    box(timber, x, 0.343, 0.315, 0.289, 0.021, 0.206);
+    for (const s of sides) box(oak, x, 0.381, 0.315 + s * 0.103, 0.294, 0.063, 0.017);
+    for (let i = -1; i <= 1; i++) {
+      const px = x + i * 0.084;
+      if (v === 0) {
+        draw('ring', i === 1 ? rust : zinc, px, 0.427, 0.321, 0.095, 0.152, 0.108, 0.41);
+        draw('round', iron, px, 0.43, 0.265, 0.041, 0.129, 0.042, 0, 0, 0.25);
+      } else if (v === 1) {
+        draw('round', [teal, linen, rust][i + 1], px, 0.424, 0.31, 0.079, 0.17, 0.103, half);
+        draw('round', soot, px, 0.424, 0.399, 0.039, 0.013, 0.046, half);
+      } else if (v === 2) {
+        draw('ball', linen, px, 0.434, 0.31, 0.103, 0.174, 0.144);
+        draw('round', timber, px, 0.501, 0.31, 0.062, 0.025, 0.073);
+        draw('ball', brass, px, 0.53, 0.31, 0.084, 0.056, 0.073);
+      } else {
+        draw('ball', zinc, px, 0.41, 0.315, 0.057, 0.062, 0.174);
+        draw('cone', teal, px, 0.409, 0.403, 0.061, 0.071, 0.047, -half);
+      }
+    }
+  }
+  draw('round', iron, 0.398, 0.646, 0.152, 0.075, 0.161, 0.085);
+  draw('glow', 0xffb94a, 0.398, 0.638, 0.155, 0.084, 0.101, 0.092);
+}
+
+export function roofRepairs(draw, v) {
+  for (const s of sides) {
+    for (let i = -2; i <= 2; i++) {
+      if ((i + v + 3) % 3 === 0 || (s < 0 && i < 0)) continue;
+      const x = i * 0.202,
+        color = [teal, 0x98603c, iron, 0x9ca39a, rust][(i + v + 2) % 5];
+      draw('box', color, x, 0.899, s * 0.265, 0.202, 0.019, 0.568, s * 0.314);
+      for (let j = -1; j <= 1; j++)
+        draw('box', color, x + j * 0.062, 0.913, s * 0.265, 0.012, 0.017, 0.572, s * 0.314);
+    }
+    draw('box', iron, 0, 0.785, s * 0.54, 1.05, 0.061, 0.024);
+  }
+  draw('box', rust, 0, 1.005, 0, 1.066, 0.04, 0.068);
+  draw('ring', soot, 0.279, 0.987, 0.177, 0.176, 0.241, 0.179, half + 0.314);
+  draw('box', oak, -0.157, 0.943, 0.244, 0.391, 0.038, 0.057, 0.314, 0.14);
+}

@@ -1,6 +1,7 @@
+import { fern, growth, arkSoil } from './ark-green.js';
 import { yardVehicle } from './ark-yard.js';
 import { succession } from './undergrowth.js';
-import { commons, wreck, salvage } from './ark.js';
+import { commons, wreck, salvage, market, roofRepairs } from './ark.js';
 import { facade, verge } from './habitat.js';
 import { terrainIndex } from './finish.js';
 import { layout, fitLandmark } from './scale.js';
@@ -141,6 +142,8 @@ function blendSoil(ctx, tiles, cols, rows, u) {
   ctx.putImageData(image,0,0);
 }
 
+const arkSurface = (s, cols, rows) => s?.camp && sceneOn(cols, rows) && !s.floor;
+
 function ground(view) {
   const { map, sector: s } = view.state,
     { cols, rows } = map;
@@ -167,6 +170,7 @@ function ground(view) {
       if (!s) continue;
       ctx.fillStyle = '#' + (palette[t] || '827052');
       ctx.fillRect(a, b, u, u);
+      if (arkSurface(s, cols, rows) && '.,;"Tjt'.includes(t)) arkSoil(ctx, x, y, u, t);
       if (t === 'Z' && s.below?.[i]) {
         ctx.fillStyle = '#' + (palette[s.below[i]] || '57483c');
         ctx.fillRect(a, b, u, u);
@@ -225,7 +229,7 @@ function ground(view) {
         for (const k of [0.2, 0.77]) ctx.fillRect(a + k * u, b, 1, u);
       }
     }
-  if (s) blendSoil(ctx,s.tiles,cols,rows,u);
+  if (s) blendSoil(ctx, s.tiles, cols, rows, u);
   const tex = new T.CanvasTexture(cv);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -418,10 +422,13 @@ export function buildLand(world) {
     const box = new T.Box3(new T.Vector3(x, 0, y), new T.Vector3(x + w, h, y + d));
     world.spotBoxes.push({ box, spot: { ...spot, footprint: { x, y, w, h: d } } });
   }
+  const ark = arkSurface(s, cols, rows);
   function fitted(id, x, z, w, d, v, vertical = false) {
     const fit = layout(kit, id, w, d, v, vertical);
     const draw = at(x + w / 2 + fit.dx, z + d / 2 + fit.dz, fit.sx, fit.sy, fit.sz, fit.angle, fit.dy);
-    prop(draw, id, v);
+    if (ark && id === 'stall') market(draw, v);
+    else prop(draw, id, v);
+    if (ark && (id === 'shack' || id === 'hut')) roofRepairs(draw, v);
     return { draw, fit };
   }
   function place(id, x, y, w = 1, d = 1, v = 0, top = []) {
@@ -469,7 +476,7 @@ export function buildLand(world) {
       });
   }
   campaignModels(s, cols, at, occupied, visible);
-  const ark = s.camp && sceneOn(cols, rows);
+  if (ark && !world.low) kit.shapes.fern ??= fern();
   if (ark) {
     for (const p of SCENE) if (pieceShown(p, s.tiles, cols)) place(...p);
     for (const [id, x, y, v] of DECOR) place(id, x, y, 1, 1, v);
@@ -510,7 +517,7 @@ export function buildLand(world) {
       );
       const spot = spec && view.spots.find((item) => item.id === 'a:' + spec.key);
       if (p.kind === 'bus' && ark) {
-        yardVehicle(at(x+w/2, z+d/2, w, 1.87, Math.min(2.24,w*.35)), true, p.variant);
+        yardVehicle(at(x + w / 2, z + d / 2, w, 1.87, Math.min(2.24, w * 0.35)), true, p.variant);
         hitbox(spot, x, z, w, d, 1.92);
         continue;
       }
@@ -586,17 +593,41 @@ export function buildLand(world) {
     if (!visible(x, y) || occupied.has(i) || t === '?' || t === 'Z') continue;
     const r = seed(x, y, 1),
       v = Math.floor(r * 5);
-    if (s.floors?.[s.floor]?.level >= 0 && !covered.has(i) && '.,;"jasrTt'.includes(t))
-      succession(at,s,x,y,cols,t,world.low);
+    if (s.floors?.[s.floor]?.level >= 0 && !covered.has(i) && '.,;"jasrTt'.includes(t)) {
+      const lush = ark && ',;"Tj'.includes(t) && growth(x + 0.5, y + 0.5) > 0.57;
+      if (lush && !world.low && r > 0.47) {
+        const scale = 0.62 + r * 0.53;
+        at(x + 0.2 + seed(x, y, 51) * 0.6, y + 0.2 + seed(x, y, 52) * 0.6, scale, 0.65 * scale, scale, 6 * r)(
+          'fern',
+          r > 0.78 ? 0x7d913f : 0x48642f,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+        );
+      }
+      if (!ark || lush || seed(x, y, 54) > 0.41) succession(at, s, x, y, cols, t, world.low);
+    }
     if (t === 'T' || t === 't') {
       if (s.camp && Math.hypot((x - arena.x) / 8, (y - arena.y) / 6) < 1) continue;
       const key = (x >> 4) + ',' + (y >> 4);
       if (!forest.has(key)) forest.set(key, { x: (x & ~15) + 8, z: (y & ~15) + 8, trees: [] });
-      const args = [x + .29 + seed(x,y,44)*.42, 0, y + .29 + seed(x,y,45)*.42, 0.8 + r * 0.42, 0.74 + r * 0.6, 0.8 + r * 0.42, r * 6];
+      const args = [
+        x + 0.29 + seed(x, y, 44) * 0.42,
+        0,
+        y + 0.29 + seed(x, y, 45) * 0.42,
+        0.8 + r * 0.42,
+        0.74 + r * 0.6,
+        0.8 + r * 0.42,
+        r * 6,
+      ];
       forest.get(key).trees.push({ args, v, dead: t === 't' });
       distant.at(...args);
       distant.put('cone', timber, 0, 0.81, 0, 0.29, 1.65, 0.3);
-      if (t === 'T') distant.put(world.low ? 'stone' : 'foliage', v % 2 ? moss : 0x546431, 0, 1.63, 0, 1.53, 1.84, 1.42);
+      if (t === 'T')
+        distant.put(world.low ? 'stone' : 'foliage', v % 2 ? moss : 0x546431, 0, 1.63, 0, 1.53, 1.84, 1.42);
       else distant.put('cone', timber, 0.176, 0.97, 0, 0.16, 0.84, 0.16, 0, 0, -0.8);
     } else if ('#BvhUXW'.includes(t)) {
       if (covered.has(i)) continue;
@@ -646,12 +677,29 @@ export function buildLand(world) {
       draw('box', timber, 0, 0.44, 0, 0.088, 0.88, 0.092);
       for (const h of [0.26, 0.656]) draw('box', iron, 0, h, 0, 1.02, 0.083, 0.045);
     } else if (t === 'c' && ark) {
-      const offsets = wreckOffsets(x, y, cols).filter(dx => !occupied.has(i+dx));
+      const offsets = wreckOffsets(x, y, cols).filter((dx) => !occupied.has(i + dx));
       const length = offsets.length;
-      yardVehicle(at(x+offsets[0]+length/2, y+.5, length, Math.min(.98,length*.61), 1), false, v);
+      yardVehicle(
+        at(x + offsets[0] + length / 2, y + 0.5, length, Math.min(0.98, length * 0.61), 1),
+        false,
+        v,
+      );
+    } else if (ark && ',;"'.includes(t)) {
+      // Leave breaks between clumps instead of marking every tile centre.
+      if (growth(x, y) > 0.43 && r > 0.46)
+        verge(
+          at(x + 0.12 + seed(x, y, 66) * 0.76, y + 0.12 + seed(x, y, 67) * 0.76, 1, 1, 1, r * 24),
+          t,
+          r,
+          s.env,
+        );
     } else if (tileModels[t]) {
       fitted(tileModels[t], x, y, 1, 1, v);
-    } else if ('.,;"jar'.includes(t) && r > (',;"j'.includes(t) ? (world.low ? .67 : .32) : (world.low ? .9 : .73)) && !covered.has(i)) {
+    } else if (
+      '.,;"jar'.includes(t) &&
+      r > (',;"j'.includes(t) ? (world.low ? 0.67 : 0.32) : world.low ? 0.9 : 0.73) &&
+      !covered.has(i)
+    ) {
       verge(
         at(x + 0.23 + seed(x, y, 3) * 0.51, y + 0.23 + seed(x, y, 4) * 0.51, 1, 1, 1, r * 24),
         t,

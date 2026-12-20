@@ -7,3 +7,19 @@ A primeira etapa cobre a superfície da Arca. A mata da Zona, as chapas oxidadas
 3. Distinguir as bancas pela mercadoria e pela lona. Variar as chapas das casas. Os objetos expostos são decoração das lojas, sem criar saques ou alterar o estoque.
 4. Misturar manchas de vegetação e terra, agrupar samambaias e preservar a leitura das bases das miniaturas.
 5. Validar a rotação, a seleção e o arraste, conferir o modo econômico e comparar as capturas com `ARK_REVIEW=1 node scripts/world3d-review.cjs`. Aguardar aprovação antes de estender a direção de arte à Zona ou ao subsolo.
+
+## Capturas do jogo
+
+Em cada par, a imagem da esquerda mostra a versão anterior e a da direita mostra a revisão.
+
+### Garagem
+![Garagem antes e depois](ark/yard.jpg)
+
+### Mercado do Rio
+![Bancas antes e depois](ark/market.jpg)
+
+### Moradias
+![Telhados antes e depois](ark/homes.jpg)
+
+### Miniaturas de teste junto à caixa d'água
+![Seis miniaturas com bases contornadas](ark/tokens.jpg)

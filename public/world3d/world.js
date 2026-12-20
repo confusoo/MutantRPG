@@ -364,6 +364,10 @@ export class World {
           : t.owner === s.me
             ? 0xfff5ce
             : t.color || 0xdfb46f;
+      if (s.sector?.camp && !s.sector.floor) {
+        draw('base', 0x211c18, 0, 0.006, 0, 1.046, 1, 1.046);
+        draw('base', 0x211c18, 0, 0.006, 0, 0.952, 1, 0.952);
+      }
       draw('base', ring, 0, 0.01, 0, 1, 1, 1);
       if (o?.glow) draw('base', 0xb7f875, 0, 0.02, 0, 1.12, 1, 1.12);
       a.at(
