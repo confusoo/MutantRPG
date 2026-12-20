@@ -129,7 +129,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   const gm = {
     want: false, open: false, ctx: null, mic: null, chain: null, out: null, tap: null,
     preset: 'monstro', tone: 1, to: '', talking: false, latch: false, monitor: false,
-    sens: Math.min(1, Math.max(0, +localStorage.getItem('vox-sens') || 0.5)), gateOn: localStorage.getItem('vox-gate') !== '0', gateOpen: false, hold: 0,
+    sens: Math.min(1, Math.max(0, +localStorage.getItem('vox-sens') || 0.5)), gateOn: localStorage.getItem('vox-gate') !== '0', gateOpen: false, hold: 0, ns: localStorage.getItem('vox-ns') !== '0',
     peers: new Map(), // socket id -> {pc, pid, gate, dest, relay}
     pcm: [], carry: { t: 0 }, timer: 0, meter: null,
   };
@@ -171,6 +171,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
       <div class="vox-meter"><i></i><b style="left:${Math.min(100, gateLevel(gm.sens) * 160)}%"></b></div>
       <button class="vox-talk${gm.talking ? ' on' : ''}" data-talk>${gm.talking ? 'Falando…' : 'Segure para falar'}</button>
       <div class="vox-opts">
+        <label><input type="checkbox" data-ns${gm.ns ? ' checked' : ''}> Supressor de ruído (teclado, ventilador, eco)</label>
         <label><input type="checkbox" data-gate${gm.gateOn ? ' checked' : ''}> Cortar ruído de fundo (só abre com voz)</label>
         <label><input type="checkbox" data-latch${gm.latch ? ' checked' : ''}> Travar (toque liga/desliga)</label>
         <label><input type="checkbox" data-mon${gm.monitor ? ' checked' : ''}> Ouvir minha voz (use fone)</label>
@@ -181,6 +182,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     box.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { gm.preset = b.dataset.p; rebuild(); render(); }));
     const sens = box.querySelector('[data-sens]');
     sens.oninput = () => { setSens(+sens.value); sens.nextElementSibling.textContent = Math.round(gm.sens * 100) + '%'; };
+    box.querySelector('[data-ns]').onchange = (e) => { gm.ns = e.target.checked; localStorage.setItem('vox-ns', gm.ns ? '1' : '0'); applyNs(); };
     box.querySelector('[data-gate]').onchange = (e) => { gm.gateOn = e.target.checked; localStorage.setItem('vox-gate', gm.gateOn ? '1' : '0'); };
     const tone = box.querySelector('[data-tone]');
     tone.oninput = () => { gm.tone = +tone.value; tone.nextElementSibling.textContent = Math.round(gm.tone * 100) + '%'; };
@@ -223,7 +225,7 @@ export function initVoice({ $, esc, socket, toast, getState }) {
     }
     await gm.ctx.resume();
     if (!gm.mic) {
-      gm.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false } });
+      gm.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: gm.ns, autoGainControl: false } });
     }
     gm.out = gain(gm.ctx, 0); // the talk gate
     gm.tap = new AudioWorkletNode(gm.ctx, 'pcm-tap', { numberOfOutputs: 1 });
@@ -250,18 +252,25 @@ export function initVoice({ $, esc, socket, toast, getState }) {
   function rebuild() {
     if (!gm.ctx || !gm.mic) return;
     gm.chain?.stop();
-    gm.pre?.disconnect(); gm.noise?.disconnect();
+    gm.hp?.disconnect(); gm.pre?.disconnect(); gm.noise?.disconnect();
     // mic -> sensitivity gain -> noise gate -> effect; the analyser listens before the gate
     const mic = gm.ctx.createMediaStreamSource(gm.mic);
+    gm.hp = filter(gm.ctx, 'highpass', gm.ns ? 100 : 10); // cuts rumble and wind
     gm.pre = gain(gm.ctx, sensGain(gm.sens));
     gm.noise = gain(gm.ctx, gm.gateOpen || !gm.gateOn ? 1 : 0);
     gm.an = gm.ctx.createAnalyser(); gm.an.fftSize = 512;
-    line(mic, gm.pre, gm.noise);
+    line(mic, gm.hp, gm.pre, gm.noise);
     gm.pre.connect(gm.an);
     const src = gain(gm.ctx, 1);
     gm.noise.connect(src);
     gm.chain = buildChain(gm.ctx, src, gm.preset, gm.tone);
     gm.chain.out.connect(gm.out);
+  }
+
+  // the browser's own noise suppression on the live mic, plus a low-cut filter
+  function applyNs() {
+    gm.mic?.getAudioTracks().forEach((t) => t.applyConstraints({ noiseSuppression: gm.ns, echoCancellation: true, autoGainControl: false }).catch(() => {}));
+    gm.hp?.frequency.setTargetAtTime(gm.ns ? 100 : 10, gm.ctx.currentTime, 0.02);
   }
 
   function setSens(v) {
