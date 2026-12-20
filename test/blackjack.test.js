@@ -112,6 +112,14 @@ test('El Tigre asks first, takes a stake, and pays double or keeps it', async ()
   assert.ok((await emit(pl, 'bj:bet', { items: stake.map((i) => i.id) })).ok);
   st = await sync(pl);
   assert.equal(st.bj.stake.length, 2);
+  const spectator = (await sync(gm)).bj;
+  assert.equal(spectator.watching, 'Vanja');
+  assert.deepEqual(spectator.p, st.bj.p);
+  assert.deepEqual(spectator.d, st.bj.d);
+  assert.equal(spectator.deck, undefined);
+  assert.equal(spectator.stake[0].id, undefined);
+  assert.ok((await emit(gm, 'bj:hit', {})).error);
+  assert.ok((await emit(gm, 'bj:stand', {})).error);
   if (st.bj.phase === 'play') { // (a natural on the deal settles at once)
     assert.equal(st.sheets[me.playerId].items.length, bag.length - 2, 'the stake leaves the bag');
     assert.deepEqual(st.bj.d[1], { hidden: true }, 'his second card stays face down');
@@ -271,4 +279,30 @@ test('resources go on the table too, and bullets make it best of three', async (
   assert.equal(st.bj, null);
   assert.equal(st.sheets[me.playerId].res.bullets, before - 3);
   gm.close(); pl.close();
+});
+
+test('El Tigre keeps one seat across concurrent taps and reconnects', async t => {
+  const gm = io(url), a = io(url), b = io(url);
+  t.after(() => [gm,a,b].forEach(s => s.close()));
+  const room = await emit(gm, 'room:create', { name: 'GM' });
+  await emit(gm, 'room:join', room);
+  const seats = await Promise.all([a,b].map((s,i) => emit(s,'room:join',{code:room.code,name:'Player '+i})));
+  await emit(gm,'map:settings',{fog:false});
+  await emit(gm,'token:add',{label:'Dealer',icon:'dealer',x:3,y:3});
+  await emit(a,'token:add',{x:2,y:3});
+  await emit(b,'token:add',{x:4,y:3});
+  const {id} = (await sync(gm)).tokens.find(t => t.icon === 'dealer');
+  const results = await Promise.all([a,b].map(s => emit(s,'talk:open',{id})));
+  assert.equal(results.filter(r => r.dealer).length,1);
+  const i = results.findIndex(r => r.dealer);
+  const active = [a,b][i], viewer = [a,b][1-i];
+  await emit(active,'bj:play',{yes:true});
+  const before = (await sync(viewer)).bj;
+  assert.equal(before.watching,'Player '+i);
+  active.disconnect();
+  active.connect();
+  await emit(active,'room:join',{...seats[i],code:room.code});
+  assert.equal((await sync(active)).bj.id,before.id);
+  await emit(active,'bj:leave',{});
+  assert.ok((await emit(viewer,'talk:open',{id})).dealer);
 });

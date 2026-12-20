@@ -175,7 +175,7 @@ export class World {
     this.prev = s;
     this.refresh = false;
     this.paint.sight(s);
-    const surfaceKey = [v.groundKey, s.map.cols, s.map.rows, v.g].join('|');
+    const surfaceKey = [v.groundKey, s.map.cols, s.map.rows, v.g, JSON.stringify(s.map.placement)].join('|');
     if (this.surface && (surfaceKey !== this.surfaceKey || this.bg !== v.bg)) {
       disposeLayer(this.surface);
       this.surface = null;

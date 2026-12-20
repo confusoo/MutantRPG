@@ -174,3 +174,12 @@ document.addEventListener('click', (e) => {
   const l = e.target.closest('[data-lang]')?.dataset.lang;
   if (l) setLang(l);
 });
+
+addPT({
+  'Adjust image': 'Ajustar imagem', 'Show grid lines': 'Mostrar linhas da grade',
+  'Map image': 'Imagem do mapa', 'Stretch to grid': 'Preencher a grade',
+  'Maintain aspect ratio': 'Manter proporções', 'Manual adjustment': 'Ajuste manual',
+  'Lock proportions': 'Travar proporções', 'Drag to move. Drag a corner to resize.': 'Arraste para mover. Arraste um canto para redimensionar.',
+  'Move tokens inside the new grid first.': 'Mova as peças para dentro da nova grade primeiro.',
+  'Invalid image placement.': 'Posição da imagem inválida.', Reset: 'Redefinir', Apply: 'Aplicar'
+});

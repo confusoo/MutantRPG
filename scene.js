@@ -3,7 +3,7 @@
 // tokens (Preso, vozes…), events on the map (roots, fire, rubble…) and weather.
 import { FOES, EFFECTS, EVENTS, WEATHER, ATTR_KEYS, natural, hide, DEFAULT_VOICES } from './public/scene-data.js';
 import { blankSheet } from './sheet.js';
-import { activeSector, tokenOnMap, currentLevel } from './sectors.js';
+import { activeSector, tokenOnMap, currentLevel, lighting, viewLevel, fogOf } from './sectors.js';
 import { effective, campGround, fits, blockedBy } from './sector-rules.js';
 
 const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.trunc(Number(v) || 0)));
@@ -260,8 +260,8 @@ export function sceneView(room, p, light) {
   const seen = (ev) => {
     if (p.isGM) return true;
     if (ev.hidden) return false;
-    if (!light && !room.map.fog) return true;
-    const cells = light || room.map.revealed;
+    if (!light && !lighting(room, viewLevel(room, p)).fog) return true;
+    const cells = light || fogOf(room, activeSector(room), viewLevel(room, p));
     for (let x = ev.x; x < ev.x + ev.w; x++) for (let y = ev.y; y < ev.y + ev.h; y++) if (cells[x + ',' + y]) return true;
     return false;
   };

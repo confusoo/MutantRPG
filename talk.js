@@ -102,6 +102,22 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
   const log = (room, p, npc, text, args = {}) =>
     addLog(room, { type: 'system', text, args: { name: p.name, npc: npc.label, ...args } });
 
+  on('npc:action', { gm: true }, (room, _p, { id, action, target }) => {
+    const npc = room.tokens[id];
+    if (!isNpc(npc) || !tokenOnMap(room, npc) || room.table.fight) return { error: 'NPC indisponível.' };
+    if (action === 'fight') {
+      const player = room.tokens[target];
+      if (!player?.owner) return { error: 'Escolha um mutante.' };
+      const duel = prepareDuel(room, player, npc);
+      if (duel.error) return duel;
+      addLog(room, { type: 'system', text: duel.start() });
+      room.talks = {};
+    } else if (action === 'run' || action === 'vanish') {
+      depart(room, npc, action);
+    } else return { error: 'Ação inválida.' };
+    broadcast(room);
+  });
+
   // the player tapped an NPC on the map
   on('talk:open', {}, (room, p, { id }) => {
     const npc = room.tokens[id];
@@ -114,7 +130,7 @@ export function registerTalk(on, { broadcast, addLog, giveLoot, tokenVisible, bl
     if (isDealer(npc) && !npc.talk) {
       if (!room.table?.tiger) return { error: 'El Tigre desativado.' };
       if (room.bj?.[p.id]) return { ok: true };
-      blackjack.ask(room, p.id, npc);
+      if (blackjack.ask(room, p.id, npc) === false) return { error: 'Table occupied.' };
       broadcast(room);
       return { ok: true, dealer: true };
     }

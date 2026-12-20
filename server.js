@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { newRoll, pushRoll } from './dice.js';
 import { blankSheet, sanitizeSheet } from './sheet.js';
 import { createAuth } from './auth.js';
-import { ensureSectors, activeSector, tokenOnMap, currentLevel, currentLight, tokenVisible, sectorView, sectorMove, registerSectorHandlers, viewLevel, tokLevel, fogOf } from './sectors.js';
+import { ensureSectors, activeSector, tokenOnMap, currentLevel, currentLight, tokenVisible, sectorView, sectorMove, registerSectorHandlers, viewLevel, tokLevel, fogOf, lighting } from './sectors.js';
 import { blockedBy } from './sector-rules.js';
 import { createItemHelpers, lootState } from './items-server.js';
 import { createStore } from './store.js';
@@ -138,6 +138,8 @@ function addLog(room, entry) {
 }
 
 // sockets currently connected, per room
+const seatGraceMs = Math.max(1000, Number(process.env.BLACKJACK_GRACE_MS) || 60000);
+const seatTimers = new WeakMap();
 const live = new Map(); // code -> Set<socket>
 function onlineIds(code) {
   const ids = new Set();
@@ -215,8 +217,16 @@ function view(room, p, socket) {
   }
   const online = onlineIds(room.code);
   const { bg, classic, ...map } = room.map;
+  Object.assign(map, lighting(room, level));
+  if (p.isGM && map.dynamicLight) {
+    map.preview = {};
+    const owners = new Set(Object.values(room.tokens).filter(t => t.owner && tokenOnMap(room,t,level)).map(t => t.owner));
+    for (const id of owners) {
+      const player = room.players[id];
+      if (player && viewLevel(room, player) === level) Object.assign(map.preview, currentLight(room, player));
+    }
+  }
   if (light) {
-    map.fog = true;
     map.revealed = light;
   } else if (room.map.sectorId) map.revealed = fogOf(room, activeSector(room), level);
   return {
@@ -576,6 +586,7 @@ io.on('connection', (socket) => {
     if (socket.data.code) {
       leaveCall(socket);
       live.get(socket.data.code)?.delete(socket);
+      checkSeat(rooms[socket.data.code], socket.data.pid);
       socket.leave(socket.data.code);
     }
     // a new seat starts without a terrain copy; the cache opt-in stays
@@ -583,16 +594,33 @@ io.on('connection', (socket) => {
     socket.join(code);
     if (!live.has(code)) live.set(code, new Set());
     live.get(code).add(socket);
+    for (const pid of Object.keys(room.bj || {})) checkSeat(room, pid);
     cb?.({ ok: true, code, playerId: p.id, key: p.key });
     if (room.map.bg) socket.emit('map:bg', { dataUrl: room.map.bg, version: room.map.bgVersion });
     broadcast(room);
   });
+
+  function checkSeat(room, pid) {
+    const hand = room?.bj?.[pid];
+    if (!hand) return;
+    if (onlineIds(room.code).has(pid)) {
+      clearTimeout(seatTimers.get(hand));
+      seatTimers.delete(hand);
+    } else if (!seatTimers.has(hand)) {
+      const timer = setTimeout(() => {
+        seatTimers.delete(hand);
+        if (room.bj?.[pid] === hand && !onlineIds(room.code).has(pid)) blackjack.leave(room, { id: pid });
+      }, seatGraceMs);
+      seatTimers.set(hand, timer.unref());
+    }
+  }
 
   socket.on('disconnect', () => {
     const set = live.get(socket.data.code);
     if (!set) return;
     set.delete(socket);
     const room = rooms[socket.data.code];
+    checkSeat(room, socket.data.pid);
     if (room) broadcast(room);
   });
 
@@ -662,6 +690,16 @@ io.on('connection', (socket) => {
   });
 
   // ----- sheets -----
+  on('sheet:mutations', {}, (room, p, { playerId, mutations, previous }) => {
+    const sheet = room.sheets[playerId], m = room.table;
+    if (!sheet || (!p.isGM && (playerId !== p.id || (m.book && (m.started || m.ended || m.fight)))) || m.jobs[playerId])
+      return { error: 'Edição indisponível.' };
+    if (sheet.mutations !== previous || typeof mutations !== 'string' || mutations.length > 2000)
+      return { error: 'Confira a ficha e tente novamente.' };
+    sheet.mutations = mutations.trim();
+    broadcast(room);
+  });
+
   on('sheet:update', {}, (room, p, { playerId, sheet, seq }) => {
     if (!room.sheets[playerId]) return { error: 'No such sheet.' };
     if (playerId !== p.id && !p.isGM) return { error: 'Not your sheet.' };
@@ -965,15 +1003,14 @@ io.on('connection', (socket) => {
   const journey = registerJourney(on, { broadcast, addLog, uid, sectors, online: (room, pid) => [...(live.get(room.code) || [])].some((s) => s.data.pid === pid) });
 
   // ----- map -----
-  on('map:bg', { gm: true }, (room, _p, { dataUrl, width, height }) => {
+  on('map:bg', { gm: true }, (room, _p, { dataUrl }) => {
+    if (dataUrl !== null && !isImage(dataUrl)) return { error: 'Image too big or not an image.' };
     if (dataUrl !== null && room.map.sectorId) sectors.switchTo(room, null, { gather: false });
     if (dataUrl === null) {
       room.map.bg = null;
     } else {
-      if (!isImage(dataUrl)) return { error: 'Image too big or not an image.' };
       room.map.bg = dataUrl;
-      room.map.cols = int(Math.ceil(width / room.map.grid), 4, 120);
-      room.map.rows = int(Math.ceil(height / room.map.grid), 4, 120);
+      room.map.placement = { mode: 'stretch' };
     }
     room.map.bgVersion++;
     io.to(room.code).emit('map:bg', { dataUrl: room.map.bg, version: room.map.bgVersion });
@@ -986,14 +1023,27 @@ io.on('connection', (socket) => {
       return { error: 'Modo de iluminação inválido.' };
     if (s.lightRadius !== undefined && (!Number.isInteger(s.lightRadius) || s.lightRadius < 1 || s.lightRadius > 30))
       return { error: 'Escolha um alcance de 1 a 30 casas.' };
-    if (s.arkNight !== undefined) room.map.arkNight = s.arkNight;
-    if (s.dynamicLight !== undefined) room.map.dynamicLight = s.dynamicLight;
-    if (s.lightRadius !== undefined) room.map.lightRadius = s.lightRadius;
+    const sector = activeSector(room);
+    if (!sector) {
+      const cols = int(s.cols ?? room.map.cols, 4, 120), rows = int(s.rows ?? room.map.rows, 4, 120);
+      const outside = Object.values(room.tokens).filter(t => tokenOnMap(room,t) && (t.x+t.size > cols || t.y+t.size > rows));
+      if ((s.cols !== undefined || s.rows !== undefined) && outside.length)
+        return { error: 'Move tokens inside the new grid first.' };
+      if (s.placement !== undefined) {
+        const { mode, x, y, w, h } = s.placement || {};
+        if (!['stretch','contain','manual'].includes(mode) || (mode === 'manual' &&
+          (![x,y,w,h].every(n => Number.isFinite(n) && Math.abs(n) <= 100) || w <= 0 || h <= 0)))
+          return { error: 'Invalid image placement.' };
+        room.map.placement = mode === 'manual' ? { mode, x, y, w, h } : { mode };
+      }
+      Object.assign(room.map, { cols, rows });
+      if (typeof s.showGrid === 'boolean') room.map.showGrid = s.showGrid;
+    }
+    const floor = sector?.floors?.[sector.floor];
+    const settings = floor ? (floor.lighting ||= {}) : room.map;
+    for (const key of ['arkNight','dynamicLight','lightRadius','fog'])
+      if (s[key] !== undefined) settings[key] = key === 'fog' ? !!s[key] : s[key];
     if (s.grid !== undefined) room.map.grid = int(s.grid, 20, 300);
-    // a sector's size comes from its tiles
-    if (s.cols !== undefined && !room.map.sectorId) room.map.cols = int(s.cols, 4, 120);
-    if (s.rows !== undefined && !room.map.sectorId) room.map.rows = int(s.rows, 4, 120);
-    if (s.fog !== undefined) room.map.fog = !!s.fog;
     broadcast(room);
   });
 
@@ -1039,6 +1089,7 @@ io.on('connection', (socket) => {
     for (const v of Object.values(table.requests)) v.help = v.help.filter((id) => id !== playerId);
     for (const t of Object.values(room.tokens)) if (t.handler === playerId) delete room.tokens[t.id];
     for (const s of live.get(room.code) || []) if (s.data.pid === playerId) leaveCall(s);
+    if (room.bj) delete room.bj[playerId];
     delete room.players[playerId];
     delete room.sheets[playerId];
     for (const t of Object.values(room.tokens)) if (t.owner === playerId) t.owner = null;

@@ -106,14 +106,22 @@ function settle(g) {
   return g;
 }
 
-// what one player is allowed to see of their own game
+// Spectators receive the same visible cards, plus public item names only.
 export function bjView(room, p) {
-  const g = room.bj?.[p.id];
+  const pid = Object.keys(room.bj || {})[0];
+  const g = room.bj?.[pid];
+  const watching = pid !== p.id;
+  if (watching && g?.phase === 'ask') return null;
   if (!g) return null;
   const d = room.tokens[g.dealer];
   const rules = d ? dealerRules(d) : { prize: null };
-  const left = d ? handsLeft(d, p.id) : 0;
+  const left = d ? handsLeft(d, pid) : 0;
   const base = { id: g.id, dealer: g.dealer, phase: g.phase, prize: rules.prize, left: left === Infinity ? null : left, stake: g.stake || [], stakeRes: g.stakeRes || {}, won: g.won || [], wonRes: g.wonRes || {}, bo3: g.bo3 || null, match: g.match || null };
+  if (watching) {
+    base.watching = room.players[pid]?.name || '?';
+    for (const key of ['stake', 'won']) base[key] = base[key].map(({ name, pt }) => ({ name, pt }));
+  }
+  base.action = g.action;
   if (g.phase === 'ask' || g.phase === 'bet') return { ...base, p: [], d: [], pv: 0, dv: 0, result: null };
   const hide = g.phase === 'play';
   return {
@@ -133,6 +141,7 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
   // walking up to him: he asks first, and deals only once a stake is on the table
   function ask(room, pid, dealer) {
     room.bj ||= {};
+    if (Object.keys(room.bj).length) return false;
     room.bj[pid] = { id: uid(), dealer: dealer.id, phase: 'ask', stake: [] };
   }
 
@@ -179,11 +188,13 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     log(room, '🃏 El Tigre pays {name}: {items}.', pid, { items: stakeText(g.won, g.wonRes) });
   }
 
-  const mine = (room, p) => room.bj?.[p.id] || null;
+  // Older saves can have several hands. Resume them one at a time.
+  const mine = (room, p) => Object.keys(room.bj || {})[0] === p.id ? room.bj[p.id] : null;
 
   on('bj:hit', {}, (room, p) => {
     const g = mine(room, p);
     if (!g || g.phase !== 'play') return { error: 'No hand to play.' };
+    g.action = 'Hit';
     hit(g);
     finish(room, p.id);
     broadcast(room);
@@ -191,6 +202,7 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
   on('bj:stand', {}, (room, p) => {
     const g = mine(room, p);
     if (!g || g.phase !== 'play') return { error: 'No hand to play.' };
+    g.action = 'Stand';
     stand(g);
     finish(room, p.id);
     broadcast(room);
@@ -199,7 +211,7 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
   on('bj:again', {}, (room, p) => {
     const g = mine(room, p);
     if (!g || (g.result !== 'push' && g.phase !== 'next')) return { error: 'No hand to play.' };
-    Object.assign(g, deal(), { id: uid(), logged: null });
+    Object.assign(g, deal(), { id: uid(), logged: null, action: null });
     if (g.bo3) { g.bo3.counted = false; g.bo3.round++; }
     finish(room, p.id);
     broadcast(room);
@@ -245,8 +257,8 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     broadcast(room);
   });
   // stand up: walking away mid-hand loses it (and the stake)
-  on('bj:leave', {}, (room, p) => {
-    const g = mine(room, p);
+  function leave(room, p) {
+    const g = room.bj?.[p.id];
     if (!g) return;
     if (g.phase === 'play' || g.phase === 'next') {
       g.phase = 'done'; g.result = 'lose';
@@ -255,7 +267,8 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     }
     delete room.bj[p.id];
     broadcast(room);
-  });
+  }
+  on('bj:leave', {}, leave);
   // GM: the prize he offers and how many hands each player gets
   on('bj:config', { gm: true }, (room, _p, { id, prize, limit }) => {
     const d = room.tokens[id];
@@ -276,5 +289,5 @@ export function registerBlackjack(on, { broadcast, addLog, uid, giveLoot }) {
     broadcast(room);
   });
 
-  return { ask };
+  return { ask, leave };
 }

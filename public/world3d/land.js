@@ -1,3 +1,4 @@
+import { drawBackground } from '../background.js';
 import { station, plant, plantRoof, pipeline, stationMask, stationLevel } from './station.js';
 import { fern, growth, arkSoil } from './ark-green.js';
 import { yardVehicle } from './ark-yard.js';
@@ -149,14 +150,14 @@ function ground(view) {
   const { map, sector: s } = view.state,
     { cols, rows } = map;
   const cv = document.createElement('canvas'),
-    u = Math.max(1, Math.min(16, Math.floor(4096 / Math.max(cols, rows))));
+    u = Math.max(1, Math.min(!s && view.bg ? 96 : 16, Math.floor(4096 / Math.max(cols, rows))));
   cv.width = cols * u;
   cv.height = rows * u;
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#25211d';
   ctx.fillRect(0, 0, cv.width, cv.height);
   if (!s && view.bg)
-    ctx.drawImage(view.bg, 0, 0, (view.bg.width * u) / view.g, (view.bg.height * u) / view.g);
+    drawBackground(ctx, view.bg, map.placement, cv.width, cv.height);
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < cols; x++) {
       const i = y * cols + x,

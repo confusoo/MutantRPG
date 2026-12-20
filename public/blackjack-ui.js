@@ -6,6 +6,8 @@ import { t, addPT, onLang, getLang } from './i18n.js';
 import { GEAR, ARTIFACTS, SCRAP } from '/shared/items.js';
 
 addPT({
+  'Back to map': 'Voltar ao mapa', 'Watch Blackjack': 'Assistir ao vinte-e-um',
+  'Watching': 'Assistindo', 'Choosing a bet': 'Escolhendo a aposta', 'Table occupied.': 'Mesa ocupada.',
   'El Tigre (blackjack)': 'El Tigre (vinte-e-um)', You: 'Você',
   Hit: 'Pedir carta', Stand: 'Parar', 'Stand up (lose the hand)': 'Levantar (perde a mão)', 'Stand up': 'Levantar da mesa',
   'Deal again': 'Nova mão', 'Pick your prize': 'Escolha seu prêmio',
@@ -114,6 +116,15 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
   document.body.appendChild(el);
   const q = (s) => el.querySelector(s);
 
+  const watch = document.createElement('button');
+  watch.className = 'btn bj-watch';
+  watch.hidden = true;
+  document.body.append(watch);
+  watch.onclick = () => {
+    const minimized = el.classList.toggle('minimized');
+    watch.textContent = t(minimized ? 'Watch Blackjack' : 'Back to map');
+  };
+
   let shown = null; // what the screen shows now: { id, p, d, hole }
   let latest = null;
   let chain = Promise.resolve();
@@ -136,7 +147,7 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
 
   function scores(bj) {
     q('.bj-score.red small').textContent = t('El Tigre');
-    q('.bj-score.blue small').textContent = t('You');
+    q('.bj-score.blue small').textContent = bj.watching || t('You');
     q('[data-v=d]').textContent = shown?.d ? (bj.d.slice(0, shown.d).some((c) => c.hidden) ? `${bj.dv}+?` : bj.dv) : 0;
     q('[data-v=p]').textContent = shown?.p ? bj.pv : 0;
   }
@@ -186,6 +197,16 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
   }
   function actions(bj) {
     const a = q('.bj-actions');
+    if (bj.watching) {
+      const list = (items, res) => [...items.map(nm), ...resList(res)].join(', ');
+      const stake = list(bj.stake, bj.stakeRes);
+      const award = list(bj.won, bj.wonRes);
+      const label = bj.phase === 'bet' ? t('Choosing a bet') : [t('Bet') + ' · ' + stake, bj.action && t(bj.action),
+        bj.bo3 && bj.bo3.p + ' × ' + bj.bo3.d, award && '+ ' + award].filter(Boolean).join(' · ');
+      a.innerHTML = '<p class="bj-pick"></p>';
+      a.firstChild.textContent = t('Watching') + ' ' + bj.watching + ' · ' + label;
+      return;
+    }
     if (bj.phase === 'ask') {
       a.innerHTML = offer(bj) + (bj.left === 0 ? `<button class="bj-btn red" data-bj="leave">${t('Stand up')}</button>`
         : `<button class="bj-btn blue" data-bj="yes">${t('Play')}</button><button class="bj-btn red" data-bj="no">${t('Not now')}</button>`);
@@ -228,7 +249,7 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
 
   async function step(bj) {
     if (bj.phase === 'ask' || bj.phase === 'bet') {
-      if (!shown) {
+      if (!shown || shown.id !== bj.id) {
         shown = { id: bj.id, p: 0, d: 0, hole: false, phase: bj.phase };
         el.querySelectorAll('.bj-row').forEach((r) => (r.innerHTML = ''));
         q('.bj-banner').classList.add('hidden');
@@ -282,7 +303,7 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
     } else if (!shown.ended) {
       shown.ended = true;
       const b = q('.bj-banner');
-      b.textContent = t(BANNER[bj.result]);
+      b.textContent = bj.watching && bj.result === 'win' ? bj.watching + ' ✓' : t(BANNER[bj.result]);
       b.className = `bj-banner ${bj.result === 'win' || bj.result === 'blackjack' ? 'good' : bj.result === 'push' ? 'meh' : 'bad'}`;
       chime(bj.result === 'win' || bj.result === 'blackjack');
       say(bj.phase === 'next' ? (bj.result === 'win' || bj.result === 'blackjack' ? "That one's yours. Don't get used to it." : "That one's mine. Next.") : LINES[bj.result]);
@@ -307,6 +328,10 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
 
   function update(state) {
     const bj = state?.bj || null;
+    if (bj && JSON.stringify(bj) === JSON.stringify(latest) && bj.phase !== 'bet') return;
+    watch.hidden = !bj?.watching;
+    if (!bj?.watching || !latest?.watching) el.classList.remove('minimized');
+    watch.textContent = t(el.classList.contains('minimized') ? 'Watch Blackjack' : 'Back to map');
     latest = bj;
     if (bj && !open) show();
     chain = chain.then(async () => {
@@ -318,6 +343,7 @@ export function initBlackjack({ $, send, toast, getState, catalog }) {
   }
 
   el.addEventListener('click', async (e) => {
+    if (!latest || latest.watching) return;
     const chip = e.target.closest('[data-stake]');
     if (chip) {
       const id = chip.dataset.stake;

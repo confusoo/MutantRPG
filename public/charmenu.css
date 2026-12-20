@@ -521,3 +521,15 @@
   .cm-tabs button svg { width:16px; }
   .cm-tabs button.on span { font-size:10px; }
 }
+
+.token-actions:not([hidden]) {
+  position: fixed; z-index: 90; display: grid; gap: 4px; padding: 6px;
+  max-width: 90vw; max-height: 65vh; overflow: auto; background: #211e19;
+  color: #fff3d4; border: 1px solid #ab9468; border-radius: 6px; box-shadow: 0 5px 16px #0009;
+}
+.token-actions .btn { text-align: left; min-height: 36px; }
+.cm-edit-mut { display: grid; gap: 6px; margin-bottom: 12px; }
+.cm-edit-mut textarea { width: 100%; min-height: 70px; }
+.map-adjust { background: #211e19; color: #fff3d4; border: 1px solid #ab9468; max-width: 95vw; }
+.map-adjust::backdrop { background: #000a; }
+.map-adjust canvas { display: block; margin: 14px auto; touch-action: none; cursor: move; outline: 1px solid #ab9468; }

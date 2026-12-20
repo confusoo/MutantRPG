@@ -1,3 +1,4 @@
+import { drawBackground } from './background.js';
 import { controls, upright, viewport } from './world3d/controls.js';
 import { around, fitArea } from './world3d/projection.js';
 import { volumeCamera } from './volume.js';
@@ -188,17 +189,14 @@ export class MapView {
       this.detailsRef = sec?.details;
     }
     const key = sec ? `${sec.id}:${state.map.cols}x${state.map.rows}:${sec.tiles}:${sec.below || ''}:${this.detailsRev}` : '';
-    // night: the Ark's ground, or any other map's surface and upper floors
-    // (an underground floor is dark by day and by night alike)
     const level = sec?.floors?.[sec.floor]?.level ?? 0;
     const ownToken = !state.isGM && state.tokens.find(t => t.owner===state.me);
     const houses = !state.isGM && level===0 ? sec?.buildings : null;
     const litRoom = ownToken && interiorAt(houses,ownToken.x+.5,ownToken.y+.5);
-    const nightHere = sec && (campGround(sec) || (!sec.camp && level >= 0));
-    if (!nightHere || !state.map.arkNight) this.night = null;
+    if (!sec || !state.map.arkNight) this.night = null;
     else {
       const walls = JSON.stringify(sec.walls || {});
-      if (!this.night || key !== this.groundKey || walls !== this.nightWalls || this.litRoom !== litRoom?.id) {
+      if (floorChange || !this.night || key !== this.groundKey || walls !== this.nightWalls || this.litRoom !== litRoom?.id) {
         this.litRoom = litRoom?.id;
         const { cols, rows } = state.map;
         const camp = campGround(sec);
@@ -235,6 +233,7 @@ export class MapView {
       if (!light || prevSector !== sec?.id) this.focusPending = !!sec && !state.isGM;
     }
     if ((floorChange || lightStarted) && !state.isGM) this.focusPending = true;
+    if (!sec && prevState && ['cols','rows','grid'].some(k => state.map[k] !== prevState.map[k])) this.fit();
     if (!this.fitted && this.c.clientWidth) { this.fit(); this.fitted = true; }
     const eye = !state.isGM && state.tokens.find(t => t.owner === state.me);
     const position = eye && [eye.id, eye.x, eye.y].join(':');
@@ -411,9 +410,10 @@ export class MapView {
   }
 
   setBg(dataUrl) {
+    this.bgSource = dataUrl;
     if (!dataUrl) { this.bg = null; this.dirty = true; return; }
     const img = new Image();
-    img.onload = () => { this.bg = img; this.fit(); };
+    img.onload = () => { if (dataUrl !== this.bgSource) return; this.bg = img; this.fit(); };
     img.src = dataUrl;
   }
 
@@ -942,7 +942,7 @@ export class MapView {
         // the place's own light: a swamp is dark, grey-green and misty (mood.js)
         ctx.imageSmoothingEnabled = true;
         if (this.mood && drawMood(ctx, this.mood, g, this.reducedMotion.matches ? 0 : performance.now(), view, map.cols, map.rows, !!this.night)) this.animSeen = this.animSeen || 1;
-      } else if (this.bg) ctx.drawImage(this.bg, 0, 0);
+      } else if (this.bg) drawBackground(ctx, this.bg, map.placement, W, H);
       else {
         ctx.fillStyle = '#2a241b';
         ctx.fillRect(0, 0, W, H);
@@ -1013,9 +1013,13 @@ export class MapView {
       }
     }
 
+    if (!this.state.sector && map.arkNight) {
+      ctx.fillStyle = 'rgba(5,12,35,.54)';
+      ctx.fillRect(0,0,W,H);
+    }
     // grid
     const editing = isGM && ['wall','paint','item','break','hide','reveal'].includes(this.tool);
-    if (!this.world) {
+    if (this.state.sector ? !this.world : map.showGrid !== false) {
       const showGrid = !this.ground || isGM || this.drag?.type === "token" || this.state.table?.fight || this.tactics?.moving;
       const alpha = gridAlpha(editing, this.drag?.type === 'token', this.state.table?.fight?.active);
       ctx.strokeStyle = !showGrid ? 'transparent' : this.night ? `rgba(232,220,196,${alpha})` : this.ground ? 'rgba(232,220,196,0.08)' : 'rgba(232,220,196,0.16)';
@@ -1042,13 +1046,15 @@ export class MapView {
     const eye = eyes.length === 1 ? eyes[0] : null;
     const eyeAt = eye && (this.glidePos(eye.id,clock) || eye);
     let mask;
-    if (light || (!map.dynamicLight && map.fog)) {
+    if (light || map.fog || map.preview) {
       ctx.save();
       // fog: one pixel per cell, scaled up smoothly so the edge of what is seen fades out.
       // dynamic sight: a finer, blurred mask so the lit area has a soft, round rim.
       ctx.imageSmoothingEnabled = true;
-      if (!light) ctx.drawImage(this.fogImage(map, isGM), 0, 0, W, H);
-      else {
+      if (!light) {
+        if (map.preview && !map.fog) ctx.globalAlpha = .64;
+        ctx.drawImage(this.fogImage(map, isGM), 0, 0, W, H);
+      } else {
         // the open camp has no one-cell corridors to lose, so it gets a wider blur:
         // the shadows behind tents and trees come out round instead of boxy
         const m = mask = this.sightImage(map, dark, this.state.sector?.camp ? 3 : 2);
@@ -1377,7 +1383,9 @@ export class MapView {
     const [none, dim] = isGM ? [175, 80] : [255, 170];
     for (let y = 0; y < rows; y++)
       for (let x = 0; x < cols; x++) {
-        const v = revealed[`${x},${y}`], i = (y * cols + x) * 4;
+        const cell = x + ',' + y;
+        const v = map.preview ? map.preview[cell] || (map.fog && revealed[cell] ? .5 : 0) : revealed[cell];
+        const i = (y * cols + x) * 4;
         img.data[i] = 13; img.data[i + 1] = 11; img.data[i + 2] = 8;
         img.data[i + 3] = !v ? none : v < 1 ? dim : 0;
       }

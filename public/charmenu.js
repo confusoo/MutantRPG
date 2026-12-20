@@ -507,6 +507,22 @@ export function initCharMenu({ $, esc: e, send, toast, getState, items, showTab,
     const scroll = body.scrollTop;
     root.dataset.tab = tab;
     body.innerHTML = tab === 'inv' ? inventory() : tab === 'tree' ? tree() : tab === 'mut' ? mutationsTab() : tab === 'rest' ? recovery() : tab === 'craft' ? craft() : sheetTabHtml();
+    if (tab === 'mut' && canEdit() && (st.isGM || !book() || !(st.table.started || st.table.ended || fight()))) {
+      const editor = document.createElement('div');
+      editor.className = 'cm-edit-mut';
+      editor.innerHTML = `<label>Mutações · uma por linha<textarea maxlength="2000">${e(s.mutations)}</textarea></label>
+        <select><option value="">+ Adicionar mutação</option>${mutations.map(([name]) => `<option>${e(name)}</option>`).join('')}</select>
+        <button class="btn">Salvar mutações</button>`;
+      const field = editor.querySelector('textarea');
+      editor.querySelector('select').onchange = ({target}) => {
+        field.value = [...new Set([...split(field.value), target.value])].join('\n');
+        target.value = '';
+      };
+      editor.querySelector('button').onclick = () => send('sheet:mutations', {
+        playerId: owner, previous: s.mutations, mutations: field.value
+      });
+      body.prepend(editor);
+    }
     body.scrollTop = force ? 0 : scroll;
     if (tab === 'inv') startSpin();
     else stopSpin();

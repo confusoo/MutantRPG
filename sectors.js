@@ -1234,12 +1234,25 @@ export const sameFloor = (room, a, b) => {
   return !s || tokLevel(s, a) === tokLevel(s, b);
 };
 
+// A GM can inspect a different floor from the one a player occupies.
+export function lighting(room, level) {
+  const sector = activeSector(room);
+  const floor = sector?.floors?.find(f => f.level === level);
+  const { fog, dynamicLight, lightRadius, arkNight } = room.map;
+  // Unconfigured floors inherit the surface sight radius and mode.
+  const surface = sector?.floors?.find(f => f.level === 0)?.lighting;
+  return { fog, arkNight, dynamicLight: surface?.dynamicLight ?? dynamicLight,
+    lightRadius: surface?.lightRadius ?? lightRadius, ...floor?.lighting };
+}
+
 // Rebuild the footprint from the current character positions. Never merge it
 // into the room's persistent exploration, even on a map with fog turned off.
 export function currentLight(room, player) {
-  if (player.isGM || !room.map.dynamicLight) return null;
-  const { cols, rows, lightRadius = 5 } = room.map;
+  if (player.isGM) return null;
   const level = viewLevel(room, player);
+  const { dynamicLight, lightRadius = 5 } = lighting(room, level);
+  if (!dynamicLight) return null;
+  const { cols, rows } = room.map;
   const sector = layer(activeSector(room), level);
   const tiles = sector ? effective(sector.tiles, cols, sector.walls, campGround(sector)) : '';
   const owners = sightObjects(sector);
@@ -1394,7 +1407,7 @@ export function sectorView(room, p, light = currentLight(room, p)) {
       // explored squares, or (with dynamic sight, which keeps no fog) the ones in sight
       const fog = p.isGM ? null : fogOf(room, live, level);
       const seen = p.isGM ? null : { ...(fog || {}), ...(light || {}) };
-      if (seen && !light && !room.map.fog) for (const l of live.links) for (const e of [l.a, l.b]) seen[e.x + ',' + e.y] = 1;
+      if (seen && !light && !lighting(room, level).fog) for (const l of live.links) for (const e of [l.a, l.b]) seen[e.x + ',' + e.y] = 1;
       const name = (lv) => s.floors.find((f) => f.level === lv)?.name || '';
       out.sector.doors = live.links.flatMap((l) => [[l.a, l.b], [l.b, l.a]].filter(([e]) => e.level === level && (!seen || seen[e.x + ',' + e.y])).map(([e, t]) => ({ id: l.id, x: e.x, y: e.y, name: l.name || '', to: name(t.level), level: t.level, tx: t.x, ty: t.y })));
       if (!p.isGM) for (const d of out.sector.doors) { delete d.tx; delete d.ty; }
@@ -1410,14 +1423,14 @@ export function sectorView(room, p, light = currentLight(room, p)) {
       // Do not send unexplored floors or GM annotations to the player.
       out.sector.floors = [out.sector.floors[s.floor]];
       out.sector.floor = 0;
-      out.sector.labels = (s.labels || []).filter(l => !l.secret && (light || !room.map.fog || room.map.revealed[l.x+','+l.y] === 1));
+      out.sector.labels = (s.labels || []).filter(l => !l.secret && (light || !lighting(room, level).fog || room.map.revealed[l.x+','+l.y] === 1));
     }
     // in the other places, the names of what the players have already seen
     if (s.env !== 'arca' && !p.isGM)
-      out.sector.labels = (s.labels || []).filter(l => !l.secret && (light ? light[l.x+','+l.y] === 1 : !room.map.fog || fogOf(room, live, level)[l.x+','+l.y] === 1));
+      out.sector.labels = (s.labels || []).filter(l => !l.secret && (light ? light[l.x+','+l.y] === 1 : !lighting(room, level).fog || fogOf(room, live, level)[l.x+','+l.y] === 1));
     if (out.sector.camp) {
       // Keep old settlements compatible without rewriting the saved labels.
-      const visible = (x,y) => p.isGM || !!light || !room.map.fog || room.map.revealed[x+','+y] === 1;
+      const visible = (x,y) => p.isGM || !!light || !lighting(room, level).fog || room.map.revealed[x+','+y] === 1;
       out.sector.labels = out.sector.labels.flatMap(l =>
         l.text === 'Feira' ? (visible(61,54) ? [{ ...l,x:61,y:54,cx:64,cy:55 }] : []) : [l]);
       if (visible(arena.x,arena.y)) out.sector.labels.push({x:61,y:34,text:arena.name});
@@ -1584,7 +1597,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     // the floor the token stands on, and that floor's fog
     const level = tokLevel(live, tok);
     const s = layer(live, level), revealed = fogOf(room, live, level);
-    if (!room.map.dynamicLight && s.autoReveal && tok.owner) {
+    if (!lighting(room, level).dynamicLight && s.autoReveal && tok.owner) {
       // seen clearly (1) or barely (0.5); a glimpse never dims what was seen well
       const v = sight(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, s.rows, tok, ...radii(s), sightObjects(s));
       for (const k of v.clear) revealed[k] = 1;
@@ -1990,7 +2003,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
 export function tokenVisible(room, tok, p, light = currentLight(room,p)) {
   if (p.isGM || tok.owner === p.id || (!light && tok.handler === p.id)) return true;
   if (tok.hidden) return false;
-  if (!light && !room.map.fog) return true;
+  if (!light && !lighting(room, viewLevel(room, p)).fog) return true;
   for (let dx = 0; dx < tok.size; dx++)
     for (let dy = 0; dy < tok.size; dy++) {
       // a cell barely seen (0.5) shows the group's own tokens but hides NPCs and threats

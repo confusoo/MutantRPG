@@ -1,3 +1,5 @@
+import { adjustBackground } from './background.js';
+import { quickActions } from './quick-actions.js';
 import { dieFace } from './die-face.js';
 import { initNews } from './news.js';
 import { MapView } from './map.js';
@@ -477,13 +479,16 @@ function renderTable() {
   $('#my-token').disabled = S.tokens.some((t) => t.owner === S.me);
   if (S.isGM) {
     for (const [id, k] of [['#m-grid', 'grid'], ['#m-cols', 'cols'], ['#m-rows', 'rows']]) if (document.activeElement !== $(id)) $(id).value = S.map[k];
+    for (const field of $$('#m-cols,#m-rows,#m-lines,#map-adjust')) field.disabled = !!S.sector;
+    $('#map-adjust').disabled = !!S.sector || !S.map.hasBg;
+    $('#m-lines').checked = S.map.showGrid !== false;
     $('#m-fog').checked = S.map.fog;
     const lit = !!S.map.dynamicLight;
     $('#m-light').checked = lit;
     $('#m-night').checked = !!S.map.arkNight;
     $('#night')?.classList.toggle('on', !!S.map.arkNight);
     if (document.activeElement !== $('#m-radius')) $('#m-radius').value = S.map.lightRadius ?? 5;
-    for (const control of $$('#m-fog,#fog-reveal,#fog-cover,[data-tool="reveal"],[data-tool="hide"]'))
+    for (const control of $$('#fog-reveal,#fog-cover,[data-tool="reveal"],[data-tool="hide"]'))
       control.disabled = lit;
     if (lit && ['reveal','hide'].includes(mapView.tool)) setTool('move');
   }
@@ -612,9 +617,14 @@ $('#map-file').onchange = async (e) => {
   await send('map:bg', await imageToDataUrl(file));
   e.target.value = '';
 };
+$('#map-adjust').onclick = () => mapView.bg ? adjustBackground(mapView, send, translateDom) : toast('Upload map image');
+$('#m-lines').onchange = e => send('map:settings', { showGrid: e.target.checked });
 $('#map-clear').onclick = () => send('map:bg', { dataUrl: null });
 for (const [id, k] of [['#m-grid', 'grid'], ['#m-cols', 'cols'], ['#m-rows', 'rows']])
-  $(id).onchange = (e) => send('map:settings', { [k]: Number(e.target.value) });
+  $(id).onchange = async (e) => {
+    const result = await send('map:settings', { [k]: Number(e.target.value) });
+    if (result?.error) e.target.value = S.map[k];
+  };
 $('#m-night').onchange = e => send('map:settings', { arkNight: e.target.checked });
 $('#m-light').onchange = e => send('map:settings', { dynamicLight: e.target.checked });
 $('#m-radius').onchange = e => {
@@ -734,6 +744,7 @@ const vehicles = initVehicles({ $, esc, send, toast, getState: () => S, mapView,
     if (talk.tap(tk, inspect)) return;
     inspect?.(tk);
   };
+  mapView.api.inspect = quickActions(mapView, () => S, charMenu, send, mapView.api.inspect);
 }
 $('#mv-bench').onclick = () => mesa.show('bench');
 // interactive objects on the map and the shop counters
