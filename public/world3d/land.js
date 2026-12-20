@@ -190,6 +190,13 @@ function ground(view) {
   mesh.userData.own = true;
   return mesh;
 }
+// Match the GM's collision paint without rewriting authored map data.
+export function structureTile(s, i, cols) {
+  const tile = s.tiles[i];
+  const edit = s.walls?.[(i % cols) + ',' + Math.floor(i / cols)];
+  if (edit === 'b') return '#';
+  return edit && '#BvhUXWf'.includes(tile) ? '.' : tile;
+}
 function buildings(world, s, visible, covered) {
   const { map } = world.view.state;
   const walls = new Batch(world.kit),
@@ -213,7 +220,9 @@ function buildings(world, s, visible, covered) {
           x = b.x + i,
           y = b.y + j;
         if (!n || !visible(x, y)) continue;
-        covered.add(x + y * map.cols);
+        if (!roofed && n === 1) continue;
+        const index = x + y * map.cols;
+        const solid = '#BvhUXW'.includes(structureTile(s, index, map.cols));
         const h = 1.56 + Math.min(n - 1, 5) * 1.31 + Math.max(n - 6, 0) * 0.13;
         const paint = [zinc, rust, teal, oak, iron][(Number(b.roof || 0) + (seed(x, y) > 0.75 ? 1 : 0)) % 5];
         if (roofed || n > 1) {
@@ -243,7 +252,7 @@ function buildings(world, s, visible, covered) {
                 0.065,
               );
           }
-          if (seed(x, y) > 0.925) {
+          if (i % 10 === Math.min(2, b.w - 1) && j % 10 === Math.floor(Math.min(10, b.h) / 2)) {
             roof.put('round', soot, 0, 0.31, 0, 0.243, 0.604, 0.243);
             roof.put('round', rust, 0, 0.612, 0, 0.353, 0.081, 0.353);
           }
@@ -256,18 +265,28 @@ function buildings(world, s, visible, covered) {
         ]) {
           const lower = heightAt(b, i + dx, j + dz);
           if (lower >= n) continue;
-          const door = house?.door?.x === x && house.door.y === y;
-          const base = lower
-            ? 1.56 + Math.min(lower - 1, 5) * 1.31 + Math.max(lower - 6, 0) * 0.13
-            : door
-              ? 1.25
-              : 0;
-          walls.at(x + 0.5 + dx * 0.443, 0, y + 0.5 + dz * 0.443, 1, 1, 1, angle);
+          const door = house?.door?.x === x && house.door.y === y && s.walls?.[x + ',' + y] !== 'b';
+          const face = [x + 0.5 + dx * 0.443, 0, y + 0.5 + dz * 0.443, 1, 1, 1, angle];
           const color = [timber, iron, 0x806454, 0x90614b][Math.floor(seed(b.x, b.y, 3) * 4)];
-          facade(draw, s.env, x, y, dx, dz, lower, n, door, world.low);
-          draw('box', color, 0, (base + h) / 2, 0, 1, h - base, 0.122);
-          draw('box', soot, 0.458, h / 2, 0.016, 0.081, h, 0.143);
-          draw('box', oak, 0, h - 0.059, 0.055, 1, 0.087, 0.13);
+          // Cut the higher floors away with their roof, including window frames.
+          if (n > 1) {
+            const start = Math.max(1, lower);
+            const base = 1.56 + Math.min(start - 1, 5) * 1.31 + Math.max(start - 6, 0) * 0.13;
+            roof.at(...face);
+            facade(roof.put.bind(roof), s.env, x, y, dx, dz, start, n, false, world.low);
+            roof.put('box', color, 0, (base + h) / 2, 0, 1, h - base, 0.122);
+            roof.put('box', soot, 0.458, (base + h) / 2, 0.016, 0.081, h - base, 0.143);
+            roof.put('box', oak, 0, h - 0.059, 0.055, 1, 0.087, 0.13);
+          }
+          // A volume describes the extent of a location. Its cells may be
+          // open, breached, or occupied by a low prop instead of a wall.
+          if (lower || (!solid && !door)) continue;
+          covered.add(index);
+          walls.at(...face);
+          facade(draw, s.env, x, y, dx, dz, 0, 1, door, world.low);
+          draw('box', color, 0, door ? 1.405 : 0.78, 0, 1, door ? 0.31 : 1.56, 0.122);
+          draw('box', soot, 0.458, 0.78, 0.016, 0.081, 1.56, 0.143);
+          draw('box', oak, 0, 1.501, 0.055, 1, 0.087, 0.13);
           if (door) {
             draw('box', brass, -0.416, 0.63, 0, 0.093, 1.26, 0.152);
             draw('box', rust, 0, 1.353, 0.22, 0.93, 0.061, 0.461, 0.18);
@@ -491,7 +510,7 @@ export function buildLand(world) {
   for (let i = 0; i < s.tiles.length; i++) {
     const x = i % cols,
       y = Math.floor(i / cols),
-      t = s.tiles[i];
+      t = structureTile(s, i, cols);
     if (!visible(x, y) || occupied.has(i) || t === '?' || t === 'Z') continue;
     const r = seed(x, y, 1),
       v = Math.floor(r * 5);
@@ -513,7 +532,7 @@ export function buildLand(world) {
       if (t === 'X')
         while (
           x + length < cols &&
-          s.tiles[i + length] === 'X' &&
+          structureTile(s, i + length, cols) === 'X' &&
           visible(x + length, y) &&
           !occupied.has(i + length) &&
           !covered.has(i + length)

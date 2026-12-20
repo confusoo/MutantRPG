@@ -170,6 +170,7 @@ export class World {
       s.sector?.camp,
       s.isGM,
       JSON.stringify(s.sector?.volumes),
+      JSON.stringify(s.sector?.walls),
       JSON.stringify(s.sector?.buildings),
       fog ? JSON.stringify(s.map.revealed) : '',
     ].join('|');
@@ -256,7 +257,9 @@ export class World {
       });
     for (const roof of this.roofs) {
       const { group, b, material } = roof;
-      const open = eyes.some((t) => heightAt(b, Math.floor(t.x) - b.x, Math.floor(t.y) - b.y) > 0);
+      const open =
+        (s.isGM && v.cutaway) ||
+        eyes.some((t) => heightAt(b, Math.floor(t.x) - b.x, Math.floor(t.y) - b.y) > 0);
       const target = open ? 0 : 1;
       const progress = v.reducedMotion.matches ? 1 : Math.min(1, (now - (roof.time ?? now - 300)) / 260);
       roof.time = now;

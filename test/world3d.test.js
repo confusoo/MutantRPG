@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Vector3, OrthographicCamera } from 'three';
 import { yaw, elevation, projection, around, direction } from '../public/world3d/projection.js';
 import { inventory } from '../scripts/assets3d/inventory.mjs';
-import { heightAt, allowed } from '../public/world3d/land.js';
+import { heightAt, allowed, structureTile } from '../public/world3d/land.js';
 
 test('3D ground and HUD match the WebGL frustum throughout a turn', () => {
   for (let turn = 0; turn < 4; turn += 0.125) {
@@ -165,4 +165,10 @@ test('props stay in their actual footprints, vehicles face along the longer axis
   assert.equal(check('counter', 2, 1).height, check('counter', 1, 1).height);
   assert.ok(check('bench', 2, 1).height < 1);
   parts.dispose();
+});
+
+test('3D structural cells follow GM passages and block edits without changing tiles', () => {
+  const s = { tiles: 'WXf.B.', walls: { '0,0': 'o', '1,0': 'o', '2,0': 'o', '0,1': 'b' } };
+  assert.equal(Array.from(s.tiles, (_, i) => structureTile(s, i, 3)).join(''), '...#B.');
+  assert.equal(s.tiles, 'WXf.B.');
 });

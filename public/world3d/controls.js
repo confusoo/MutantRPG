@@ -7,11 +7,19 @@ export function controls(view) {
   if (!mode) return;
   const quality = document.querySelector('#quality3d');
   quality.value = localStorage.getItem('zone3d.quality') || 'auto';
+  const cutaway = document.querySelector('#cutaway3d');
+  cutaway.onclick = () => {
+    view.cutaway = !view.cutaway;
+    cutaway.classList.toggle('on', view.cutaway);
+    cutaway.setAttribute('aria-pressed', String(view.cutaway));
+    view.dirty = true;
+  };
   const buttons = [...document.querySelectorAll('[data-turn]')];
   function update() {
     mode.classList.toggle('on', !!view.world);
     mode.setAttribute('aria-pressed', String(!!view.world));
     for (const b of buttons) b.style.display = view.world ? '' : 'none';
+    cutaway.style.display = view.world ? '' : 'none';
     quality.parentElement.style.display = view.world ? '' : 'none';
     flat.style.display = view.world ? 'none' : '';
     document.querySelector('#depth').style.display = flat.style.display;
@@ -39,7 +47,8 @@ export function controls(view) {
       localStorage.setItem('zone3d', 'on');
       if (view.state) {
         const full =
-          Math.min(view.c.clientWidth / view.state.map.cols, view.c.clientHeight / view.state.map.rows) * 0.95;
+          Math.min(view.c.clientWidth / view.state.map.cols, view.c.clientHeight / view.state.map.rows) *
+          0.95;
         if (Math.abs(view.cam.z * view.g - full) < 0.01) view.fit();
       }
       update();
