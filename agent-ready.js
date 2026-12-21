@@ -10,7 +10,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export function createAgentReady({ publicDir, env = process.env, version = '1.0.0', isLoggedIn = () => false }) {
   const site = String(env.SITE_URL || 'https://gsena-portifolio.site').replace(/\/+$/, '');
-  const email = (env.CONTACT_EMAIL || '').trim();
+  const email = (env.CONTACT_EMAIL || 'contato@juliapamplonaphoto.com').trim();
   const sameAs = String(env.SAME_AS || '').split(',').map((s) => s.trim()).filter((s) => /^https:\/\//.test(s));
   const name = 'Zone Table';
   const desc = 'Private multiplayer web table for a Mutant Year Zero tabletop RPG campaign: real-time map, dice, character sheets and a GM panel. Login required; invite-only.';
