@@ -52,12 +52,23 @@ blender -b -t 2 -P scripts/covil/hull.py
 godot --headless --path scripts/covil --script bake.gd
 ```
 
+### Checks
+
+| What | Where |
+| --- | --- |
+| Two players walk through the four village doors, both gangways, the tower hatch, the stern breach and the reactor ladder, in and out. The second arrival gets a free tile. | [test/covil-routes.test.js](test/covil-routes.test.js) |
+| Uphill and downhill shots, ridges and bulkheads in the way, melee across ledges, separate floors, and unchanged dice pools outside the island. | [test/covil-combat.test.js](test/covil-combat.test.js) |
+| Loading time, frame rate, roof cutaways, fog and target visibility at the four camera angles, on a desktop and an emulated phone. Needs Playwright. | `node scripts/covil-profile.cjs` |
+| What the high ground is worth between two equal pairs of shooters. | `node scripts/covil/balance.mjs` |
+
+The first two run with `npm test`.
+
+The simulation puts a number on the bonus. On the same squares without height rules each pair wins about half the fights. With them, a pair one or two tiers up wins roughly 60–75%, and a pair on deck firing at the beach (three tiers) wins roughly 70–85%. Inexperienced characters feel it most. The simulated shooters never move, take cover or enter by the breach, so this is a starting point for tuning and not a verdict.
+
 ### Next steps
 
-- Turn the two-player entrance and exit walkthrough into automated checks for the village doors, both gangways, the tower hatch, the stern breach and the reactor ladder. Check that the second arrival gets a free tile.
-- Add regression tests for uphill and downhill shots, blocked sight lines, melee across ledges and unchanged dice pools outside the island.
-- Play a full encounter with a group. Compare how often players choose the gangways and the breach, then tune the high-ground bonus using the results.
-- Profile loading time and frame rate on phones and desktop GPUs. Review roof cutaways, fog and target visibility at all four camera angles before wider rollout.
+- Play a full encounter with a group. Compare how often players choose the gangways and the breach, then tune the high-ground bonus using the results. The three-tier bonus is the first candidate.
+- Run `HEADED=1 PART=speed node scripts/covil-profile.cjs` on desktops with a GPU, and measure on real phones. So far it has only run with software rendering, which says nothing about real frame rates.
 
 ## Mapa 3D em avaliação
 

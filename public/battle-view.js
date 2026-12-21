@@ -44,7 +44,8 @@ export function battleView(view, dock, escape) {
     const side = matchMedia('(max-height:500px)').matches;
     const w = view.c.clientWidth - (side ? dock.offsetWidth + 6 : 0);
     const h = view.c.clientHeight - (side ? 0 : dock.offsetHeight + 20);
-    const inset = side ? 46 : 0;
+    // On a phone the tool column covers the left edge of the map.
+    const inset = side || matchMedia('(max-width:760px)').matches ? 46 : 0;
     const dxGrid = view.world?.covil ? start.x-end.x : a.x-b.x;
     const dyGrid = view.world?.covil ? start.y-end.y : a.y-b.y;
     const delta=view.world?.axes.project(dxGrid,dyGrid)||{x:dxGrid,y:dyGrid};
