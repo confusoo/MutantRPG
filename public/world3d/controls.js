@@ -1,5 +1,6 @@
 import { t } from '../i18n.js';
-import { around } from './projection.js';
+import { isCovil } from '../saurian-height.js';
+import { around, faceCamera } from './projection.js';
 
 export function controls(view) {
   const mode = document.querySelector('#mode3d'),
@@ -25,27 +26,38 @@ export function controls(view) {
     document.querySelector('#depth').style.display = flat.style.display;
     view.dirty = true;
   }
+  // A separate preference lets the Covil open in isometric view without
+  // switching the rest of the atlas to 3D when the party leaves the island.
+  const key = () => isCovil(view.state?.sector) ? 'zone3d.covil' : 'zone3d';
   function stop() {
     view.world?.dispose();
     view.world = null;
-    if (!view.ground) view.prepareFlatArt();
-    localStorage.setItem('zone3d', 'off');
+    if (view.state && !view.ground) view.prepareFlatArt();
     update();
   }
   view.flatFallback = (error) => {
     console.error('3D', error);
+    localStorage.setItem(key(), 'off');
     stop();
     view.api.notice?.(t('3D unavailable. Switched to 2D.'));
   };
-  async function toggle() {
-    if (view.world) return stop();
+  let request = 0;
+  view.selectMapMode = async () => {
+    const id = ++request;
+    const enabled = (localStorage.getItem(key()) ?? (isCovil(view.state?.sector) ? 'on' : 'off')) === 'on';
+    mode.disabled = false;
+    if (enabled === !!view.world) return;
+    if (!enabled) return stop();
     mode.disabled = true;
     try {
       const { World } = await import('./world.js');
+      if (id !== request) return;
       view.world = new World(view);
       view.releaseFlatArt();
-      localStorage.setItem('zone3d', 'on');
-      if (view.state) {
+      if (view.world.covil && !view.state.table?.fight) {
+        if (view.state.isGM) view.openMap();
+        else view.focusOwn();
+      } else if (view.state) {
         const full =
           Math.min(view.c.clientWidth / view.state.map.cols, view.c.clientHeight / view.state.map.rows) *
           0.95;
@@ -55,9 +67,9 @@ export function controls(view) {
     } catch (error) {
       view.flatFallback(error);
     } finally {
-      mode.disabled = false;
+      if (id === request) mode.disabled = false;
     }
-  }
+  };
   quality.onchange = () => {
     localStorage.setItem('zone3d.quality', quality.value);
     if (!view.world) return;
@@ -71,7 +83,10 @@ export function controls(view) {
       view.flatFallback(error);
     }
   };
-  mode.onclick = toggle;
+  mode.onclick = () => {
+    localStorage.setItem(key(), view.world ? 'off' : 'on');
+    view.selectMapMode();
+  };
   const turn = (n) => {
     if (!view.drag && !view.paint && !view.pinch) view.world?.rotate(n);
   };
@@ -81,6 +96,7 @@ export function controls(view) {
       !view.world ||
       !view.c.clientWidth ||
       e.repeat ||
+      (view.world.covil && e.shiftKey) ||
       e.ctrlKey ||
       e.altKey ||
       e.metaKey ||
@@ -91,13 +107,11 @@ export function controls(view) {
     if (e.code === 'KeyQ' || e.code === 'KeyE') turn(e.code === 'KeyQ' ? -1 : 1);
   });
   update();
-  if (localStorage.getItem('zone3d') === 'on') toggle();
+  view.selectMapMode();
 }
 export function upright(ctx, x, y, draw) {
-  const m = ctx.getTransform(),
-    z = Math.hypot(m.a, m.c);
   ctx.save();
-  ctx.setTransform(z, 0, 0, z, m.e + x * m.a + y * m.c, m.f + x * m.b + y * m.d);
+  faceCamera(ctx, x, y);
   draw();
   ctx.restore();
 }

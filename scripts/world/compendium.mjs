@@ -92,6 +92,8 @@ export const LAYOUTS = {
     for (const [x, y] of [[41, 43], [40, 41], [40, 42], [40, 43], [40, 44], [40, 45]]) { m.put(x, y, 'U'); m.reserved.add(y * 120 + x); }
     // a gangway of planks from the beach up onto the deck, under the sail's door
     for (let y = 48; y < 55; y++) for (const x of [70, 71]) { m.put(x, y, y === 48 ? 'x' : 'k'); m.reserved.add(y * 120 + x); }
+    // Narrow boarding steps give the pirates a second, exposed route to the bow.
+    for (let y = 34; y <= 38; y++) { m.put(84, y, y === 38 ? 'x' : 'k'); m.reserved.add(y * 120 + 84); }
     const sub = { name: 'Mãe-Casco', clue: { x: 80, y: 46 } };
     m.label(70, 35, 'Mãe-Casco');
     m.spot('sign', 73, 53, { look: { t: 'Marcas na areia', d: 'Pegadas de três dedos e o rastro largo de uma cauda arrastada vão e voltam da escada de tábuas até o casco.' } });
@@ -107,6 +109,9 @@ export const LAYOUTS = {
     m.label(22, 41, 'Vau das Pedras');
     out.push(sub);
     out.push(hut({ name: 'Choça da Matriarca', x: 52, y: 58, w: 12, h: 9, layout: 'split', door: 'n', props: ['rug', 'bone', 'skull', 'net', 'candle'] }));
+    // Leave a vestibule before the centre partition. Both halves of the
+    // double door must be usable without sidestepping around a wall.
+    m.put(57, 59, 'N');
     // the nursery: an open ring of stones in warm sand
     m.blob(84, 70, 7, 5, (x, y, d) => m.put(x, y, d > 0.25 ? '.' : 'o'), 0.2, 3);
     for (const [x, y] of [[82, 69], [85, 71], [87, 69], [83, 72]]) m.prop('stone', x, y, 1, 1, 3);
@@ -203,7 +208,7 @@ export const LAYOUTS = {
             b.prop('net', 90, 40, 1, 1, 1); b.prop('bedroll', 89, 46, 1, 1, 0); b.prop('locker', 93, 39, 1, 1, 1); b.prop('bone', 92, 46, 1, 1, 2);
             // torpedo room: the iron eggs in their racks, the real eggs in warm sand
             b.prop('tank', 95, 39, 2, 2, 1); b.prop('tank', 95, 46, 2, 2, 2);
-            b.spot('tank', 98, 39, { act: 'egg', look: { t: 'O ovo que faz tic', d: 'Um torpedo inteiro, ainda armado, enrolado em algas como um bebê. O tic-tic-tic vem dele. Os sáurios cantam para ele dormir.' } });
+            b.spot('tank', 98, 39, { w: 1, h: 1, act: 'egg', look: { t: 'O ovo que faz tic', d: 'Um torpedo inteiro, ainda armado, enrolado em algas como um bebê. O tic-tic-tic vem dele. Os sáurios cantam para ele dormir.' } });
             for (const [x, y] of [[97, 44], [98, 42], [96, 43]]) b.put(x, y, '.');
             return { up: { x: 70, y: 43 }, down: { x: 55, y: 43 }, clue: [{ x: 90, y: 44 }, { x: 82, y: 47 }, { x: 45, y: 43 }, { x: 63, y: 45 }] };
           },

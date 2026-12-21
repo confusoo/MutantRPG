@@ -3,12 +3,14 @@
 export const elevation = (48 * Math.PI) / 180;
 export const pitch = Math.sin(elevation);
 export const yaw = (q) => Math.PI / 4 + ((((q % 4) + 4) % 4) * Math.PI) / 2;
-export function projection(angle) {
+export function projection(angle, pitch = Math.sin(elevation)) {
   const a = Math.cos(angle),
     c = -Math.sin(angle),
     b = -c * pitch,
     d = a * pitch;
   return {
+    pitch,
+    lift: Math.sqrt(1 - pitch * pitch),
     a,
     b,
     c,
@@ -68,4 +70,10 @@ export function fitArea({ map: { cols, rows }, sector, tokens = [] }) {
   const x = Math.max(0, left - 3),
     y = Math.max(0, top - 3);
   return { x, y, w: Math.min(cols, right + 3) - x, h: Math.min(rows, bottom + 3) - y };
+}
+
+export function faceCamera(ctx, x = 0, y = 0) {
+  const m = ctx.getTransform(),
+    z = Math.hypot(m.a, m.c);
+  ctx.setTransform(z, 0, 0, z, m.e + x * m.a + y * m.c, m.f + x * m.b + y * m.d);
 }

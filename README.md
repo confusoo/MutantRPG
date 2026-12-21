@@ -1,8 +1,74 @@
 # Zone Table
 
-**Mestre** · [Roteiro do primeiro arco — A última gota](docs/primeiro-arco.md) (contém segredos).
+Zone Table is a private, real-time virtual tabletop for a Mutant: Year Zero campaign. Players join a room by code on desktop or mobile. The group shares an atlas, character sheets, dice rolls, voice chat and tactical encounters. The game master controls discoveries, fog of war and the campaign journal.
 
-A private, real-time virtual table for our Mutant: Year Zero campaign. Everyone joins from their own browser (phone or desktop) while we talk over a voice call.
+[Run locally](#run-it) · [Project stack](#how-the-island-was-built) · [Next steps](#next-steps) · [Guia da mesa](#mesa-assistida-em-português) · [Roteiro do Mestre — contém segredos](docs/primeiro-arco.md)
+
+## The Saurians of Mãe-Casco
+
+![A stranded submarine dominates the flooded island, with a stilt village on the near bank and a camp across the marsh](docs/saurians/island.png)
+
+The goal was to give players a choice worth discussing before their first move. Climb the exposed gangway for a commanding view, approach the ship from the north, or wade through the swamp and slip into the broken stern. The village sits above the floodwater. Mud, oxidized steel and moss dominate the palette, with small pools of lantern light marking entrances.
+
+| Stilt houses in the flooded village | Southern gangway to the upper deck |
+| --- | --- |
+| ![Shaman’s hut and plank steps at the waterline](docs/saurians/swamp.png) | ![Lanterns lead up the timber gangway to the conning tower](docs/saurians/pier.png) |
+
+### Explore the island
+
+1. [Start the server](#run-it), open [localhost:3000](http://localhost:3000) and create a room as **Mestre**. Open **Zona → Atlas → Ilha da Mãe-Casco** in the first Zone compendium.
+2. Use **WASD**, the arrow keys or touch controls to move. Rotate the 3D view with **Q / E** or the curved arrows. The island opens in 3D by default. **3D** toggles the local view without changing anyone else's camera.
+3. Climb or descend one tier per step. Stop on the tower hatch to reach the command deck, or take the [breach at the stern](docs/saurians/stern.png) from the marsh. A second ladder leads from the engine room to the reactor hold. Step back onto the passage to return. Each player changes floors independently.
+
+| Inside Mãe-Casco · −1 | Reactor hold · −2 |
+| --- | --- |
+| ![Command deck with control panels, a raised throne and a return ladder](docs/saurians/bridge.png) | ![Lower compartment with a reactor, sunken sump and ladder back up](docs/saurians/reactor.png) |
+
+**Existing campaigns** keep their saved terrain. For the updated layout, review **Restaurar terreno** as Mestre before confirming. It replaces custom terrain painting and wall edits. Use a fresh room to explore without changing a campaign.
+
+### Combat on the slopes
+
+Only **Ilha da Mãe-Casco** and its two interior floors use the elevation rules. They apply in both 2D and 3D. A difference of one or two tiers adds one skill die for the higher attacker and costs the lower attacker one die. At three tiers or more the adjustment is two dice. Melee requires a gap of at most one tier. Raised ground and bulkheads can block shots, and attacks cannot cross floors.
+
+![The attack panel shows Ira firing from tier 4 toward a sentry on tier 1, with two extra dice and melee unavailable](docs/saurians/combat.png)
+
+*Staged encounter in the browser client. Ira has an 84% chance of success before defense with this rifle and dice pool. In the island's 3D view, Shift+Q and Shift+E select melee and shooting while Q and E rotate the camera.*
+
+### How the island was built
+
+The design started with the [existing atlas layout](scripts/world/compendium.mjs) and the two-pixels-across, one-pixel-down grid described in [Pixelblog 41](https://www.slynyrd.com/blog/2022/11/28/pixelblog-41-isometric-pixel-art). A 45° camera angle and 30° downward tilt preserve those diagonals as the view rotates in quarter turns.
+
+| Layer | Tools and responsibilities |
+| --- | --- |
+| Terrain | [Godot 4.7 and GDScript](scripts/covil/bake.gd) build the three floor meshes, pixel textures and [shared height grid](public/covil-grid.js) from the 120 × 88 map. |
+| Submarine | [Blender 4.3 and Python](scripts/covil/hull.py) build the hull, deck fittings, tower and torn stern at the same scale as the playable tiles. |
+| Browser | [Three.js and WebGL 2](public/world3d/world.js) draw the models, swamp scenery and cutaway interiors. A [pixel shader](public/world3d/covil-print.js) handles the final image. Canvas draws movement paths and targeting information. |
+| Multiplayer | Node.js, Express and Socket.IO keep the table in sync. The browser and server share [movement](sector-rules.js) and [attack calculations](public/tactics.js). The [server](conflict.js) checks the attacker's actual floor before resolving a roll. Rooms use files or MySQL. |
+
+The exported GLBs and height grid are included. Playing requires only the Node server and a browser. To rebuild the art from the repository root with Blender and Godot installed, run the following commands. They overwrite the generated assets.
+
+```sh
+blender -b -t 2 -P scripts/covil/hull.py
+godot --headless --path scripts/covil --script bake.gd
+```
+
+### Checks
+
+| What | Where |
+| --- | --- |
+| Two players walk through the four village doors, both gangways, the tower hatch, the stern breach and the reactor ladder, in and out. The second arrival gets a free tile. | [test/covil-routes.test.js](test/covil-routes.test.js) |
+| Uphill and downhill shots, ridges and bulkheads in the way, melee across ledges, separate floors, and unchanged dice pools outside the island. | [test/covil-combat.test.js](test/covil-combat.test.js) |
+| Loading time, frame rate, roof cutaways, fog and target visibility at the four camera angles, on a desktop and an emulated phone. Needs Playwright. | `node scripts/covil-profile.cjs` |
+| What the high ground is worth between two equal pairs of shooters. | `node scripts/covil/balance.mjs` |
+
+The first two run with `npm test`.
+
+The simulation puts a number on the bonus. On the same squares without height rules each pair wins about half the fights. With them, a pair one or two tiers up wins roughly 60–75%, and a pair on deck firing at the beach (three tiers) wins roughly 70–85%. Inexperienced characters feel it most. The simulated shooters never move, take cover or enter by the breach, so this is a starting point for tuning and not a verdict.
+
+### Next steps
+
+- Play a full encounter with a group. Compare how often players choose the gangways and the breach, then tune the high-ground bonus using the results. The three-tier bonus is the first candidate.
+- Run `HEADED=1 PART=speed node scripts/covil-profile.cjs` on desktops with a GPU, and measure on real phones. So far it has only run with software rendering, which says nothing about real frame rates.
 
 ## Mapa 3D em avaliação
 
@@ -85,10 +151,11 @@ All game text and art in this app is original. The rulebook is not included.
 
 ## Run it
 
+Use Node.js 20 or newer. Run `npm test` separately to check the project.
+
 ```bash
-npm install
+npm ci
 npm start          # http://localhost:3000
-npm test
 ```
 
 Game state is saved to `data/rooms.json` and the GM's PDF to `data/books/` (set `DATA_DIR` to move them). `PORT` sets the port.

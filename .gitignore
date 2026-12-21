@@ -15,5 +15,8 @@ review/lake/
 # browser-check screenshots (scripts/swamp-review.cjs)
 review/swamp/
 
+# browser-check screenshots (scripts/covil-profile.cjs)
+review/covil/
+
 # Local 3D atlas renders
 review/zone3d/

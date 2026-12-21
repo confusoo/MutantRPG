@@ -7,6 +7,7 @@ import { screenStep } from './world3d/projection.js';
 import { intent, stickKeys, stride } from './exploration.js';
 import { fits, effective, campGround, blockedBy } from '/shared/sector-rules.js';
 import { VEHICLES, floats } from './vehicles-data.js';
+import { canTraverse } from './saurian-height.js';
 
 export const STEP_MS = 250; // per square on foot: four squares a second
 export const VEH_STEP_MS = 95; // at the wheel: about ten squares a second
@@ -112,6 +113,7 @@ export class Walker {
     const sec = s.sector;
     if (sec && VEHICLES[t.veh?.kind]?.water) return floats(sec.tiles, cols, rows, x, y, t.size) && (s.isGM || !blockedBy(s.tokens, t, x, y));
     if (sec && !fits(effective(sec.tiles, cols, sec.walls, campGround(sec)), cols, rows, x, y, t.size)) return false;
+    if (sec && !canTraverse(sec, t.x, t.y, x, y, t.size)) return false;
     return s.isGM || !blockedBy(s.tokens, t, x, y);
   }
 

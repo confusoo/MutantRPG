@@ -1,3 +1,4 @@
+import { heightAtCell } from '../saurian-height.js';
 import { seed } from './models.js';
 
 // Key colour, sky, reflected ground, key strength and hemisphere strength.
@@ -10,6 +11,10 @@ const dust = [0xffd69a, 0xffedd7, 0xc4916e, 2.17, 1.61];
 const ash = [0xffe5cc, 0xcad9ed, 0x99827e, 1.82, 1.74];
 
 export function lightPalette(env, level, night) {
+  if (env === 'cz_saurios') {
+    if (level < 0) return [0xe9c69e,0x9ec4d3,0x766973,night ? .74 : 1.29,night ? 1.12 : 1.44];
+    if (!night) return [0xe8c798,0xbcdbdd,0x708382,2.06,1.25];
+  }
   if (night) return moon;
   if (level < 0) return cellar;
   if (env === 'arca' || env === 'esp_estacao') return [0xd3e4ee, 0xaccfee, 0x60888b, 2.48, 1.03];
@@ -36,7 +41,7 @@ export function emit(sector, level, cols, batch, visible, seconds, low) {
       const z = a.y + (plume || k === 'beacon' ? 0.5 : seed(i, a.y, 12) * a.h);
       if (!visible(x, z)) continue;
       const pulse = Math.sin(t * Math.PI);
-      batch.at(x, 0, z);
+      batch.at(x, heightAtCell(sector,x,z), z);
       if (plume) {
         const d = 0.035 + pulse * 0.21;
         batch.put(

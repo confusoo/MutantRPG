@@ -1,4 +1,6 @@
 // Shared by the map preview and authoritative conflict resolution.
+import { isCovil, tierAt, RISE } from './saurian-height.js';
+
 export function gap(a, b) {
   return Math.max(
     0,
@@ -10,6 +12,25 @@ export function gap(a, b) {
 }
 export function range(d, scale) {
   return d <= 1 ? 0 : d <= scale ? 1 : d <= Math.max(15, scale) ? 2 : 3;
+}
+
+// Keep the table's square (Chebyshev) range bands in three dimensions.
+// The centre of each footprint is the same spot the model stands on.
+export function attackRange(sector, a, b, scale) {
+  const horizontal = gap(a, b);
+  if (!isCovil(sector)) return { d: range(horizontal, scale), bonus: 0 };
+  const ground = t => tierAt(sector, t.x + (t.size || 1) / 2, t.y + (t.size || 1) / 2);
+  const from = ground(a), to = ground(b), tiers = Math.abs(from - to);
+  return {
+    d: range(Math.max(horizontal, tiers * RISE), scale),
+    steep: tiers > 1,
+    bonus: Math.sign(from - to) * (tiers >= 3 ? 2 : 1),
+    from, to,
+  };
+}
+export function elevationNote(aim) {
+  if (!aim.bonus) return '';
+  return `Altura ${aim.from} → ${aim.to} · ${aim.bonus > 0 ? '+' : '−'}${Math.abs(aim.bonus)} ${Math.abs(aim.bonus) === 1 ? 'dado' : 'dados'}`;
 }
 export function modifier(turn, kind, band) {
   return turn.holds ? 2 : kind === 'shoot' ? [-3, 0, -1, -2][band] + (turn.aim || 0) : 0;

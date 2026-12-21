@@ -1,3 +1,4 @@
+import { isCovil } from '../saurian-height.js';
 import { station, lakeside } from './station.js';
 import { arkUniforms } from './ark-finish.js';
 import { physicalMap, vertexFinish, fragmentFinish } from './finish.js';
@@ -44,9 +45,12 @@ export function surfaces(detailed = true) {
     physicalMap: { value: detailed ? physicalMap() : null },
     boardSize: { value: new T.Vector2() },
     restricted: { value: false },
+    survey: { value: 0 },
     grainMap: { value: grain() },
     cellGrid: { value: 0 },
     elapsed: { value: 0 },
+    covil: { value: false },
+    targetPoint: { value: new T.Vector4() },
     focusPoint: { value: new T.Vector3() },
     focusRadius: { value: 0 },
   };
@@ -96,7 +100,9 @@ export function surfaces(detailed = true) {
         uniform sampler2D grainMap,vision;
         uniform vec2 boardSize;
         uniform bool restricted;
-        uniform float cellGrid,elapsed,focusRadius;
+        uniform float cellGrid,elapsed,focusRadius,survey;
+        uniform bool covil;
+        uniform vec4 targetPoint;
         uniform vec3 focusPoint;
       ` +
         shader.fragmentShader.replace(
@@ -104,7 +110,11 @@ export function surfaces(detailed = true) {
           `
         #include <color_fragment>
         vec2 st3d=point3d.xz;
-        if(restricted && texture2D(vision,st3d/boardSize).r < .99)discard;
+        if(restricted || survey > 0.) {
+          float seen = texture2D(vision,st3d/boardSize).r;
+          if(restricted && seen < .99)discard;
+          diffuseColor.rgb *= mix(vec3(1.),vec3(.58,.68,.78),survey*(1.-seen));
+        }
         ${
           kind === 'board'
             ? ''
@@ -146,8 +156,15 @@ export function surfaces(detailed = true) {
               : `
           vec3 here=(viewMatrix*vec4(point3d,1.)).xyz;
           vec3 centre=(viewMatrix*vec4(focusPoint,1.)).xyz;
-          if(focusRadius>0. && here.z>centre.z+.12){
-            float proximity=length((here.xy-centre.xy)*vec2(1.,.72))/focusRadius;
+          float proximity=2.;
+          if(focusRadius>0. && here.z>centre.z+.12)
+            proximity=length((here.xy-centre.xy)*vec2(1.,.72))/focusRadius;
+          if(targetPoint.w>0.){
+            vec3 target=(viewMatrix*vec4(targetPoint.xyz,1.)).xyz;
+            if(here.z>target.z+.12)
+              proximity=min(proximity,length((here.xy-target.xy)*vec2(1.,.72))/targetPoint.w);
+          }
+          if(proximity<1.){
             float pattern=fract(dot(floor(gl_FragCoord.xy),vec2(.75487766,.56984029)));
             if(pattern>.16+smoothstep(.58,1.,proximity))discard;
           }
@@ -155,6 +172,17 @@ export function surfaces(detailed = true) {
         }
       `,
         );
+      if (kind === 'actors' && material.isMeshStandardMaterial) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+          if(covil) {
+            // A soft key on the miniatures keeps their painted faces visible
+            // under the deep cast shadows of the cypresses and tower.
+            float rim=pow(1.-clamp(abs(normal.z),0.,1.),3.);
+            outgoingLight+=diffuseColor.rgb*.58+vec3(.16,.13,.073)*rim;
+          }
+          #include <opaque_fragment>
+        `);
+      }
     };
     return material;
   }
@@ -162,15 +190,26 @@ export function surfaces(detailed = true) {
     const { cols, rows, fog, dynamicLight, revealed } = state.map;
     uniforms.onLake.value = !!(station(state.sector) && uniforms.arkAtlas.value);
     uniforms.arkActive.value = !!(((state.sector?.camp && !state.sector.floor) || station(state.sector)) && uniforms.arkAtlas.value);
-    uniforms.restricted.value = !state.isGM && (fog || dynamicLight);
+    uniforms.covil.value = isCovil(state.sector);
+    uniforms.restricted.value = !state.isGM && !!(fog || dynamicLight);
     uniforms.boardSize.value.set(cols, rows);
-    if (!uniforms.restricted.value) return;
+    // The GM needs to distinguish explored cells on the deck even when
+    // they overlap unrevealed ground in screen space.
+    const preview = state.map.preview;
+    const survey = state.isGM && isCovil(state.sector) && (fog || preview);
+    uniforms.survey.value = survey ? (preview && !fog ? .65 : 1) : 0;
+    if (!uniforms.restricted.value && !survey) return;
     const mask = new Uint8Array(cols * rows);
-    for (const [key, value] of Object.entries(revealed || {})) {
-      if (value !== 1) continue;
-      const [x, y] = key.split(',').map(Number);
-      mask[y * cols + x] = 255;
+    function fill(cells, ceiling) {
+      for (const [key, value] of Object.entries(cells || {})) {
+        const [x, y] = key.split(',').map(Number);
+        const i = y * cols + x;
+        if (value === 1) mask[i] = ceiling;
+        else if (survey && value) mask[i] = 128;
+      }
     }
+    if (!survey || fog) fill(revealed, survey && preview ? 128 : 255);
+    if (survey && preview) fill(preview, 255);
     const map = uniforms.vision.value;
     if (map.image.width !== cols || map.image.height !== rows) {
       map.dispose();

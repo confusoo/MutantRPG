@@ -1,8 +1,9 @@
 import { has, beasts } from './public/livro.js';
 import { slotFits, SLOTS } from './items.js';
 import { blankSheet } from './sheet.js';
-import { tokenOnMap, activeSector, tokenVisible } from './sectors.js';
-import { vehicleTerrain, effective, campGround, lineOfSight, reachable, fits, blockedBy } from './sector-rules.js';
+import { tokenOnMap, activeSector, tokenVisible, layer, tokLevel } from './sectors.js';
+import { isCovil } from './public/saurian-height.js';
+import { vehicleTerrain, effective, campGround, attackObstruction, reachable, fits, blockedBy } from './sector-rules.js';
 import {
   id,
   fail,
@@ -22,7 +23,7 @@ import {
   getItem,
   take,
 } from './mesa-core.js';
-import { gap, range, modifier, budget, coverAt } from './public/tactics.js';
+import { attackRange, elevationNote, modifier, budget, coverAt } from './public/tactics.js';
 import { weapon, initialWeapon, usableWeapon, protectionLayers } from './public/combat-stats.js';
 import { ramTarget, crash, rideRoll, shell, wearGear, strikeVehicle, isVehicle, keepVehicle } from './vehicles.js';
 export function initiative(r, entries) {
@@ -79,14 +80,17 @@ export function march(r, p, t, x, y, step = false, veh = null, dist = null, conf
       !Object.keys(r.table.jobs).length,
     'Aguarde seu turno ou resolva a ação.',
   );
-  const sec = activeSector(r);
+  // The GM can be on the beach while the active player is in the reactor.
+  const live = activeSector(r);
+  const level = isCovil(live) ? tokLevel(live, body) : undefined;
+  const sec = level === undefined ? live : layer(live, level);
   const { size, free, max } = budget(b, down(s), !!veh);
   // search as far as the budget reaches (a fast mutant with a spare step can pass 8)
   const distance =
     dist ??
     (sec
       ? reachable(vehicleTerrain(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)),
-          sec.cols, Object.values(r.tokens).filter(t => tokenOnMap(r, t)), body), sec.cols, sec.rows, body, Math.max(1, max)).get(
+          sec.cols, Object.values(r.tokens).filter(t => tokenOnMap(r, t, level)), body), sec.cols, sec.rows, body, Math.max(1, max), sec).get(
           x + ',' + y,
         )
       : Math.max(Math.abs(x - body.x), Math.abs(y - body.y)));
@@ -152,6 +156,29 @@ function startRound(r, entries) {
   r.campaign.init.turn = 0;
   f.active = entries[0].id;
 }
+// Resolve on the attacker's actual deck even if the GM is looking elsewhere.
+// No height, range, or modifier from the socket payload is trusted.
+export function aimAt(r, p, a, b, kind) {
+  const live = activeSector(r);
+  const covil = isCovil(live);
+  const level = covil ? tokLevel(live, a) : undefined;
+  const sec = covil ? layer(live, level) : live;
+  if (covil) {
+    fail(b && !b.hidden && tokenOnMap(r, a, level) && tokenOnMap(r, b, level) && tokenVisible(r, b, p),
+      'Selecione um alvo visível no mesmo andar.');
+  } else if (kind !== 'ram' && !b.veh) {
+    fail(tokenOnMap(r, b) && tokenVisible(r, b, p), 'Selecione um alvo ativo.');
+  }
+  const aim = attackRange(sec, a, b, r.table.fight.scale);
+  if (kind !== 'shoot') fail(!aim.steep, 'Desnível de mais de um nível. Aproxime-se pelo mesmo patamar.');
+  if (sec && (covil || (kind !== 'ram' && !b.veh))) {
+    const terrain = effective(sec.tiles, sec.cols, sec.walls, campGround(sec));
+    const blocked = attackObstruction(sec, terrain, sec.cols, sec.rows, a, b);
+    fail(!blocked, blocked);
+  }
+  return aim;
+}
+
 function attackRoll(s, q, def = false, r = null) {
   // running someone down: Agility + Move + the vehicle's Gear Bonus
   if (!def && q.kind === 'ram') return rideRoll(s, r.tokens[q.veh], q.mod);
@@ -215,6 +242,7 @@ function result(r, q) {
   const effects = [];
   const out = [
     A.name + ' → ' + D.name + ' • ' + a.successes + ' sucesso(s)' + (d ? ' / defesa ' + d.successes : ''),
+    q.altitude,
     describe([...opts, ...def]),
   ];
   const strike = (s, target, to, n, choices, ranged) => {
@@ -398,7 +426,7 @@ export function conflict(r, p, z) {
     const valid = (x, y) => fits(floor, r.map.cols, r.map.rows, x, y) && !blockedBy(occupied, tile, x, y);
     if (!valid(tile.x, tile.y)) {
       // Prefer the closest available square instead of stacking new NPCs.
-      const cells = reachable(floor, r.map.cols, r.map.rows, tile, 6);
+      const cells = reachable(floor, r.map.cols, r.map.rows, tile, 6, sec);
       const spot = Array.from(cells.keys(), (cell) => cell.split(',').map(Number)).find(([x, y]) =>
         valid(x, y),
       );
@@ -532,7 +560,8 @@ export function conflict(r, p, z) {
     else b.action = false;
     switch (z.kind) {
       case 'cover': {
-        const sec = activeSector(r);
+        const live = activeSector(r);
+        const sec = isCovil(live) ? layer(live, tokLevel(live, t[k])) : live;
         const rating =
           sec && coverAt(effective(sec.tiles, sec.cols, sec.walls, campGround(sec)), sec.cols, t[k]);
         if (sec && !p.isGM) fail(rating, 'Sem cobertura adjacente.');
@@ -580,15 +609,18 @@ export function conflict(r, p, z) {
   // at the wheel: run someone down, or ram another vehicle
   if (z.kind === 'ram') {
     fail(!b.holds && !b.heldBy, 'Resolva o agarrão.');
+    const { v } = ramTarget(r, p, k, to);
+    const aim = aimAt(r, p, v, t[to], 'ram');
     if (isVehicle(t[to])) {
       b.action = false;
-      return crash(r, p, k, to);
+      return crash(r, k, v, t[to], aim);
     }
-    const { v } = ramTarget(r, p, k, to);
     fail(T && f.turn[to] && !down(T) && tokenVisible(r, t[to], p), 'Selecione um alvo ativo.');
     fail(!t[to].ride, 'Quem está dentro de um veículo: bata no veículo.');
     b.action = false;
-    const q = (f.pending = { id: id(), from: k, to, kind: 'ram', armed: true, hold: false, step: 'react', mod: f.turn[to].guarding ? -2 : 0, veh: v.id });
+    const q = (f.pending = { id: id(), from: k, to, kind: 'ram', armed: true, hold: false, step: 'react',
+      mod: aim.bonus - (f.turn[to].guarding ? 2 : 0), veh: v.id });
+    if (aim.bonus) q.altitude = elevationNote(aim);
     if (f.turn[to].defended || f.turn[to].heldBy || f.turn[to].holds) {
       q.attack = attackRoll(s, q, false, r);
       q.step = 'attack';
@@ -600,18 +632,18 @@ export function conflict(r, p, z) {
     const kind = z.kind;
     fail(['fight', 'shoot'].includes(kind) && !b.holds && !b.heldBy);
     fail(t[to].id !== t[k].ride, 'Você está dentro dele.');
-    const tool = weapon(s, kind, b),
-      d = range(gap(t[k], t[to]), f.scale);
-    fail(d <= (tool ? ['arm', 'near', 'short', 'long'].indexOf(tool.range || 'arm') : 0), 'Fora de alcance.');
+    const tool = weapon(s, kind, b), aim = aimAt(r, p, t[k], t[to], kind);
+    fail(aim.d <= (tool ? ['arm', 'near', 'short', 'long'].indexOf(tool.range || 'arm') : 0), 'Fora de alcance.');
     if (kind === 'shoot') {
       fail(tool && !b.reload[tool.id], 'Prepare o equipamento antes de agir.');
       if (tool.ammo) change(s, 'bullets', -1);
       if (tool.src !== 'artifact' || tool.key === 'bow') b.reload[tool.id] = true;
     }
     b.action = false;
-    const a = attackRoll(s, { kind, selected:b.selected, mod: modifier(b, kind, d) });
+    const a = attackRoll(s, { kind, selected:b.selected, mod: modifier(b, kind, aim.d) + aim.bonus });
     b.aim = 0;
     const out = strikeVehicle(r, t[to], a, s.name);
+    if (aim.bonus) out.lines.splice(1, 0, elevationNote(aim));
     consume(s, a);
     f.last = { id: id(), from: k, to, kind, attack: a, defense: null, hit: out.hit, damage: out.damage, lines: out.lines };
     return out.lines.join(' · ');
@@ -621,31 +653,15 @@ export function conflict(r, p, z) {
       T &&
       f.turn[to] &&
       !down(T) &&
-      !t[to].hidden &&
-      tokenOnMap(r, t[to]) &&
-      tokenVisible(r, t[to], p),
+      !t[to].hidden,
     'Selecione um alvo ativo.',
   );
   const kind = z.kind;
   fail(['fight', 'shoot'].includes(kind));
   fail(!b.heldBy && (!b.holds || (b.holds === to && kind === 'fight')), 'Resolva o agarrão.');
   const tool = b.holds ? null : weapon(s, kind, b),
-    d = range(gap(t[k], t[to]), f.scale);
-  const sec = activeSector(r);
-  if (sec)
-    fail(
-      lineOfSight(
-        effective(sec.tiles, sec.cols, sec.walls, campGround(sec)),
-        sec.cols,
-        sec.rows,
-        t[k].x,
-        t[k].y,
-        t[to].x,
-        t[to].y,
-      ),
-      'Obstáculo bloqueando a visão.',
-    );
-  fail(d <= (tool ? ['arm', 'near', 'short', 'long'].indexOf(tool.range || 'arm') : 0), 'Fora de alcance.');
+    aim = aimAt(r, p, t[k], t[to], kind);
+  fail(aim.d <= (tool ? ['arm', 'near', 'short', 'long'].indexOf(tool.range || 'arm') : 0), 'Fora de alcance.');
   const shot = kind === 'shoot';
   if (shot) {
     fail(tool && !b.reload[tool.id], 'Prepare o equipamento antes de agir.');
@@ -667,8 +683,9 @@ export function conflict(r, p, z) {
     armed: !!tool,
     hold: !!b.holds,
     step: 'react',
-    mod: modifier(b, kind, d) - (f.turn[to].guarding ? 2 : 0),
+    mod: modifier(b, kind, aim.d) + aim.bonus - (f.turn[to].guarding ? 2 : 0),
   });
+  if (aim.bonus) a.altitude = elevationNote(aim);
   b.aim = 0;
   if (shot || b.holds || f.turn[to].defended || f.turn[to].heldBy || f.turn[to].holds) {
     a.attack = attackRoll(s, a);

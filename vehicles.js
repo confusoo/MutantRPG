@@ -10,10 +10,11 @@
 // A vehicle is a token with `veh`: { kind, pt, bonus, bonusMax, prot, protMax,
 // dmg, res, seats, hits, fuel, engine, driver, riders[], owner, item }.
 // Riders keep their own token, marked `ride`, on the vehicle's square.
-import { VEHICLES, floats, sail, isVehicleItem, canGo } from './public/vehicles-data.js';
-import { activeSector, tokenOnMap, currentLevel } from './sectors.js';
+import { VEHICLES, floats, sail, isVehicleItem, canGo, besideVehicle } from './public/vehicles-data.js';
+import { activeSector, tokenOnMap, currentLevel, layer, viewLevel } from './sectors.js';
+import { isCovil } from './public/saurian-height.js';
 import { effective, campGround, fits, blockedBy, reachable } from './sector-rules.js';
-import { gap } from './public/tactics.js';
+import { gap, elevationNote } from './public/tactics.js';
 import { id, fail, d6, num, text, hurt, change, fightActor, down, roll } from './mesa-core.js';
 
 const LAND_OUT = 1; // how far from the vehicle a rider steps out
@@ -95,20 +96,29 @@ function requireKey(room,s,driver) {
 }
 
 // ---------- the ground under it ----------
-function ground(room) {
-  const sec = activeSector(room);
+// A driver remains on the vehicle's floor when the GM changes views.
+// On arrival in a new sector, placement still uses the destination floor.
+function vehicleLevel(room, v) {
+  const live = activeSector(room);
+  return isCovil(live) && v.sector === live.id ? v.level ?? 0 : undefined;
+}
+function ground(room, v) {
+  const live = activeSector(room), level = vehicleLevel(room, v);
+  const sec = level === undefined ? live : layer(live, level);
   return sec ? { sec, floor: effective(sec.tiles, sec.cols, sec.walls, campGround(sec)) } : null;
 }
 // can the vehicle sit at (x, y)? Land vehicles need open ground, boats water.
 function standsAt(room, v, x, y) {
   const { cols, rows } = room.map, size = v.size || 1;
   if (x < 0 || y < 0 || x > cols - size || y > rows - size) return false;
-  const g = ground(room);
+  const g = ground(room, v);
   if (!g) return true;
   return VEHICLES[v.veh.kind].water ? floats(g.sec.tiles, cols, rows, x, y, size) : fits(g.floor, cols, rows, x, y, size);
 }
-const others = (room, v) =>
-  Object.values(room.tokens).filter((o) => o.id !== v.id && !o.ride && tokenOnMap(room, o));
+const others = (room, v) => {
+  const level = vehicleLevel(room, v);
+  return Object.values(room.tokens).filter((o) => o.id !== v.id && !o.ride && tokenOnMap(room, o, level));
+};
 // nearest free spot around (x, y) for something of this size
 function spotNear(room, thing, x, y, ok, radius = 8) {
   for (let r = 0; r <= radius; r++)
@@ -219,18 +229,20 @@ export function ramTarget(r, p, k, to) {
   requireKey(r,v.veh,k);
   fail(canGo(v), v.veh.bonus <= 0 ? 'O veículo está quebrado.' : 'Ligue o motor primeiro.');
   const target = t[to];
-  fail(target && tokenOnMap(r, target) && !target.hidden && to !== v.id, 'Selecione um alvo.');
+  const level = isCovil(activeSector(r)) ? v.level : undefined;
+  fail(target && tokenOnMap(r, target, level) && !target.hidden && to !== v.id, 'Selecione um alvo.');
   fail(gap(v, target) <= 1, 'Encoste o veículo no alvo primeiro.');
   return { v, target };
 }
-export function crash(r, p, k, to) {
-  const { v, target } = ramTarget(r, p, k, to);
+export function crash(r, k, v, target, aim) {
+  const to = target.id;
   fail(isVehicle(target), 'Selecione um veículo.');
   pull(r, target);
   fail(v.veh.res >= target.veh.res, 'Seu veículo é frágil demais: Resiliência ' + v.veh.res + ' contra ' + target.veh.res + '.');
   const s = fightActor(r, k);
-  const a = rideRoll(s, v);
+  const a = rideRoll(s, v, aim.bonus);
   const lines = [s.name + ' bate ' + v.veh.pt + ' em ' + target.veh.pt + ' • ' + a.successes + ' sucesso(s)'];
+  if (aim.bonus) lines.push(elevationNote(aim));
   let hit = a.successes > 0,
     damage = 0;
   if (hit) {
@@ -358,13 +370,13 @@ export function moveVehicle(room, p, v, x, y, { step, override, march, dir, conf
     fail(p.isGM || driver?.owner === p.id, 'Só quem dirige move o veículo.');
     fail(standsAt(room, v, x, y), d.water ? 'Barcos só andam na água.' : 'Não há espaço para o veículo aí.');
     fail(!blockedBy(others(room, v), v, x, y), 'Tem alguém no caminho. Use "Atropelar".');
-    const g = ground(room);
+    const g = ground(room, v);
     let distance = Math.max(Math.abs(x - v.x), Math.abs(y - v.y));
     if (g) {
       const max = step ? 1 : 12;
       const map = d.water
         ? sail(g.sec.tiles, room.map.cols, room.map.rows, v, max)
-        : reachable(g.floor, room.map.cols, room.map.rows, v, max);
+        : reachable(g.floor, room.map.cols, room.map.rows, v, max, g.sec);
       distance = map.get(x + ',' + y);
       fail(distance, 'Não há caminho para o veículo.');
     }
@@ -383,14 +395,17 @@ export function moveVehicle(room, p, v, x, y, { step, override, march, dir, conf
 
 // ---------- the dock's orders (mesa op "vehicle") ----------
 function pickToken(r, p, z) {
-  const t = z.tok ? r.tokens[z.tok] : Object.values(r.tokens).find((x) => x.owner === p.id && tokenOnMap(r, x));
-  fail(t && (p.isGM || t.owner === p.id), 'Coloque seu personagem no mapa.');
+  const level = isCovil(activeSector(r)) ? viewLevel(r, p) : undefined;
+  const t = z.tok ? r.tokens[z.tok] : Object.values(r.tokens).find((x) => x.owner === p.id && tokenOnMap(r, x, level));
+  fail(t && (p.isGM || t.owner === p.id) && (level === undefined || tokenOnMap(r, t, level)), 'Coloque seu personagem no mapa.');
   return t;
 }
-const near = (a, b) => gap(a, b) <= 1;
-
 export function vehicleOp(r, p, z) {
   const m = r.table;
+  const live = activeSector(r);
+  const level = isCovil(live) ? viewLevel(r, p) : undefined;
+  const floor = level === undefined ? live : layer(live, level);
+  const near = (t, v) => besideVehicle(floor, t, v);
   const gm = () => fail(p.isGM, 'Só o Mestre.');
   if (z.act === 'spawn') {
     gm();
@@ -416,7 +431,7 @@ export function vehicleOp(r, p, z) {
     fail(isVehicleItem(it) && it.understood && !it.spent, 'Veículo indisponível.');
     fail(!vehicles(r).some((v) => v.veh.item === it.id), 'Este veículo já está no mapa.');
     fail(!m.fight, 'Não dá para tirar um veículo da mochila no meio do conflito.');
-    const me = Object.values(r.tokens).find((x) => x.owner === who && !x.ride && tokenOnMap(r, x));
+    const me = Object.values(r.tokens).find((x) => x.owner === who && !x.ride && tokenOnMap(r, x, level));
     fail(me, 'Coloque seu personagem no mapa.');
     const d = VEHICLES[it.key];
     const v = { id: id().slice(0, 10), label: it.pt || d.pt, color: '#8a6a3a', owner: null, size: d.size, hidden: false, icon: 'vehicle', img: null, dir: me.dir === 'left' ? 'left' : 'right' };
@@ -424,8 +439,8 @@ export function vehicleOp(r, p, z) {
     if (!(it.bonusMax > 0)) [v.veh.bonus, v.veh.bonusMax] = [d.bonus, d.bonus];
     pull(r, v);
     const sec = activeSector(r);
-    if (sec) [v.sector, v.level] = [sec.id, currentLevel(r)];
-    const spot = spotNear(r, v, me.x, me.y, (x, y) => gap({ x, y, size: d.size }, me) <= 1 && standsAt(r, v, x, y) && !blockedBy(others(r, v), v, x, y), 2);
+    if (sec) [v.sector, v.level] = [sec.id, level ?? currentLevel(r)];
+    const spot = spotNear(r, v, me.x, me.y, (x, y) => near(me, { x, y, size: d.size }) && standsAt(r, v, x, y) && !blockedBy(others(r, v), v, x, y), 2);
     fail(spot, d.water ? 'Fique na beira da água para pôr o barco.' : 'Sem espaço ao seu lado para o veículo.');
     [v.x, v.y] = spot;
     r.tokens[v.id] = v;
@@ -433,7 +448,7 @@ export function vehicleOp(r, p, z) {
     return v.veh.pt + ' estacionado' + (v.veh.dead ? ' • o motor não pega: precisa de um Engenhoqueiro' : '');
   }
   const v = r.tokens[z.id];
-  fail(isVehicle(v) && tokenOnMap(r, v), 'Veículo não encontrado.');
+  fail(isVehicle(v) && tokenOnMap(r, v, level), 'Veículo não encontrado.');
   pull(r, v);
   const s = v.veh,
     d = VEHICLES[s.kind];
@@ -456,10 +471,11 @@ export function vehicleOp(r, p, z) {
     case 'leave': {
       const t = pickToken(r, p, z);
       fail(t.ride === v.id, 'Você não está neste veículo.');
-      const g = ground(r);
+      const g = ground(r, v);
       const ok = (x, y) =>
         gap({ x, y, size: t.size || 1 }, v) === LAND_OUT &&
         x >= 0 && y >= 0 && x < r.map.cols && y < r.map.rows &&
+        near({ x, y, size: t.size || 1 }, v) &&
         (!g || fits(g.floor, r.map.cols, r.map.rows, x, y, t.size || 1)) &&
         !blockedBy([...others(r, v), v], t, x, y);
       const spot = spotNear(r, t, v.x, v.y, ok, (v.size || 1) + 1);
@@ -527,7 +543,7 @@ export function vehicleOp(r, p, z) {
       fail(!s.riders.length, 'Todos precisam descer antes.');
       fail(!m.fight, 'Não no meio do conflito.');
       if (!p.isGM) {
-        const me = Object.values(r.tokens).find((x) => x.owner === p.id && tokenOnMap(r, x));
+        const me = Object.values(r.tokens).find((x) => x.owner === p.id && tokenOnMap(r, x, level));
         fail(s.owner === p.id && me && near(me, v), 'Só o dono, ao lado do veículo, pode guardá-lo.');
       }
       store(r, v);
