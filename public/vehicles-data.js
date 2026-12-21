@@ -2,6 +2,8 @@
 // Ark's Steam Car project (Gear Bonus, Armor, Resilience, passengers, fuel).
 // Shared by the server (rules) and the browser (art, dock, forecasts).
 // The text here is our own wording, written for this table.
+import { canTraverse, isCovil } from './saurian-height.js';
+import { gap } from './tactics.js';
 
 // seats: who fits inside (the driver too). res: Resilience. armor: Armor.
 // fuel: doses spent per sector crossed (0 = muscles or the wind).
@@ -56,6 +58,20 @@ export function sail(tiles, cols, rows, from, max) {
     front = next;
   }
   return out;
+}
+
+// Board or dismount at a touching edge of the vehicle. A car parked by
+// the base of a cliff cannot ferry someone straight to the ledge above.
+export function besideVehicle(sector, t, v) {
+  const distance = gap(t, v);
+  if (!isCovil(sector) || distance !== 1) return distance <= 1;
+  for (let x = t.x; x < t.x + t.size; x++)
+    for (let y = t.y; y < t.y + t.size; y++) {
+      const vx = Math.max(v.x, Math.min(v.x + v.size - 1, x));
+      const vy = Math.max(v.y, Math.min(v.y + v.size - 1, y));
+      if (Math.max(Math.abs(x - vx), Math.abs(y - vy)) === 1 && canTraverse(sector, x, y, vx, vy)) return true;
+    }
+  return false;
 }
 
 // the token a player is riding in, and whether they hold the wheel

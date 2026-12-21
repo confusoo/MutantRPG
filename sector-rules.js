@@ -2,6 +2,7 @@
 // and the browser (previews). Pure functions over a sector's tile string:
 // one character per cell, row by row (see sectors.js / public/tiles.js).
 import { SUB, subHalf } from './public/hull.js';
+import { canTraverse, isCovil, heightAtCell } from './public/saurian-height.js';
 import { campSolids, campSightObjects } from './public/camp.js';
 
 // walls, fences, bedrock, deep water and open air can't be walked through;
@@ -163,9 +164,12 @@ export function vehicleTerrain(tiles, cols, tokens, actor) {
 
 // Every cell a token can reach in at most `max` steps (8 directions, a
 // diagonal counts as one square, no cutting the corner of a wall).
+// Pass the actor's sector layer for maps with ledges. Checking each edge
+// allows a legal detour up the steps even when a direct climb is too steep.
 // Returns a Map "x,y" -> steps. max <= 0 means no limit on distance.
-export function reachable(tiles, cols, rows, from, max) {
+export function reachable(tiles, cols, rows, from, max, sector) {
   const size = from.size || 1;
+  const raised = isCovil(sector);
   const limit = max > 0 ? max : cols * rows;
   const out = new Map([[`${from.x},${from.y}`, 0]]);
   let frontier = [[from.x, from.y]];
@@ -178,6 +182,7 @@ export function reachable(tiles, cols, rows, from, max) {
           const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
           if (out.has(k) || !fits(tiles, cols, rows, nx, ny, size)) continue;
           if (dx && dy && (!fits(tiles, cols, rows, x + dx, y, size) || !fits(tiles, cols, rows, x, y + dy, size))) continue;
+          if (raised && !canTraverse(sector, x, y, nx, ny, size)) continue;
           out.set(k, step);
           next.push([nx, ny]);
         }
@@ -188,13 +193,14 @@ export function reachable(tiles, cols, rows, from, max) {
 
 // Is a move from the token's cell to (x, y) allowed? Returns { ok } or { error }.
 // The errors say why: blocked square, too far, or a wall in the way of a short move.
-export function checkMove(tiles, cols, rows, tok, x, y, max) {
+export function checkMove(tiles, cols, rows, tok, x, y, max, sector) {
   if (!fits(tiles, cols, rows, x, y, tok.size || 1)) return { error: "You can't stand there: a wall or obstacle is in the way." };
   if (x === tok.x && y === tok.y) return { ok: true };
   if (max > 0 && Math.max(Math.abs(x - tok.x), Math.abs(y - tok.y)) > max) return { error: 'Too far: up to {n} squares per move.' };
-  const r = reachable(tiles, cols, rows, tok, max);
+  const r = reachable(tiles, cols, rows, tok, max, sector);
   if (r.has(`${x},${y}`)) return { ok: true };
-  if (max > 0 && reachable(tiles, cols, rows, tok, 0).has(`${x},${y}`)) return { error: 'A wall is in the way: going around it takes more than {n} squares.' };
+  if (isCovil(sector)) return { error: 'No route here. Try the steps or a gentler slope.' };
+  if (max > 0 && reachable(tiles, cols, rows, tok, 0, sector).has(`${x},${y}`)) return { error: 'A wall is in the way: going around it takes more than {n} squares.' };
   return { error: 'There is no way through: walls block every path.' };
 }
 
@@ -215,7 +221,7 @@ export function sightObjects(s) {
         if (tiles[y * cols + x] === 'J') mark(x, y, d);
   }
   const level = s.floors?.[s.floor]?.level ?? 0;
-  if (level === 0 && s.templateId === 'cz_saurios') {
+  if (level === 0 && isCovil(s)) {
     for (let x = SUB.x0; x <= SUB.x1; x++) {
       const h = subHalf(x, 5);
       for (let y = SUB.cy - h; y <= SUB.cy + h; y++) mark(x, y, SUB);
@@ -258,7 +264,30 @@ export function sight(tiles, cols, rows, tok, clear, dim, owners) {
 
 // a straight line from (x0, y0) to (x1, y1) with nothing opaque between them
 export function lineOfSight(tiles, cols, rows, x0, y0, x1, y1, owners) {
+  return !obstruction(tiles, cols, rows, x0, y0, x1, y1, owners);
+}
+
+// Attacks never get the "reveal a whole object" shortcut used by exploration.
+// A raised bank may interrupt a shot even between two unobstructed squares.
+export function attackObstruction(s, tiles, cols, rows, a, b) {
+  if (!s) return '';
+  if (!isCovil(s)) return obstruction(tiles, cols, rows, a.x, a.y, b.x, b.y);
+  const center = t => Math.floor((t.size || 1) / 2);
+  const x = a.x + center(a), y = a.y + center(a);
+  const u = b.x + center(b), v = b.y + center(b);
+  const eye = t => (t.veh ? 0.4 : 0.9) * (t.size || 1);
+  return obstruction(tiles, cols, rows, x, y, u, v, null, {
+    sector: s,
+    start: heightAtCell(s, x, y) + eye(a),
+    end: heightAtCell(s, u, v) + eye(b),
+  });
+}
+
+function obstruction(tiles, cols, rows, x0, y0, x1, y1, owners, ray) {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+  const surface = ray && (ray.sector.floors?.[ray.sector.floor]?.level ?? 0) === 0;
+  const onHull = (x, y) => Math.abs(y - SUB.cy) <= subHalf(x, 5);
+  const deck = owners?.get(y0 * cols + x0) === SUB || (surface && (onHull(x0, y0) || onHull(x1, y1)));
   // Trace back across only the contiguous part of the target object.
   // From on deck, internal walls still block the view as usual.
   let target = owners?.get(y1 * cols + x1);
@@ -267,9 +296,15 @@ export function lineOfSight(tiles, cols, rows, x0, y0, x1, y1, owners) {
     const x = Math.round(x0 + ((x1 - x0) * i) / n), y = Math.round(y0 + ((y1 - y0) * i) / n);
     if (target && owners.get(y * cols + x) === target) continue;
     target = null;
-    if (OPAQUE.has(at(tiles, cols, rows, x, y))) return false;
+    const tile = at(tiles, cols, rows, x, y);
+    // Low outer rails grant cover. The sail and all interior bulkheads
+    // remain opaque, as do the GM's explicit walls (effective tile '#').
+    const rail = deck && tile === 'U' && onHull(x, y) && !(x >= 66 && x <= 75 && y >= 40 && y <= 46);
+    if (!rail && OPAQUE.has(tile)) return 'Obstáculo bloqueando a visão.';
+    if (ray && !rail && heightAtCell(ray.sector, x, y) >= ray.start + (ray.end - ray.start) * i / n)
+      return 'Terreno elevado bloqueando a visão.';
   }
-  return true;
+  return '';
 }
 
 // walls a generator may break open to make a way in (never bedrock, water or a sinkhole)

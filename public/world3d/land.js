@@ -9,6 +9,10 @@ import { terrainIndex } from './finish.js';
 import { layout, fitLandmark } from './scale.js';
 import { ARK_SPOTS } from '../ark-spots.js';
 import { campaignModels } from './compendium.js';
+import { covilVillage, villageProp } from './covil-village.js';
+import { covilInterior } from './covil-interior.js';
+import { covilMarsh } from './covil-marsh.js';
+import { heightAtCell, covilLevel, isCovil } from '../saurian-height.js';
 import { folkRoute } from '../folk.js';
 import * as T from 'three';
 import { arena, camp, campDetails, campFootprint, propShown, wreckOffsets } from '../camp.js';
@@ -389,11 +393,29 @@ function buildings(world, s, visible, covered) {
   }
   world.land.add(walls.seal());
 }
+// While the baked mesh is in transit, keep every usable floor at its actual
+// elevation. This also supplies a playable terrain if the asset fails to load.
+function covilGround(world, s, cols) {
+  const mesh = world.heroes.get('covil-' + -covilLevel(s));
+  if (mesh) return mesh.clone();
+  const floor = new Batch(world.kit);
+  for (let i=0;i<s.tiles.length;i++) {
+    const t = s.tiles[i];
+    if (t === 'X') continue;
+    const x=i%cols, z=Math.floor(i/cols);
+    const h = heightAtCell(s,x,z)+.2;
+    floor.at(x+.5,h/2-.2,z+.5);
+    floor.put('box',parseInt(palette[t] || '364952',16),0,0,0,1,h,1);
+  }
+  return floor.seal();
+}
+
 export function buildLand(world) {
   const { view, kit } = world,
     { sector: s, map } = view.state,
     { cols, rows } = map;
   const visible = (x, y) => allowed(view.state, x, y);
+  const covil = isCovil(s), inside = covil && covilLevel(s) < 0;
   const land = (world.land = new T.Group());
   world.scene.add(land);
   world.spotBoxes = [];
@@ -406,8 +428,8 @@ export function buildLand(world) {
     lakeMask.value = station(s) ? stationMask(s, cols, rows) : null;
     terrainMap.value?.dispose();
     terrainMap.value = s && (physicalMap.value || s.camp || station(s)) ? terrainIndex(s.tiles, cols, rows) : null;
-    world.surface = ground(view);
-    world.paint.finish(world.surface.material, s ? 'terrain' : 'board');
+    world.surface = covil ? covilGround(world,s,cols) : ground(view);
+    if (!covil) world.paint.finish(world.surface.material, s ? 'terrain' : 'board');
     world.scene.add(world.surface);
   }
   world.water = !!s && /[w~]/.test(s.tiles);
@@ -421,16 +443,17 @@ export function buildLand(world) {
     distant = new Batch(kit);
   world.forest = new T.Group();
   land.add(world.forest);
-  buildings(world, s, visible, covered);
+  if (!covil) buildings(world, s, visible, covered);
   function at(x, z, w = 1, h = 1, d = 1, angle = 0, lift = 0) {
     const key = (x >> 5) + ',' + (z >> 5);
     if (!chunks.has(key)) chunks.set(key, new Batch(kit));
-    const batch = chunks.get(key).at(x, 0.009 + lift, z, w, h, d, angle);
+    const batch = chunks.get(key).at(x, heightAtCell(s,x,z) + 0.009 + lift, z, w, h, d, angle);
     return batch.put.bind(batch);
   }
   function hitbox(spot, x, y, w, d, h) {
     if (!spot) return;
-    const box = new T.Box3(new T.Vector3(x, 0, y), new T.Vector3(x + w, h, y + d));
+    const floor = heightAtCell(s,x+w/2,y+d/2);
+    const box = new T.Box3(new T.Vector3(x, floor, y), new T.Vector3(x + w, floor+h, y + d));
     world.spotBoxes.push({ box, spot: { ...spot, footprint: { x, y, w, h: d } } });
   }
   const ark = arkSurface(s, cols, rows);
@@ -455,6 +478,17 @@ export function buildLand(world) {
     const cx = x + w / 2,
       cz = y + d / 2;
     const spot = view.spots?.find((p) => p.x === x && p.y === y && !p.ark);
+    if (covil) {
+      if (y === 43 && (x === 55 || x === 90) && world.heroes.has('covil-hull')) {
+        hitbox(spot,x,y,w,d,.58);
+        return;
+      }
+      const height = villageProp(at,id,x,y,w,d,v);
+      if (height) {
+        hitbox(spot,x,y,w,d,height);
+        return;
+      }
+    }
     if (s.camp && world.heroes.has(id) && SCENE.some((p) => p[0] === id && p[1] === x && p[2] === y)) {
       const model = world.heroes.get(id).clone();
       hitbox(spot, x, y, w, d, fitLandmark(model, x, y, w, d));
@@ -488,7 +522,16 @@ export function buildLand(world) {
         prop(draw, type, v);
       });
   }
-  campaignModels(s, cols, at, occupied, visible);
+  if (inside) covilInterior(world,s,cols,at,occupied,visible,hitbox);
+  else if (covil) {
+    const hull = world.heroes.get('covil-hull');
+    if (hull) {
+      land.add(hull.clone());
+      for (let i=0;i<s.tiles.length;i++) if (s.tiles[i]==='U' || s.tiles[i]==='L') occupied.add(i);
+    }
+    covilVillage(world,s,cols,at,occupied,visible);
+    covilMarsh(s,cols,at,occupied,visible,world.low,kit.shapes);
+  } else campaignModels(s, cols, at, occupied, visible);
   const lushSurface = ark || station(s);
   if (station(s)) plant(world, s, cols, at, occupied, visible);
   if (lushSurface && !world.low) kit.shapes.fern ??= fern();
@@ -598,6 +641,7 @@ export function buildLand(world) {
     }
   }
   for (const { type, x, y, w = 1, h = 1, v = 0, top } of s.details || []) {
+    if (inside) continue;
     if (ark && type.startsWith('ark') && occupied.has(y * cols + x)) continue;
     place(type, x, y, w, h, v, top);
   }
@@ -610,7 +654,7 @@ export function buildLand(world) {
       stationLevel(at(x+.5,y+.5), t, x, y, s.floors[s.floor].level)) continue;
     const r = seed(x, y, 1),
       v = Math.floor(r * 5);
-    if (s.floors?.[s.floor]?.level >= 0 && !covered.has(i) && '.,;"jasrTt'.includes(t)) {
+    if (!covil && s.floors?.[s.floor]?.level >= 0 && !covered.has(i) && '.,;"jasrTt'.includes(t)) {
       const lush = lushSurface && ',;"Tj'.includes(t) && growth(x + 0.5, y + 0.5) > 0.57;
       if (lush && !world.low && r > 0.25) {
         const scale = 0.62 + r * 0.53;

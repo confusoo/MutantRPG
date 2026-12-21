@@ -22,6 +22,7 @@ const PT = {
   "Volume of this map's ambient sound for everyone (wind, water, machines, animals). 100% = as made, 0% = silent. Each map keeps its own.": 'Volume do som ambiente deste mapa para todos (vento, água, máquinas, bichos). 100% = original, 0% = mudo. Cada mapa guarda o seu.',
   'Walls, fences and bedrock block both walking and sight. Players only see past a wall once they go through a door or gap.': 'Paredes, cercas e rocha bloqueiam o movimento e a visão. Os jogadores só veem além de uma parede depois de passar por uma porta ou brecha.',
   'Too far: up to {n} squares per move.': 'Longe demais: até {n} casas por movimento.',
+  'No route here. Try the steps or a gentler slope.': 'Sem passagem por aqui. Procure uma escada ou uma encosta mais suave.',
   'A wall is in the way: going around it takes more than {n} squares.': 'Uma parede está no caminho: contornar leva mais de {n} casas.',
   "You can't stand there: a wall or obstacle is in the way.": 'Não dá para ficar aí: há uma parede ou obstáculo.',
   'There is no way through: walls block every path.': 'Não há passagem: paredes bloqueiam todos os caminhos.',

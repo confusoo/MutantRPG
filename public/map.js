@@ -1,6 +1,7 @@
 import { drawBackground } from './background.js';
 import { controls, upright, viewport } from './world3d/controls.js';
 import { around, fitArea } from './world3d/projection.js';
+import { canTraverse, footHeight, heightAtCell, tierAt, RISE, MAX_TIER, isCovil, covilLevel } from './saurian-height.js';
 import { volumeCamera } from './volume.js';
 import { prepareObjects, objectLayer } from './objects.js';
 import { lens } from './lens.js';
@@ -77,7 +78,7 @@ export class MapView {
     canvas.addEventListener('pointermove', (e) => this.move(e));
     canvas.addEventListener('pointerup', (e) => this.up(e));
     canvas.addEventListener('pointercancel', (e) => this.up(e));
-    canvas.addEventListener('pointerleave', () => { this.treeFocus = null; this.dirty = true; this.tactics?.hover(null); this.hover = null; });
+    canvas.addEventListener('pointerleave', () => { this.treeFocus = null; this.dirty = true; this.tactics?.hover(null); this.hover = this.tileHover = null; });
     canvas.addEventListener('dblclick', (e) => {
       const w = this.toWorld(e);
       this.api.ping(w.x / this.g, w.y / this.g);
@@ -152,12 +153,13 @@ export class MapView {
       const own = this.walker.owns(t.id, t);
       if (own) Object.assign(t, own); // our own steps run ahead of the server
       const old = before.get(t.id);
-      if (!own && old && (old.x !== t.x || old.y !== t.y) && Math.max(Math.abs(old.x - t.x), Math.abs(old.y - t.y)) <= 1)
+      if (!own && old && (old.x !== t.x || old.y !== t.y) && Math.max(Math.abs(old.x - t.x), Math.abs(old.y - t.y)) <= 1 &&
+          (!isCovil(state.sector) || (!floorChange && canTraverse(state.sector,old.x,old.y,t.x,t.y,t.size))))
         this.glideFrom(t.id, old.x, old.y, performance.now(),
           stepMs(t, state.tokens) * (!t.veh && !t.ride && !state.table?.fight ? Math.hypot(t.x-old.x,t.y-old.y) : 1));
       else if (!own && old && (old.x !== t.x || old.y !== t.y)) {
         this.glides.delete(t.id);
-        const route = state.table?.fight && !this.reducedMotion.matches &&
+        const route = !floorChange && state.table?.fight && !this.reducedMotion.matches &&
           state.sector?.id === prevState?.sector?.id && this.tactics?.route?.(old,t);
         if (route?.length > 1) {
           this.glideFrom(t.id,old.x,old.y,performance.now(),route.length>3 ? 100 : 145);
@@ -171,13 +173,19 @@ export class MapView {
       const sec = state.sector, actor = state.tokens.find(t => t.owner === state.me && !t.ride);
       const up = sec.floors[sec.floor].level > prevState.sector.floors[prevState.sector.floor].level;
       const start = performance.now();
-      if (this.world && actor && !this.reducedMotion.matches &&
-          ['L','H'].includes(sec.tiles[actor.y * state.map.cols + actor.x])) {
-        this.stairMotion = { start, up, id: actor.id, x: actor.x, y: actor.y };
+      if (this.world && actor && !this.reducedMotion.matches) {
+        const ladder = isCovil(sec) && sec.ladders?.find(d =>
+          d.level === covilLevel(prevState.sector) && Math.max(Math.abs(d.x-actor.x),Math.abs(d.y-actor.y)) <= 1);
+        if (ladder || ['L','H'].includes(sec.tiles[actor.y*state.map.cols+actor.x]))
+          this.stairMotion = { start, up, id:actor.id, x:actor.x, y:actor.y, ladder };
       }
       this.scenery = { t:start, name:(up ? '↑ ' : '↓ ') + (sec.floors[sec.floor].name || sec.name) };
     }
     this.state = state;
+    if (isCovil(prevState?.sector) !== isCovil(state.sector)) {
+      this.selectMapMode?.();
+      this.world?.alignCamera();
+    }
     (this.perspective ||= new Perspective()).set(state.sector, state.isGM);
     this.fx.observe(prevState, state);
     const sec = state.sector;
@@ -217,7 +225,7 @@ export class MapView {
       this.treeMasks = [];
       this.treeFocus = null;
       this.spots = sec ? spotList(sec.details, { camp: sec.camp, tiles: sec.tiles, cols: state.map.cols }) : [];
-      this.hover = null;
+      this.hover = this.tileHover = null;
       arcAmbient(sec); // the sounds of a Compêndio place, or silence
       this.mood = moodOf(sec);
       this.animSeen = 0;
@@ -229,12 +237,12 @@ export class MapView {
         const cols = state.map.cols, warm = () => { if (this.state?.sector?.id === sec.id) effective(sec.tiles, cols, sec.walls, campGround(sec)); };
         if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 2000 }); else setTimeout(warm, 300);
       }
-      if (this.fitted && (sec?.id !== prevSector || (this.world && state.isGM && lvl(prevState) !== lvl(state)))) this.fit();
+      if (this.fitted && (sec?.id !== prevSector || (this.world && state.isGM && lvl(prevState) !== lvl(state)))) this.openMap();
       if (!light || prevSector !== sec?.id) this.focusPending = !!sec && !state.isGM;
     }
     if ((floorChange || lightStarted) && !state.isGM) this.focusPending = true;
     if (!sec && prevState && ['cols','rows','grid'].some(k => state.map[k] !== prevState.map[k])) this.fit();
-    if (!this.fitted && this.c.clientWidth) { this.fit(); this.fitted = true; }
+    if (!this.fitted && this.c.clientWidth) { this.openMap(); this.fitted = true; }
     const eye = !state.isGM && state.tokens.find(t => t.owner === state.me);
     const position = eye && [eye.id, eye.x, eye.y].join(':');
     if (this.focusPending && this.focusOwn()) this.focusPending = false;
@@ -367,7 +375,8 @@ export class MapView {
     }
     if (!t || !(walking || this.chasing || this.glides.has(t.id))) return;
     const unit = this.cam.z * this.g, w = this.c.clientWidth, h = this.c.clientHeight;
-    const cx = (p.x+t.size/2)*unit, cy = (p.y+t.size/2)*unit;
+    const pos = this.raised(p.x+t.size/2,p.y+t.size/2,footHeight(s.sector,p,t.size));
+    const cx = pos.x*unit, cy = pos.y*unit;
     const {x,y} = around(this, cx + this.cam.x, cy + this.cam.y);
     let dx, dy;
     if (!s.isGM) {
@@ -403,8 +412,8 @@ export class MapView {
     const span = this.state.map.dynamicLight ? Math.min(22,Math.max(9,(this.state.map.lightRadius || 5)*2+2)) : 11;
     const z = Math.max(0.2, Math.min(1.2, Math.min(cw, ch) / (span * this.g)));
     const u = this.g*z;
-    this.cam = { z, x: cameraAxis((t.x+t.size/2)*u,cw),
-      y: cameraAxis((t.y+t.size/2)*u,ch) };
+    const pos = this.raised(t.x+t.size/2,t.y+t.size/2);
+    this.cam = { z, x: cameraAxis(pos.x*u,cw), y: cameraAxis(pos.y*u,ch) };
     this.dirty = true;
     return true;
   }
@@ -485,9 +494,22 @@ export class MapView {
     const dpr = window.devicePixelRatio || 1;
     this.c.width = Math.round(this.c.clientWidth * dpr);
     this.c.height = Math.round(this.c.clientHeight * dpr);
-    if (!this.fitted && this.state) { this.fit(); this.fitted = true; }
+    if (!this.fitted && this.state) { this.openMap(); this.fitted = true; }
     if (this.focusPending && this.focusOwn()) this.focusPending = false;
     this.tactics?.resize?.();
+    this.dirty = true;
+  }
+
+  openMap() {
+    if (!this.world?.covil || !this.state.isGM) return this.fit();
+    // Open at the landmark. The frame button still shows the whole floor.
+    const level = covilLevel(this.state.sector);
+    const [x,y,span] = level === -2 ? [66,43,21] : level === -1 ? [71,43,23] : [70,46,36];
+    const w = this.c.clientWidth, h = this.c.clientHeight;
+    if (!w || !h) return;
+    const u = Math.max(12, Math.min(w/span,h/(span*.58)));
+    const p = this.raised(x+.5,y+.5,level ? 1.65 : 2.8);
+    this.cam = {z:u/this.g,x:w/2-p.x*u,y:h/2-p.y*u};
     this.dirty = true;
   }
 
@@ -522,7 +544,21 @@ export class MapView {
   }
   toWorld(e) {
     const raw = this.local(e), p=around(this,raw.x,raw.y,true);
-    return { x: (p.x - this.cam.x) / this.cam.z, y: (p.y - this.cam.y) / this.cam.z };
+    const x = (p.x-this.cam.x)/this.cam.z, y = (p.y-this.cam.y)/this.cam.z;
+    if (this.world?.covil) {
+      // Intersect the ray with the highest matching horizontal surface first.
+      // Keep the original cursor position for the miniature hit boxes.
+      const {axes} = this.world, {sector,map,isGM} = this.state;
+      const step = axes.inverse(0,RISE*axes.lift);
+      for (let h=MAX_TIER;h>=0;h--) {
+        const a=x/this.g+step.x*h, b=y/this.g+step.y*h;
+        if (tierAt(sector,a,b)!==h) continue;
+        if (!isGM && (map.fog || map.dynamicLight) && map.revealed?.[Math.floor(a)+','+Math.floor(b)] !== 1) continue;
+        return {x:a*this.g,y:b*this.g,screen:raw};
+      }
+      return {x,y,screen:raw};
+    }
+    return {x,y};
   }
 
   underRoof(x,y) {
@@ -589,6 +625,13 @@ export class MapView {
       return;
     }
     const w = this.toWorld(e);
+    if (isCovil(this.state.sector)) {
+      const x = Math.floor(w.x/this.g), y = Math.floor(w.y/this.g);
+      if (this.tileHover?.x !== x || this.tileHover?.y !== y) {
+        this.tileHover = {x,y};
+        this.dirty = true;
+      }
+    }
     const spot = this.tokenAt(w) ? null : this.spotHit(w);
     if (spot?.id === this.hover?.id) return;
     this.hover = spot;
@@ -608,7 +651,8 @@ export class MapView {
     for (const [s, k, label] of marks) {
       if (this.underRoof(s.x,s.y)) continue;
       const rect = this.world && s.footprint || s;
-      const pad = 0.12 * g, x = rect.x * g - pad, y = rect.y * g - pad, w = rect.w * g + pad * 2, h = rect.h * g + pad * 2;
+      const point = this.raised(rect.x,rect.y,heightAtCell(this.state.sector,rect.x+rect.w/2,rect.y+rect.h/2));
+      const pad = 0.12 * g, x = point.x * g - pad, y = point.y * g - pad, w = rect.w * g + pad * 2, h = rect.h * g + pad * 2;
       const pulse = label ? 1 : 1 - k;
       ctx.globalAlpha = k;
       ctx.fillStyle = `rgba(255,196,96,${0.07 + 0.05 * pulse})`;
@@ -818,7 +862,7 @@ export class MapView {
         // the server would refuse it too: snap back and say why
         const n = this.state.sector.moveLimit ?? 4;
         const { cols, rows } = this.state.map;
-        const why = checkMove(effective(this.state.sector.tiles, cols, this.state.sector.walls, campGround(this.state.sector)), cols, rows, t, nx, ny, n);
+        const why = checkMove(effective(this.state.sector.tiles, cols, this.state.sector.walls, campGround(this.state.sector)), cols, rows, t, nx, ny, n, this.state.sector);
         this.api.notice?.(why.error || 'There is no way through: walls block every path.', { n });
       } else {
         t.x = nx;
@@ -840,7 +884,7 @@ export class MapView {
     const limit = this.state.table?.fight && this.tactics ? this.tactics.dragLimit(t) : (sec.moveLimit ?? 4);
     if (!limit && this.state.table?.fight) return new Map();
     const terrain = effective(sec.tiles, cols, sec.walls, campGround(sec));
-    return reachable(vehicleTerrain(terrain, cols, this.state.tokens, t), cols, rows, t, limit);
+    return reachable(vehicleTerrain(terrain, cols, this.state.tokens, t), cols, rows, t, limit, sec);
   }
 
   paintCell(w) {
@@ -856,8 +900,22 @@ export class MapView {
     this.dirty = true;
   }
 
-  // where a cell's centre is on the page (for browser checks)
-  project(x,y) {
+  // Overlay coordinates are in the unrotated grid. Project the height vector
+  // back into that grid so the HUD follows the same camera as the 3D mesh.
+  raised(x, y, lift) {
+    if (!this.world?.covil) return {x,y};
+    const axes = this.world.axes;
+    const delta = axes.inverse(0,-axes.lift*(lift ?? heightAtCell(this.state.sector,x,y)));
+    return {x:x+delta.x,y:y+delta.y};
+  }
+  // A point on a moving figure, expressed in unrotated overlay units.
+  tokenAnchor(t, height = 0, pos = t) {
+    const {size} = t;
+    return this.raised(pos.x+size/2, pos.y+size/2,
+      footHeight(this.state.sector,pos,size) + height*size*(t.scale || 1));
+  }
+  project(x,y,lift) {
+    ({x,y}=this.raised(x,y,lift));
     const u=this.g*this.cam.z;
     const point=around(this,this.cam.x+x*u,this.cam.y+y*u);
     return this.lens.project(point.x,point.y);
@@ -868,8 +926,9 @@ export class MapView {
   }
   focusCell(x,y) {
     this.cam.z = Math.max(this.cam.z,0.65);
-    this.cam.x = this.c.clientWidth/2-(x+.5)*this.g*this.cam.z;
-    this.cam.y = this.c.clientHeight/2-(y+.5)*this.g*this.cam.z;
+    const p = this.raised(x+.5,y+.5);
+    this.cam.x = this.c.clientWidth/2-p.x*this.g*this.cam.z;
+    this.cam.y = this.c.clientHeight/2-p.y*this.g*this.cam.z;
     this.chasing=false;this.dirty=true;
   }
   draw(idle = false, clock = performance.now()) {
@@ -969,12 +1028,20 @@ export class MapView {
       }
       if (this.night) this.night(ctx, g, this.reducedMotion.matches ? 0 : performance.now(), view);
     }
-    if (this.roomFade) roomLight(ctx, this.room, g, this.roomFade);
+    let room = this.room;
+    if (this.roomFade && this.world?.covil) {
+      const lift = heightAtCell(this.state.sector,room.x+room.w/2,room.y+room.h/2);
+      room = {...room,...this.raised(room.x,room.y,lift)};
+    }
+    if (this.roomFade) roomLight(ctx, room, g, this.roomFade);
 
     // tiles being painted (preview until the server confirms)
     if (this.paint?.tile) {
       ctx.fillStyle = 'rgba(242,193,78,0.35)';
-      for (const [x, y] of this.paint.cells.values()) ctx.fillRect(x * g, y * g, g, g);
+      for (const [a,b] of this.paint.cells.values()) {
+        const {x,y} = this.raised(a,b);
+        ctx.fillRect(x*g,y*g,g,g);
+      }
     }
 
     // the GM's wall marks: red cross = counts as a wall, green ring = walkable
@@ -986,7 +1053,7 @@ export class MapView {
         ctx.strokeStyle = 'rgba(232,150,60,0.7)';
         ctx.lineWidth = Math.max(1, 1.5 / this.cam.z);
         for (const i of objectCells(sec.tiles, cols, campGround(sec))) {
-          const x = i % cols, y = (i / cols) | 0;
+          const {x,y} = this.raised(i % cols, (i / cols) | 0);
           ctx.fillRect(x * g, y * g, g, g);
           ctx.strokeRect(x * g + 2, y * g + 2, g - 4, g - 4);
         }
@@ -995,7 +1062,7 @@ export class MapView {
       if (this.paint?.wall) for (const k of this.paint.cells.keys()) marks[k] = this.paint.wall;
       ctx.lineWidth = Math.max(2, 3 / this.cam.z);
       for (const [k, m] of Object.entries(marks)) {
-        const [x, y] = k.split(',').map(Number);
+        const {x,y} = this.raised(...k.split(',').map(Number));
         if (m === 'b') {
           ctx.fillStyle = 'rgba(217,83,79,0.28)';
           ctx.fillRect(x * g, y * g, g, g);
@@ -1046,7 +1113,8 @@ export class MapView {
     const eye = eyes.length === 1 ? eyes[0] : null;
     const eyeAt = eye && (this.glidePos(eye.id,clock) || eye);
     let mask;
-    if (light || map.fog || map.preview) {
+    // The Covil's vision texture applies fog at the actual surface height.
+    if (!this.world?.covil && (light || map.fog || map.preview)) {
       ctx.save();
       // fog: one pixel per cell, scaled up smoothly so the edge of what is seen fades out.
       // dynamic sight: a finer, blurred mask so the lit area has a soft, round rim.
@@ -1076,7 +1144,7 @@ export class MapView {
     if (light) {
       let centre;
       if (eye) {
-        centre = { x: eyeAt.x+eye.size/2, y: eyeAt.y+eye.size/2, radius: map.lightRadius || 5 };
+        centre = { ...this.raised(eyeAt.x+eye.size/2,eyeAt.y+eye.size/2,footHeight(this.state.sector,eyeAt,eye.size)), radius: map.lightRadius || 5 };
         const x=centre.x*g, y=centre.y*g;
         // fully dark a little inside the outermost seen cells, so the rim is a circle, not their stair steps
         const radius=Math.max(eye.size/2+.5,(map.lightRadius||5)-.1)*g;
@@ -1117,7 +1185,7 @@ export class MapView {
       ctx.fillStyle = 'rgba(242,193,78,0.16)';
       for (const k of this.drag.reach.keys()) {
         if (light && !map.revealed[k]) continue;
-        const [x, y] = k.split(',');
+        const {x,y} = this.raised(...k.split(',').map(Number));
         ctx.fillRect(x * g + 2, y * g + 2, g - 4, g - 4);
       }
       const t = this.drag.t;
@@ -1126,7 +1194,8 @@ export class MapView {
       if (!this.drag.reach.has(`${x},${y}`)) {
         ctx.strokeStyle = '#d9534f';
         ctx.lineWidth = 3 / this.cam.z;
-        ctx.strokeRect(x * g + 2, y * g + 2, g * t.size - 4, g * t.size - 4);
+        const p = this.raised(x,y);
+        ctx.strokeRect(p.x * g + 2, p.y * g + 2, g * t.size - 4, g * t.size - 4);
       }
     }
 
@@ -1134,7 +1203,8 @@ export class MapView {
     const hint = this.state.table?.path?.hint;
     if (hint && this.state.sector) {
       ctx.beginPath();
-      ctx.arc((hint[0] + 0.5) * g, (hint[1] + 0.5) * g, g * 0.68, 0, Math.PI * 2);
+      const dest = this.raised(hint[0]+.5,hint[1]+.5);
+      ctx.arc(dest.x*g,dest.y*g, g * 0.68, 0, Math.PI * 2);
       ctx.strokeStyle = '#ffca58';
       ctx.lineWidth = 3;
       ctx.stroke();
@@ -1151,8 +1221,10 @@ export class MapView {
       ctx.lineWidth = 3 / this.cam.z;
       ctx.setLineDash([g * 0.1, g * 0.05]);
       ctx.beginPath();
-      ctx.moveTo((from.x + from.size / 2) * g, (from.y + from.size / 2) * g);
-      ctx.lineTo((to.x + to.size / 2) * g, (to.y + to.size / 2) * g);
+      const a = this.raised(from.x+from.size/2,from.y+from.size/2);
+      const b = this.raised(to.x+to.size/2,to.y+to.size/2);
+      ctx.moveTo(a.x*g,a.y*g);
+      ctx.lineTo(b.x*g,b.y*g);
       ctx.stroke();
       ctx.restore();
     }
@@ -1173,7 +1245,7 @@ export class MapView {
           y/g+2*t.size<view.top || y/g-2*t.size>view.bottom)) continue;
       // two steps, each half a stride on one foot, then standing
       const foot = p && p.k < 0.6 ? (p.n % 2 ? 1 : 2) : 0;
-      if (this.world) this.world.badge(ctx,t,x,y);
+      if (this.world) this.world.badge(ctx,t,x,y,dragging ? undefined : footHeight(this.state.sector,p||t,t.size));
       else if (t.veh && this.vehicles) this.vehicles.draw(ctx, t, x, y, g, p, clock);
       else {
         const front = dragging || o?.wings ? [] : masks.filter(m => covers(m,x/g,y/g,t.size));
@@ -1188,7 +1260,8 @@ export class MapView {
     this.tactics?.drawOver?.(ctx, g, this.cam.z);
     this.fx.drawOver(ctx, g, this.cam.z, clock);
     this.scene?.over?.(ctx, g, this.cam.z, order);
-    if (this.roomFade) shadeExterior(ctx, this.room, g, this.roomFade, view);
+    if (this.roomFade) shadeExterior(ctx, room, g, this.roomFade, view);
+    if (isCovil(this.state.sector)) this.drawCovilGuide(ctx,g);
     this.drawSpotMark(ctx, g);
 
     const now = performance.now();
@@ -1203,7 +1276,8 @@ export class MapView {
       for (const off of [0, 0.3]) {
         const kk = (k + off) % 1;
         ctx.beginPath();
-        ctx.arc(p.x * g, p.y * g, g * (0.2 + kk * 1.4), 0, Math.PI * 2);
+        const mark = this.raised(p.x,p.y);
+        ctx.arc(mark.x * g, mark.y * g, g * (0.2 + kk * 1.4), 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
@@ -1234,6 +1308,55 @@ export class MapView {
     }
   }
 
+  // Keep the way back legible at the low camera angle. Only annotate
+  // discovered passages, and expand the sign when the party approaches.
+  drawCovilGuide(ctx,g) {
+    const { sector:s, map, isGM, tokens, me, table } = this.state;
+    const z=this.cam.z, u=z*g, level=covilLevel(s);
+    if (u<14 || this.tool!=='move' || this.drag || table?.fight) return;
+    const player = !isGM && tokens.find(t=>t.owner===me);
+    const hover = !this.hover && this.tileHover;
+    const seen = (x,y) => isGM || !(map.fog || map.dynamicLight) || map.revealed?.[x+','+y]===1;
+    const label = (x,y,text,dy) => {
+      const pt = this.raised(x+.5,y+.5);
+      upright(ctx,pt.x*g,pt.y*g,()=>{
+        ctx.scale(1/z,1/z);
+        ctx.font='700 12px "Barlow Condensed", sans-serif';
+        ctx.textBaseline='middle';
+        ctx.textAlign='center';
+        const w=Math.ceil(ctx.measureText(text).width)+12;
+        ctx.fillStyle='#101818ec';
+        ctx.fillRect(-w/2,dy-10,w,20);
+        ctx.fillStyle='#d5a255';
+        ctx.fillRect(-w/2,dy+9,w,1);
+        ctx.fillStyle='#ffe1a0';
+        ctx.fillText(text,0,dy);
+      });
+    };
+    let marked=false;
+    for(const d of [...s.ladders || [],...s.doors || []]) {
+      if (!seen(d.x,d.y) || this.underRoof(d.x,d.y)) continue;
+      const over = hover && hover.x===d.x && hover.y===d.y;
+      marked ||= over;
+      const near = player && Math.hypot(player.x-d.x,player.y-d.y)<3.6;
+      const arrow = d.level>level ? '▲' : d.level<level ? '▼' : '▶';
+      const text = over || near ? arrow+' '+(d.to || d.name) : arrow;
+      label(d.x,d.y,text,.38*u+14);
+    }
+    if (!hover || marked || u<24 || !seen(hover.x,hover.y)) return;
+    const {x,y}=hover;
+    if (x<0 || y<0 || x>=map.cols || y>=map.rows || this.underRoof(x,y) || s.tiles[y*map.cols+x]==='X') return;
+    const at=this.raised(x,y);
+    ctx.save();
+    ctx.strokeStyle='#e2ce8cb0';
+    ctx.lineWidth=1.5/z;
+    ctx.strokeRect((at.x+.04)*g,(at.y+.04)*g,g*.92,g*.92);
+    ctx.restore();
+    const h=tierAt(s,x,y);
+    const delta=player ? h-tierAt(s,player.x,player.y) : 0;
+    label(x,y,'ALT. '+h+(delta ? (delta>0?'  ↑':'  ↓')+Math.abs(delta) : ''),.38*u+14);
+  }
+
   // passages (doors, hatches, breaches) that lead to another floor or room:
   // a dark doorway with a warm rim and an arrow; the GM also sees where to
   drawDoors(ctx, g, isGM) {
@@ -1242,7 +1365,8 @@ export class MapView {
     ctx.save();
     for (const d of sec.doors || []) {
       if (this.underRoof(d.x,d.y)) continue;
-      const x = d.x * g, y = d.y * g, pulse = 0.55 + 0.25 * Math.sin(t / 420 + d.x);
+      const pt = this.raised(d.x,d.y);
+      const x = pt.x * g, y = pt.y * g, pulse = 0.55 + 0.25 * Math.sin(t / 420 + d.x);
       ctx.fillStyle = `rgba(242,193,78,${0.16 * pulse})`;
       ctx.fillRect(x + 1, y + 1, g - 2, g - 2);
       ctx.strokeStyle = `rgba(242,193,78,${0.85 * pulse + 0.1})`;
@@ -1258,7 +1382,7 @@ export class MapView {
       else if (d.level < here) { ctx.moveTo(cx - r, cy - r * 0.6); ctx.lineTo(cx + r, cy - r * 0.6); ctx.lineTo(cx, cy + r * 0.8); }
       else { ctx.moveTo(cx - r * 0.6, cy - r); ctx.lineTo(cx - r * 0.6, cy + r); ctx.lineTo(cx + r * 0.8, cy); }
       ctx.fill();
-      if (isGM) {
+      if (isGM && !this.world?.covil) {
         const fs = Math.max(g * 0.26, 11 / this.cam.z), text = '🚪 ' + (d.name ? d.name + ' → ' : '→ ') + d.to;
         ctx.font = `600 ${fs}px "Barlow Condensed", sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1278,7 +1402,8 @@ export class MapView {
       ctx.setLineDash([5 / this.cam.z, 4 / this.cam.z]);
       ctx.strokeStyle = '#7fd36b';
       ctx.lineWidth = 3 / this.cam.z;
-      ctx.strokeRect(p.x * g + 2, p.y * g + 2, g - 4, g - 4);
+      const mark = this.raised(p.x,p.y);
+      ctx.strokeRect(mark.x * g + 2, mark.y * g + 2, g - 4, g - 4);
     }
     ctx.restore();
     if (sec.doors?.length && t) this.animSeen = this.animSeen || 1;
@@ -1290,7 +1415,8 @@ export class MapView {
   // of the map only gets a flat dark fill.
   beamShade(ctx, shade, b, car, dark, g, W, H) {
     const at = this.glidePos(car.id) || car;
-    const hx = (at.x + car.size / 2) * g, hy = (at.y + car.size / 2) * g;
+    const pos = this.tokenAnchor(car,0,at);
+    const hx = pos.x * g, hy = pos.y * g;
     const half = (b.len + 2) * g, k = 8 / g;
     const n = Math.ceil(half * 2 * k);
     const c = this.beamCanvas ||= document.createElement('canvas');
@@ -1400,7 +1526,8 @@ export class MapView {
     for (const it of items) {
       if (it.x<view.left-2 || it.x>view.right+1 || it.y<view.top-2 || it.y>view.bottom+2) continue;
       if (this.underRoof(it.x,it.y)) continue;
-      const x = it.x * g, y = it.y * g;
+      const pos = this.raised(it.x,it.y);
+      const x = pos.x * g, y = pos.y * g;
       ctx.globalAlpha = it.found ? 1 : 0.55;
       if (it.found) {
         const glow = ctx.createRadialGradient(x+g/2,y+g/2,0,x+g/2,y+g/2,g*.68);
@@ -1437,7 +1564,8 @@ export class MapView {
         const w = ctx.measureText(l.text).width + fs * 0.6;
         const x = l.x * g, y = l.y * g + g / 2;
         if(this.world&&!this.world.labelFits(x/g,y/g,w*this.cam.z,fs*this.cam.z*1.4))continue;
-        upright(ctx,x,y,()=>{
+        const at = this.raised(x/g,y/g);
+        upright(ctx,at.x*g,at.y*g,()=>{
           ctx.fillStyle = 'rgba(20,17,13,0.82)';
           ctx.fillRect(0, -fs * 0.7, w, fs * 1.4);
           ctx.fillStyle = '#f2c14e';
@@ -1473,7 +1601,7 @@ export class MapView {
       ctx.restore();
     }
     if (isGM && this.state.sector.start) {
-      const { x, y } = this.state.sector.start;
+      const { x, y } = this.raised(this.state.sector.start.x,this.state.sector.start.y);
       ctx.strokeStyle = 'rgba(92,154,58,0.9)';
       ctx.lineWidth = 3 / this.cam.z;
       ctx.strokeRect(x * g + 2, (y - 1) * g + 2, g * 2 - 4, g * 3 - 4);

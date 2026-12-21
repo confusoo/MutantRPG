@@ -1,0 +1,7 @@
+; Terrain authoring project. Run the bake from the repository root.
+config_version=5
+[application]
+config/name="Mãe-Casco"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false

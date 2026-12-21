@@ -5,10 +5,10 @@ import { upright } from './volume.js';
 // the dock: get in, start the engine, refuel, run someone down, get out; the
 // GM's controls to bring a vehicle in, damage, repair and refuel it.
 // The rules are checked on the server (vehicles.js); this file only shows them.
-import { VEHICLES, rideOf, canGo, wear, isVehicleItem, beam } from './vehicles-data.js';
+import { VEHICLES, rideOf, canGo, wear, isVehicleItem, beam, besideVehicle } from './vehicles-data.js';
 import { vehicleCanvas, seatsFor, vehicleIcon, SIZE } from './vehicle-art.js';
 import { sfx, engineVoice, motionReduced } from './sfx.js';
-import { gap } from './tactics.js';
+import { gap, attackRange } from './tactics.js';
 
 const ICONS = new Map();
 const iconUrl = (kind) => {
@@ -414,7 +414,7 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
     const my = me();
     const ride = my && rideOf(toks, my);
     if (picked && !toks.some((t) => t.id === picked)) picked = null;
-    const near = my && !ride ? toks.filter((v) => v.veh && gap(my, v) <= 1) : [];
+    const near = my && !ride ? toks.filter((v) => v.veh && besideVehicle(S0.sector, my, v)) : [];
     const v = ride || toks.find((t) => t.id === picked && t.veh) || near[0] || null;
     const sheet = S0.sheets?.[S0.me];
     const parkable = !S0.isGM && sheet
@@ -438,7 +438,7 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
         if (driving && canGo(v)) row.push(btn('flee', '💨 Fugir', 'title="Escapar do perigo: Mover com o Bônus do veículo"'));
         if (d.motor) row.push(btn('refuel', '⛽ Birita', `title="Abastecer com 1 birita (você tem ${sheet?.res?.booze || 0})"`));
         row.push(btn('leave', '⇲ Descer'));
-      } else if (my && gap(my, v) <= 1 && !ride) {
+      } else if (near.includes(v)) {
         row.push(btn('board', s.riders.length ? '⇱ Embarcar' : '⇱ Embarcar e dirigir', s.riders.length >= s.seats ? 'disabled' : '', 'hot'));
         if (d.motor) row.push(btn('refuel', '⛽ Birita'));
         if (s.owner === S0.me) row.push(btn('stow', '🎒 Guardar'));
@@ -450,7 +450,9 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
       html += `<div class="vd-row">${row.join('')}</div>`;
       // in a conflict, at the wheel, on your turn: who you can hit
       if (driving && f && f.active === my.id && !f.pending && f.turn?.[my.id]?.action) {
-        const targets = toks.filter((o) => o.id !== v.id && !o.ride && !o.hidden && gap(v, o) <= 1 && (o.veh || f.turn?.[o.id]));
+        const targets = toks.filter((o) =>
+          o.id !== v.id && !o.ride && !o.hidden && gap(v, o) <= 1 &&
+          (o.veh || f.turn?.[o.id]) && !attackRange(S0.sector, v, o, f.scale).steep);
         html += `<div class="vd-row vd-targets"><span class="vd-hint">${targets.length ? (canGo(v) ? 'Atropelar (Agilidade + Mover + ' + s.bonus + ' do veículo):' : 'Ligue o motor para atropelar.') : 'Encoste em alguém para atropelar. Cada manobra anda o dobro.'}</span>${
           canGo(v) ? targets.map((o) => btn('ram', (o.veh ? '💥 Bater em ' : '🚗 ') + esc(o.label), `data-to="${o.id}" ${o.veh && o.veh.res > s.res ? 'disabled title="Resiliência maior que a sua"' : ''}`, 'hot')).join('') : ''
         }</div>`;
@@ -495,7 +497,7 @@ export function initVehicles({ $, esc, send, toast, getState, mapView: view, vie
     const act = b.dataset.act;
     const S0 = S();
     const my = me();
-    const v = (my && rideOf(S0.tokens, my)) || S0.tokens.find((t) => t.id === picked) || S0.tokens.find((t) => t.veh && my && gap(my, t) <= 1);
+    const v = (my && rideOf(S0.tokens, my)) || S0.tokens.find((t) => t.id === picked) || S0.tokens.find((t) => t.veh && my && besideVehicle(S0.sector, my, t));
     if (act === 'close') {
       picked = null;
       return render();

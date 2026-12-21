@@ -9,11 +9,12 @@ import { readFileSync, existsSync } from 'node:fs';
 // character with its own original pixel-art tile (public/tiles.js).
 
 import { arena } from './public/camp.js';
+import { isCovil } from './public/saurian-height.js';
 import { arkMap, residents, hatch } from './ark-map.js';
 import { blankSheet } from './sheet.js';
 import { LORE } from './zone-lore.js';
 import { beamCells, handBeam } from './public/vehicles-data.js';
-import { vehicleTerrain, checkMove, sightObjects, sight, lineOfSight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
+import { fits, blockedBy, vehicleTerrain, checkMove, sightObjects, sight, lineOfSight, openUp, reachable, effective, campGround, BLOCK, BREAKABLE } from './sector-rules.js';
 
 // The sector environments of the Zone (names as in the Brazilian edition's
 // "Criando a Zona" table). ruin/artifacts say what the environment usually has.
@@ -1155,7 +1156,7 @@ export function sectorMove(s, tok, x, y, isGM, tokens = [], step = false) {
   const n = moveLimit(s);
   s = layer(s, tokLevel(s, tok)); // the floor the token stands on
   const terrain = vehicleTerrain(effective(s.tiles, s.cols, s.walls, campGround(s)), s.cols, tokens, tok);
-  const r = checkMove(terrain, s.cols, s.rows, tok, x, y, step ? 1 : n);
+  const r = checkMove(terrain, s.cols, s.rows, tok, x, y, step ? 1 : n, s);
   return r.error ? { ...r, args: { n } } : r;
 }
 
@@ -1378,6 +1379,33 @@ export function volumes(s, level) {
   return out;
 }
 
+// ---------- stairs ----------
+// Where a stair square leads: the floor above or below with a stair at the
+// same spot (or one square off). A stairwell that goes both ways takes the
+// token on in the direction it was not coming from, up first.
+function stairsFrom(s, level, x, y, tok) {
+  const cols = s.cols, at = layer(s, level).tiles;
+  if (at?.[y * cols + x] !== 'L') return null;
+  const ways = [];
+  for (const to of [level + 1, level - 1]) {
+    if (!s.floors.some((f) => f.level === to)) continue;
+    const t = layer(s, to).tiles || '';
+    let best = null;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy, d = Math.abs(dx) + Math.abs(dy);
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= s.rows || t[ny * cols + nx] !== 'L') continue;
+        if (!best || d < best.d) best = { level: to, x: nx, y: ny, d };
+      }
+    if (best) ways.push(best);
+  }
+  if (ways.length > 1) {
+    const fresh = ways.filter((w) => w.level !== tok?.stairFrom);
+    return (fresh.length ? fresh : ways).sort((a, b) => a.d - b.d || b.level - a.level)[0];
+  }
+  return ways[0] || null;
+}
+
 // What one player gets to see of the sector system.
 export function sectorView(room, p, light = currentLight(room, p)) {
   const live = activeSector(room);
@@ -1411,6 +1439,19 @@ export function sectorView(room, p, light = currentLight(room, p)) {
       const name = (lv) => s.floors.find((f) => f.level === lv)?.name || '';
       out.sector.doors = live.links.flatMap((l) => [[l.a, l.b], [l.b, l.a]].filter(([e]) => e.level === level && (!seen || seen[e.x + ',' + e.y])).map(([e, t]) => ({ id: l.id, x: e.x, y: e.y, name: l.name || '', to: name(t.level), level: t.level, tx: t.x, ty: t.y })));
       if (!p.isGM) for (const d of out.sector.doors) { delete d.tx; delete d.ty; }
+    }
+    if (isCovil(s)) {
+      // The guide uses the same exits as the server. Keep undiscovered
+      // ladder coordinates out of the player's HUD.
+      const known = !p.isGM && (light || (lighting(room,level).fog && fogOf(room,live,level)));
+      out.sector.ladders = [];
+      for (let k=s.tiles.indexOf('L'); k>=0; k=s.tiles.indexOf('L',k+1)) {
+        const x=k%s.cols, y=Math.floor(k/s.cols);
+        if (known && known[x+','+y]!==1) continue;
+        if (out.sector.doors?.some(d=>d.x===x && d.y===y)) continue;
+        const way = stairsFrom(live,level,x,y);
+        if (way) out.sector.ladders.push({x,y,level:way.level,to:s.floors.find(f=>f.level===way.level).name});
+      }
     }
     // the GM: who stands on which floor (players take the stairs on their own)
     if (p.isGM && ownFloors(live))
@@ -1495,7 +1536,7 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
   function stockLocation(room,s) {
     const r = rng(Math.floor(Math.random()*2**32));
     const terrain = effective(s.tiles,s.cols,s.walls,campGround(s));
-    const walk = reachable(terrain,s.cols,s.rows,s.start,0);
+    const walk = reachable(terrain,s.cols,s.rows,s.start,0,s);
     const reserved = [...s.items,...(s.labels||[]),...(s.secrets||[]),...(s.details||[]),
       ...(s.buildings||[]),...Object.values(room.tokens).filter(t=>t.sector===s.id)];
     const clear = new Set();
@@ -1645,32 +1686,6 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     }
   }
 
-  // ---------- stairs ----------
-  // Where a stair square leads: the floor above or below with a stair at the
-  // same spot (or one square off). A stairwell that goes both ways takes the
-  // token on in the direction it was not coming from, up first.
-  function stairsFrom(s, level, x, y, tok) {
-    const cols = s.cols, at = layer(s, level).tiles;
-    if (at?.[y * cols + x] !== 'L') return null;
-    const ways = [];
-    for (const to of [level + 1, level - 1]) {
-      if (!s.floors.some((f) => f.level === to)) continue;
-      const t = layer(s, to).tiles || '';
-      let best = null;
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = x + dx, ny = y + dy, d = Math.abs(dx) + Math.abs(dy);
-          if (nx < 0 || ny < 0 || nx >= cols || ny >= s.rows || t[ny * cols + nx] !== 'L') continue;
-          if (!best || d < best.d) best = { level: to, x: nx, y: ny, d };
-        }
-      if (best) ways.push(best);
-    }
-    if (ways.length > 1) {
-      const fresh = ways.filter((w) => w.level !== tok?.stairFrom);
-      return (fresh.length ? fresh : ways).sort((a, b) => a.d - b.d || b.level - a.level)[0];
-    }
-    return ways[0] || null;
-  }
   // a passage (door, hatch, breach) the GM or the map links between two
   // squares, on any floors: stepping on one end takes that token to the other
   function linkFrom(s, level, x, y) {
@@ -1689,11 +1704,20 @@ export function registerSectorHandlers(on, { broadcast, addLog, uid, str, int, p
     // arrive on the stair, or the nearest free square next to it; through a
     // passage, next to its far end (standing on it would take you back)
     const there = layer(s, way.level);
-    const free = (k) => !Object.values(room.tokens).some((o) => o !== tok && (o.owner || o.handler || o.sector === s.id) && tokLevel(s, o) === way.level && k === o.x + ',' + o.y);
+    const covil = isCovil(there);
+    const occupants = Object.values(room.tokens).filter(o => o !== tok && (o.owner || o.handler || o.sector === s.id) && tokLevel(s,o) === way.level);
     const terrain = effective(there.tiles, s.cols, there.walls, campGround(there));
-    let open = [...reachable(terrain, s.cols, s.rows, way, 6).keys()].filter(free);
-    if (way.end) {
+    const landing = covil ? {...way, size:tok.size || 1} : way;
+    let open = [...reachable(terrain, s.cols, s.rows, landing, 6, there).keys()].filter(k => {
+      if (!covil) return !occupants.some(o => k === o.x+','+o.y);
+      const [x,y] = k.split(',').map(Number);
+      return fits(terrain,s.cols,s.rows,x,y,landing.size) && !blockedBy(occupants,tok,x,y);
+    });
+    // Clear the ladder for the next arrival. A single step back onto it
+    // returns this player without pulling the rest of the table along.
+    if (way.end || covil) {
       const ends = new Set((s.links || []).flatMap((l) => [l.a, l.b]).filter((e) => e.level === way.level).map((e) => e.x + ',' + e.y));
+      if (covil) ends.add(way.x+','+way.y);
       const off = open.filter((k) => !ends.has(k));
       if (off.length) open = off.sort((a, b) => { const [ax, ay] = a.split(',').map(Number), [bx, by] = b.split(',').map(Number); return Math.hypot(ax - way.x, ay - way.y) - Math.hypot(bx - way.x, by - way.y); });
     }

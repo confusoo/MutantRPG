@@ -1,3 +1,4 @@
+import { faceCamera } from './world3d/projection.js';
 import { iconSvg } from './tokens.js';
 import { weaponArt } from './field-art.js';
 import { portraitUrl } from './portraits.js';
@@ -37,18 +38,23 @@ export function battleView(view, dock, escape) {
     if (!view.cam || !a || !b || !view.c.clientWidth) return;
     if (a !== b) home ||= {...view.cam};
     else home = null;
+    // Frame both figures, including the drop to the far end of a shot.
+    const centre = t => view.world?.covil ? view.tokenAnchor(t,.55) : {x:t.x+t.size/2,y:t.y+t.size/2};
+    const start = centre(a), end = centre(b);
     const side = matchMedia('(max-height:500px)').matches;
     const w = view.c.clientWidth - (side ? dock.offsetWidth + 6 : 0);
     const h = view.c.clientHeight - (side ? 0 : dock.offsetHeight + 20);
     const inset = side ? 46 : 0;
-    const delta=view.world?.axes.project(a.x-b.x,a.y-b.y)||{x:a.x-b.x,y:a.y-b.y};
+    const dxGrid = view.world?.covil ? start.x-end.x : a.x-b.x;
+    const dyGrid = view.world?.covil ? start.y-end.y : a.y-b.y;
+    const delta=view.world?.axes.project(dxGrid,dyGrid)||{x:dxGrid,y:dyGrid};
     const z = Math.max(.22, Math.min(a === b ? Math.max(.75,view.cam.z) : Math.max(1.15, view.cam.z),
       (w-inset) / ((Math.abs(delta.x)+3)*view.g), h / ((Math.abs(delta.y)+4)*view.g)));
     const u = z * view.g;
     const dx=(w+inset-view.c.clientWidth)/2,dy=(h-view.c.clientHeight)/2+32;
     const offset=view.world?.axes.inverse(dx,dy)||{x:dx,y:dy};
-    glide({z, x:view.c.clientWidth/2+offset.x - (a.x+b.x+(a.size+b.size)/2)*u/2,
-      y:view.c.clientHeight/2+offset.y - (a.y+b.y+(a.size+b.size)/2)*u/2});
+    glide({z, x:view.c.clientWidth/2+offset.x - (start.x+end.x)*u/2,
+      y:view.c.clientHeight/2+offset.y - (start.y+end.y)*u/2});
   }
   function restore() {
     if (home) glide(home);
@@ -108,7 +114,10 @@ export function battleView(view, dock, escape) {
       const p = view.glidePos?.(t.id) || t;
       const max = s.attrs.str, hp = Math.max(0,max-s.dmg.str);
       ctx.save();
-      ctx.translate((p.x+t.size/2)*g,p.y*g);
+      if (view.world?.covil) {
+        const head = view.tokenAnchor(t,1.28,p);
+        faceCamera(ctx,head.x*g,head.y*g);
+      } else ctx.translate((p.x+t.size/2)*g,p.y*g);
       ctx.scale(1/z,1/z);
       const w = Math.min(50,z*g*t.size);
       ctx.fillStyle = '#101419';

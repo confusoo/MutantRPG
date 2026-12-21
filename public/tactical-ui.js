@@ -1,12 +1,14 @@
+import { faceCamera } from './world3d/projection.js';
 import { VEHICLES, canGo, sail } from './vehicles-data.js';
+import { canTraverse, tierAt, isCovil, heightAtCell } from './saurian-height.js';
 import { loadout, recap, say } from './combat-panel.js';
 import { battleView, weaponStrip } from './battle-view.js';
 // The turn dock and map overlays for a conflict: where you can walk, which
 // squares give cover, and the odds of each attack shown with the Mutant dice.
 // All rules are checked again on the server; this file only forecasts.
-import { vehicleTerrain, fits, reachable, blockedBy, effective, campGround, lineOfSight } from '/shared/sector-rules.js';
+import { vehicleTerrain, fits, reachable, blockedBy, effective, campGround, attackObstruction } from '/shared/sector-rules.js';
 import { weapon } from './combat-stats.js';
-import { budget, coverAt, coverSides, gap, range, modifier, odds } from './tactics.js';
+import { attackRange, elevationNote, budget, coverAt, coverSides, gap, modifier, odds } from './tactics.js';
 
 const BANDS = ['Braço', 'Perto', 'Curto', 'Longo'];
 const out = (s) =>
@@ -39,17 +41,19 @@ function pool(base, skill, gear) {
 }
 
 // One attack: why it is unavailable, or its chance and the dice that would be rolled.
-function forecast(s, b, d, kind, clear, guarding) {
+function forecast(s, b, aim, kind, blocked, guarding) {
   const shot = kind === 'shoot',
     tool = b.holds ? null : weapon(s, kind, b);
   const base = Math.max(0, s.attrs[shot ? 'agi' : 'str'] - s.dmg[shot ? 'agi' : 'str']),
-    skill = (s.skills[kind] || 0) + modifier(b, kind, d) - (guarding ? 2 : 0),
+    skill = (s.skills[kind] || 0) + modifier(b, kind, aim.d) + aim.bonus - (guarding ? 2 : 0),
     gear = tool?.bonus || 0;
-  const why = !clear
+  const why = blocked
     ? 'Sem linha de visão'
+    : !shot && aim.steep
+      ? 'Desnível acima de 1'
     : shot && (!tool || b.holds)
       ? 'Sem arma de tiro'
-      : d > ['arm', 'near', 'short', 'long'].indexOf(tool?.range || 'arm')
+      : aim.d > ['arm', 'near', 'short', 'long'].indexOf(tool?.range || 'arm')
         ? 'Fora de alcance'
         : shot && b.reload[tool.id]
           ? 'Arma descarregada'
@@ -61,10 +65,10 @@ function forecast(s, b, d, kind, clear, guarding) {
             : '';
   return { kind, why, pct: why ? 0 : Math.round(100 * odds(base, skill, gear)), base, skill, gear, tool };
 }
-function strike(f) {
+function strike(f, shifted) {
   const name = f.kind === 'shoot' ? say('Atirar','Fire') : f.tool ? say('Lutar','Melee') : say('Punho','Fist');
   const heat = f.pct >= 65 ? 'good' : f.pct >= 35 ? 'fair' : 'poor';
-  return `<button type="button" data-order="${f.kind}" class="tx-strike ${f.why ? '' : heat}" title="Tecla ${
+  return `<button type="button" data-order="${f.kind}" class="tx-strike ${f.why ? '' : heat}" title="Tecla ${shifted ? 'Shift+' : ''}${
     f.kind === 'shoot' ? 'E' : 'Q'
   }" ${
     f.why ? 'disabled' : ''
@@ -120,6 +124,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     turnKey,
     limit = 0,
     terrain = '',
+    walkingTiles = '',
     hover = null,
     pick = null,
     full = new Map(),
@@ -139,7 +144,7 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     banner.classList.add('show');
   }
   // the squares walked to reach a cell, from the actor outwards
-  function path(cell, fullMap = full, origin = body, tiles = terrain) {
+  function path(cell, fullMap = full, origin = body, tiles = isCovil(state.sector) ? walkingTiles : terrain) {
     const out = [];
     let [x, y] = cell.split(',').map(Number),
       n = fullMap.get(cell);
@@ -150,7 +155,9 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       const open = (a, b) => fits(tiles, cols, rows, a, b, origin.size);
       const next = STEPS.map(([dx, dy]) => [x + dx, y + dy])
         .filter(([a, b]) => fullMap.get(a + ',' + b) === n - 1 &&
-          (a === x || b === y || (open(a, y) && open(x, b))))
+          ((isCovil(state.sector) && VEHICLES[origin.veh?.kind]?.water) ||
+            ((a === x || b === y || (open(a, y) && open(x, b))) &&
+              canTraverse(state.sector, a, b, x, y, origin.size))))
         .sort(([a, b], [c, d]) => Math.hypot(a - origin.x, b - origin.y) - Math.hypot(c - origin.x, d - origin.y))[0];
       if (!next) break;
       [x, y] = next;
@@ -166,7 +173,12 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   function destinationCover(cell) {
     const [x, y] = cell.split(',').map(Number);
     const value = coverAt(terrain, state.map.cols, { x, y, size: actor.size });
-    return value ? 'Abrigo ' + value + ' disponível' : 'Exposto';
+    const cover = value ? 'Abrigo ' + value + ' disponível' : 'Exposto';
+    if (!isCovil(state.sector)) return cover;
+    const offset = Math.floor(body.size / 2);
+    const tier = (a,b) => tierAt(state.sector, a + offset, b + offset);
+    const delta = tier(x,y) - tier(body.x,body.y);
+    return delta ? (delta > 0 ? '↑' : '↓') + Math.abs(delta) + ' · ' + cover : cover;
   }
   function costOf(n, cell) {
     if (escapes(...cell.split(',').map(Number))) return { text: 'Tentar fugir', act: true, flee: true };
@@ -178,6 +190,16 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   }
   const sheetOf = (t) => (t.owner ? state.sheets[t.owner] : state.table.npc[t.id]);
   const title = (t) => e(t.label || sheetOf(t)?.name || 'Mutante');
+  // Use the same origin, terrain trace and height bonus when comparing a
+  // prospective move as when choosing a target for an immediate attack.
+  function chancesFrom(from, t, turn) {
+    const { sector, map, table: { fight } } = state;
+    const aim = attackRange(sector, from, t, fight.scale);
+    const blocked = attackObstruction(sector, terrain, map.cols, map.rows, from, t);
+    const both = ['fight', 'shoot'].map(kind =>
+      forecast(sheetOf(actor), turn, aim, kind, blocked, fight.turn[t.id].guarding));
+    return { ...aim, blocked, both, best: Math.max(...both.map(x => x.pct)) };
+  }
 
   let quick = {}, choosing=false, remote, expiry, previousPosition, publishTimer;
   function publish() {
@@ -194,6 +216,9 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     if (!state.isGM && (fog || dynamicLight) && !revealed?.[cell]) return say('Sem visibilidade','Not visible');
     if (!fits(terrain,cols,rows,x,y,actor.size)) return say('Terreno bloqueado','Blocked terrain');
     if (blockedBy(state.tokens,body,x,y)) return say('Casa ocupada','Occupied');
+    if (isCovil(state.sector) && !full.has(cell) && Math.max(Math.abs(x-body.x),Math.abs(y-body.y)) === 1 &&
+        !canTraverse(state.sector,body.x,body.y,x,y,body.size))
+      return say('Desnível · use a escada','Ledge · use the steps');
     if (escapes(x,y) && !state.table.fight.turn[actor.id].action) return say('Fuga exige uma ação','Escape needs an action');
     return say('Fora do alcance','Out of reach');
   }
@@ -203,7 +228,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     const unit = react || guard ? to : from;
     const name = t => t ? title(t) : 'Oponente';
     const reaction = to?.owner === S.me ? button('reaction', 'Mutação', { style: 'mut', key: 'mutate' }) : '';
-    const pair = '<header><b>' + name(from) + ' → ' + name(to) + '</b>' + reaction + '</header>';
+    const pair = '<header><b>' + name(from) + ' → ' + name(to) + '</b>' +
+      (q.altitude ? '<small>' + e(q.altitude) + '</small>' : '') + reaction + '</header>';
     if (!S.isGM && unit?.owner !== S.me) return pair + '<div class="tx-hint">Aguardando ' + name(unit) + '…</div>';
     let hint, actions;
     if (react) {
@@ -330,9 +356,10 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     limit = max;
     if (!max) moving = false;
     if (max) {
+      walkingTiles = body.veh ? terrain : vehicleTerrain(terrain, cols, S.tokens, body);
       full = sec && VEHICLES[body.veh?.kind]?.water
         ? sail(sec.tiles,cols,rows,body,max)
-        : reachable(body.veh ? terrain : vehicleTerrain(terrain, cols, S.tokens, body), cols, rows, body, max);
+        : reachable(walkingTiles, cols, rows, body, max, sec);
       reach = new Map(full);
       for (const [k, n] of reach) {
         const [x, y] = k.split(',').map(Number);
@@ -355,13 +382,13 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           .sort((a, b) => gap(actor, a) - gap(actor, b))
       : [];
     // the best chance against every possible target, shown over their heads
-    for (const t of choices) {
-      const d = range(gap(actor, t), f.scale);
-      const clear = !sec || lineOfSight(terrain, cols, rows, actor.x, actor.y, t.x, t.y);
-      const both = ['fight', 'shoot'].map(kind => forecast(s, b, d, kind, clear, f.turn[t.id].guarding));
-      chances.set(t.id, { d, clear, both, best: Math.max(...both.map((x) => x.pct)) });
-    }
+    for (const t of choices) chances.set(t.id, chancesFrom(actor, t, b));
     target = choices.find((t) => t.id === target?.id) || (!moving && choices.length === 1 ? choices[0] : null);
+    if (view.world?.covil && changed && mine && target) {
+      // The single eligible target is selected without a click. Frame both
+      // ends of the shot once the expanded attack panel has its final size.
+      queueMicrotask(() => { if (state === S && actor && target) battle.follow(actor,target); });
+    }
     if (!mine) {
       const label = moving ? (pick ? reach.get(pick)+' · '+costOf(reach.get(pick),pick).text : say('Planejando movimento','Planning movement')) :
         remote.command==='weapon' ? say('Escolhendo arma','Choosing weapon') : remote.target && target ? '→ '+title(target) : '';
@@ -404,13 +431,15 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       const n = gap(actor, target),
         o = chances.get(target.id);
       const cover = f.turn[target.id].cover;
+      const elevation = o.bonus ? `<strong class="tx-height ${o.bonus > 0 ? 'high' : 'low'}">${elevationNote(o)}</strong>` : '';
+      const sight = !o.blocked ? 'Visada livre' : isCovil(sec) ? o.blocked : 'Visada bloqueada';
       card =
         `<div class="tx-target"><span class="tx-target-name">${title(target)}<small>${n} ${
           n === 1 ? 'casa' : 'casas'
         } · ${BANDS[o.d]}${f.turn[target.id].guarding ? ' · Defesa −2' : ''}${cover ? ' · abrigo ' + cover : ''}</small></span>` +
-        o.both.map(strike).join('') +
+        o.both.map(f => strike(f, view.world?.covil)).join('') +
         '</div>' +
-        '<div class="tx-readout">Sucesso antes da defesa · '+(o.clear ? 'Visada livre' : 'Visada bloqueada')+
+        '<div class="tx-readout">'+elevation+'Sucesso antes da defesa · '+sight+
         (shot ? ' · Tiro '+(modifier(b,'shoot',o.d)>=0?'+':'')+modifier(b,'shoot',o.d)+' dados (distância e mira)' : '')+'</div>';
     }
     dock.innerHTML =
@@ -480,6 +509,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     if (ev.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('#game.mv-open, dialog[open]'))
       return;
     const k = ev.key.toLowerCase();
+    // Keep Q/E safe for rotating the island even when a target is selected.
+    if (view.world?.covil && (k === 'q' || k === 'e') && (!ev.shiftKey || ev.repeat)) return;
     if (choosing && k==='escape') { choosing=false; render(state); publish(); return; }
     if (actor.owner!==state.me && !state.isGM) return;
     if (moving && k === 'escape') {
@@ -568,6 +599,25 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   };
 
   // ---- drawing on the map, in world units (one square = 1) ----
+  // Keep the square coordinates for all legality checks. Only the drawing
+  // coordinates are lifted, so the same path works at all four camera angles.
+  function tile(x, y, size = 1) {
+    if (!view.world?.covil) return { x, y };
+    return view.raised(x,y,heightAtCell(state.sector,x+size/2,y+size/2));
+  }
+  function aimLine(ctx, a, b) {
+    const centre = t => view.world?.covil
+      ? view.tokenAnchor(t,.64,t.id && view.glidePos(t.id) || t)
+      : { x:t.x+t.size/2, y:t.y+t.size/2 };
+    const start = centre(a), end = centre(b);
+    ctx.moveTo(start.x,start.y);
+    ctx.lineTo(end.x,end.y);
+  }
+  function overhead(ctx, unit, t, text, fill) {
+    const at = view.world?.covil ? view.tokenAnchor(t,1.28,view.glidePos(t.id) || t)
+      : {x:t.x+t.size/2, y:t.y};
+    badge(ctx,unit,at.x,at.y,text,fill,-24);
+  }
   function shield(ctx, x, y, r, solid) {
     ctx.beginPath();
     ctx.moveTo(x, y - r);
@@ -585,14 +635,17 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
   }
   // shields on the sides of a square that touch solid scenery (full = rating 5+)
   function sides(ctx, x, y, size) {
+    const at = tile(x,y,size);
     for (const [dx, dy, n] of coverSides(terrain, state.map.cols, { x, y, size })) {
-      shield(ctx, x + size / 2 + dx * (size / 2 - 0.08), y + size / 2 + dy * (size / 2 - 0.08), 0.15, n >= 5);
+      shield(ctx, at.x + size / 2 + dx * (size / 2 - 0.08), at.y + size / 2 + dy * (size / 2 - 0.08), 0.15, n >= 5);
     }
   }
-  function badge(ctx, z, x, y, text, fill) {
+  function badge(ctx, z, x, y, text, fill, offset = 0) {
     ctx.save();
-    ctx.translate(x, y);
+    if (view.world?.covil) faceCamera(ctx,x,y);
+    else ctx.translate(x, y);
     ctx.scale(1 / z, 1 / z);
+    ctx.translate(0,offset);
     ctx.font = "700 17px 'Field Barlow', sans-serif";
     const w = ctx.measureText(text).width + 14;
     ctx.fillStyle = '#0c0d10ee';
@@ -652,7 +705,10 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
       const {cols, rows} = state.map;
       const tiles = state.sector ? effective(state.sector.tiles,cols,state.sector.walls,campGround(state.sector)) : '';
       const floor=vehicleTerrain(tiles,cols,state.tokens,from);
-      return path(to.x+','+to.y, reachable(floor,cols,rows,from,8), from, floor);
+      return path(to.x+','+to.y, reachable(floor,cols,rows,from,8,state.sector), from, floor);
+    },
+    get targetId() {
+      return !moving && target?.id;
     },
     get moving() {
       return moving && (state.isGM || actor?.owner===state.me);
@@ -703,7 +759,30 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
     // under the tokens: walking range, cover and the line of fire
     draw(ctx, g) {
       const area = state?.table?.fight?.area;
-      if (area) {
+      if (area && view.world?.covil) {
+        const {left,top,right,bottom}=area;
+        ctx.save();
+        ctx.scale(g,g);
+        ctx.strokeStyle='#ffae40';
+        ctx.lineWidth=.08;
+        ctx.beginPath();
+        function edge(x,y,dx,dy) {
+          const at=tile(x,y);
+          const cx=at.x+(1+dx)/2, cy=at.y+(1+dy)/2;
+          ctx.moveTo(cx-dy/2,cy+dx/2);
+          ctx.lineTo(cx+dy/2,cy-dx/2);
+        }
+        for (let x=left;x<right;x++) {
+          edge(x,top,0,-1);
+          edge(x,bottom-1,0,1);
+        }
+        for (let y=top;y<bottom;y++) {
+          edge(left,y,-1,0);
+          edge(right-1,y,1,0);
+        }
+        ctx.stroke();
+        ctx.restore();
+      } else if (area) {
         const { left, top, right, bottom } = area;
         ctx.save();
         ctx.scale(g, g);
@@ -734,7 +813,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         for (const [cell,n] of reach) {
           if (n>normal) continue;
           const [x,y]=cell.split(',').map(Number);
-          if (!escapes(x,y)) ctx.fillRect(x,y,1,1);
+          const at = tile(x,y);
+          if (!escapes(x,y)) ctx.fillRect(at.x,at.y,1,1);
         }
       }
       if (moving) {
@@ -743,7 +823,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           const flee = escapes(x, y);
           const far = n > normal || flee;
           ctx.fillStyle = flee ? '#ff653733' : far ? '#ffb53724' : '#fff7dc20';
-          ctx.fillRect(x, y, 1, 1);
+          const at = tile(x,y);
+          ctx.fillRect(at.x, at.y, 1, 1);
           // Draw the perimeter of each cost band once, leaving terrain visible.
           ctx.strokeStyle = flee ? '#ff8559' : far ? '#ffa535' : '#fff1cc';
           ctx.setLineDash(far ? [0.18,0.07] : []);
@@ -751,8 +832,9 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           ctx.beginPath();
           for (const [dx, dy] of [[1,0], [0,1], [-1,0], [0,-1]]) {
             const adjacent = reach.get((x + dx) + ',' + (y + dy));
-            if (adjacent && (flee || (!escapes(x + dx, y + dy) && (far || adjacent <= normal)))) continue;
-            const a = x + (1 + dx) / 2, b = y + (1 + dy) / 2;
+            const ledge = view.world?.covil && tierAt(state.sector,x,y)!==tierAt(state.sector,x+dx,y+dy);
+            if (!ledge && adjacent && (flee || (!escapes(x + dx, y + dy) && (far || adjacent <= normal)))) continue;
+            const a = at.x + (1 + dx) / 2, b = at.y + (1 + dy) / 2;
             ctx.moveTo(a - dy / 2, b + dx / 2);
             ctx.lineTo(a + dy / 2, b - dx / 2);
           }
@@ -768,7 +850,8 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           const [x,y] = hover.split(',').map(Number);
           ctx.strokeStyle='#ee6550';
           ctx.lineWidth=.06;
-          ctx.strokeRect(x+.08,y+.08,.84,.84);
+          const at = tile(x,y);
+          ctx.strokeRect(at.x+.08,at.y+.08,.84,.84);
         }
         const end = pick || hover;
         const n = end && reach.get(end);
@@ -776,24 +859,24 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           const far = n > normal,
             color = costOf(n, end).flee ? '#ff8559' : far ? '#ffa535' : '#fff1cc',
             o = body.size / 2;
-          const steps = path(end);
+          const steps = path(end).map(([x,y])=>tile(x,y,body.size));
           ctx.strokeStyle = color;
           ctx.lineWidth = 0.09;
           ctx.setLineDash([0.22,0.10]);
           if (!view.reducedMotion?.matches) ctx.lineDashOffset = -performance.now()/480;
           ctx.strokeStyle = '#91dbeb';
           ctx.beginPath();
-          steps.forEach(([x, y], i) => (i ? ctx.lineTo(x + o, y + o) : ctx.moveTo(x + o, y + o)));
+          steps.forEach(({x, y}, i) => (i ? ctx.lineTo(x + o, y + o) : ctx.moveTo(x + o, y + o)));
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.lineDashOffset = 0;
           ctx.fillStyle = color;
-          for (const [x, y] of steps.slice(1, -1)) {
+          for (const {x, y} of steps.slice(1, -1)) {
             ctx.beginPath();
             ctx.arc(x + o, y + o, 0.09, 0, Math.PI * 2);
             ctx.fill();
           }
-          const [x, y] = end.split(',').map(Number);
+          const {x,y} = steps.at(-1);
           ctx.strokeStyle = color;
           ctx.lineWidth = pick ? 0.1 : 0.06;
           ctx.strokeRect(x + 0.05, y + 0.05, body.size - 0.1, body.size - 0.1);
@@ -803,20 +886,23 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
           ctx.fill();
           ctx.save();
           ctx.globalAlpha = .48;
-          if (view.drawToken && !body.veh) {
+          if (!view.world?.covil && view.drawToken && !body.veh) {
             ctx.scale(1/g,1/g);
             view.drawToken({...actor,x,y,label:''},x*g,y*g,actor.size*g);
           } else {
-          ctx.translate(x,y);
-          ctx.scale(actor.size,actor.size);
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(.5,.28,.13,0,Math.PI*2);
-          ctx.fill();
-          ctx.beginPath();
-          ctx.moveTo(.22,.8);
-          ctx.quadraticCurveTo(.25,.12,.78,.8);
-          ctx.fill();
+            if (view.world?.covil) {
+              faceCamera(ctx,x+o,y+o);
+              ctx.translate(-o,-body.size);
+            } else ctx.translate(x,y);
+            ctx.scale(body.size,body.size);
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(.5,.28,.13,0,Math.PI*2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(.22,.8);
+            ctx.quadraticCurveTo(.25,.12,.78,.8);
+            ctx.fill();
           }
           ctx.restore();
         }
@@ -826,13 +912,16 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         ctx.strokeStyle = color;
         ctx.lineWidth = w;
         ctx.beginPath();
-        ctx.ellipse(t.x + t.size / 2, t.y + t.size * 0.86, t.size * 0.48, t.size * 0.2, 0, 0, Math.PI * 2);
+        if (view.world?.covil) {
+          const at = view.tokenAnchor(t,0,view.glidePos(t.id) || t);
+          ctx.arc(at.x,at.y,t.size*.48,0,Math.PI*2);
+        } else ctx.ellipse(t.x + t.size / 2, t.y + t.size * 0.86, t.size * 0.48, t.size * 0.2, 0, 0, Math.PI * 2);
         ctx.stroke();
       };
       ring(actor, '#d9b72b');
       if (target) {
         // crosshair brackets around the chosen enemy
-        const { x, y, size: z } = target,
+        const z = target.size, {x,y} = tile(target.x,target.y,z),
           k = 0.28 * z,
           p = 0.06;
         ctx.strokeStyle = '#ff6a3d';
@@ -851,11 +940,10 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         ctx.stroke();
         ring(target, '#c4572a', 0.1);
         ctx.setLineDash([0.16, 0.12]);
-        ctx.strokeStyle = chances.get(target.id)?.clear === false ? '#a82222' : '#e8dcc4';
+        ctx.strokeStyle = chances.get(target.id)?.blocked ? '#a82222' : '#e8dcc4';
         ctx.lineWidth = 0.05;
         ctx.beginPath();
-        ctx.moveTo(actor.x + actor.size / 2, actor.y + actor.size / 2);
-        ctx.lineTo(target.x + target.size / 2, target.y + target.size / 2);
+        aimLine(ctx,actor,target);
         ctx.stroke();
       }
       ctx.restore();
@@ -870,26 +958,21 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         n = end && reach.get(end);
       if (end && !n) {
         const [x,y]=end.split(',').map(Number);
-        badge(ctx,z*g,x+.5,y+.5,'× '+invalid(end),'#ff8559');
+        const at = tile(x,y);
+        badge(ctx,z*g,at.x+.5,at.y+.5,'× '+invalid(end),'#ff8559');
       }
       if (n) {
         const [x, y] = end.split(',').map(Number),
           c = costOf(n, end);
-        badge(ctx, z * g, x + actor.size / 2, y + actor.size + 20/(z*g), n + ' · ' + c.text.toUpperCase(),
-          c.flee ? '#ff8559' : c.act ? '#ffa535' : '#fff1cc');
+        const at = tile(x,y,body.size);
+        badge(ctx, z*g, at.x + body.size / 2, at.y + body.size * (view.world?.covil ? .5 : 1), n + ' · ' + c.text.toUpperCase(),
+          c.flee ? '#ff8559' : c.act ? '#ffa535' : '#fff1cc', view.world?.covil ? 22 + .36*body.size*z*g : 20);
         const fight = state.table.fight, turn = fight.turn[actor.id];
         if (!c.act && turn.action) {
           if (!previews.has(end)) {
             const from = { ...actor, x, y };
-            const { cols, rows } = state.map;
             const after = { ...turn, aim: 0, cover: 0 };
-            previews.set(end, choices.map(t => {
-              const d = range(gap(from, t), fight.scale);
-              const clear = !state.sector || lineOfSight(terrain, cols, rows, x, y, t.x, t.y);
-              const best = Math.max(...['fight', 'shoot'].map(kind =>
-                forecast(sheetOf(actor), after, d, kind, clear, fight.turn[t.id].guarding).pct));
-              return { t, best };
-            }));
+            previews.set(end, choices.map(t => ({ t, ...chancesFrom(from, t, after) })));
           }
           for (const { t, best } of previews.get(end)) {
             if (!best) continue;
@@ -897,11 +980,10 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
             ctx.strokeStyle='#fffae7ad';
             ctx.lineWidth=1.4/(z*g);
             ctx.beginPath();
-            ctx.moveTo(x+actor.size/2,y+actor.size/2);
-            ctx.lineTo(t.x+t.size/2,t.y+t.size/2);
+            aimLine(ctx,{x,y,size:actor.size},t);
             ctx.stroke();
             ctx.restore();
-            badge(ctx,z*g,t.x+t.size/2,t.y-24/(z*g),best+'%','#fff2d6');
+            overhead(ctx,z*g,t,best+'%','#fff2d6');
           }
         }
       }
@@ -911,11 +993,11 @@ export function initTactics({ mapView: view, send, e, toast, details }) {
         if (!o) continue;
         const text = o.best ? o.best + '%' : '—';
         const sel = target?.id === t.id;
-        badge(ctx, z * g, t.x + t.size / 2, t.y - 24/(z*g), text, sel ? heat(o.best) : '#e8dcc4');
+        overhead(ctx, z * g, t, text, sel ? heat(o.best) : '#e8dcc4');
       }
       const where = hover && moving ? null : actor;
       if (where && state.table.fight.turn[actor.id].cover)
-        badge(ctx, z * g, actor.x + actor.size / 2, actor.y - 24/(z*g), '⛨ ' + state.table.fight.turn[actor.id].cover, '#d9b72b');
+        overhead(ctx, z * g, actor, '⛨ ' + state.table.fight.turn[actor.id].cover, '#d9b72b');
       ctx.restore();
     },
   };

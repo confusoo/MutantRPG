@@ -1,3 +1,4 @@
+import { faceCamera } from './world3d/projection.js';
 import { debris, muzzleLight, atmosphere } from './battle-light.js';
 // Animations on the map for what the server already decided: the attack that
 // was just resolved (melee lunge and slash, or a shot flying across), and the
@@ -74,12 +75,17 @@ export class CombatFx {
     const t = this.view.state?.tokens.find((x) => x.id === id);
     if (!t) return null;
     const p = this.view.glidePos(id) || t;
-    return { t, x: p.x + t.size / 2, y: p.y + t.size / 2, s: t.size };
+    const cx = p.x + t.size/2, cy = p.y + t.size/2;
+    const flying = this.view.state.table?.aura?.[id] === 'fly';
+    const pos = this.view.world?.covil
+      ? this.view.tokenAnchor(t,(t.veh ? .32 : .64) + (flying ? FLY : 0),p)
+      : {x:cx,y:cy};
+    return { t, ...pos, cx, cy, s:t.size };
   }
   // where a square is on screen, from -1 (left) to 1 (right), to pan the sound
   pan(x,y) {
     const v = this.view;
-    const sx = v.project(x,y).x;
+    const sx = v.project(x,y,0).x;
     return (sx / Math.max(1, v.c.clientWidth)) * 2 - 1;
   }
   get pace() { return this.view.state?.table?.fight ? this.view.battleSpeed || 1 : 1; }
@@ -148,8 +154,10 @@ export class CombatFx {
     const A = this.tok(from),
       D = this.tok(last.to);
     if (!A || !D || A.t.hidden || D.t.hidden) return;
-    const vx = D.x - A.x,
-      vy = D.y - A.y,
+    // Movement and facing stay on the ground plane. The projectile, debris
+    // and hit text use the elevated screen positions from tok().
+    const vx = D.cx - A.cx,
+      vy = D.cy - A.cy,
       dist = Math.hypot(vx, vy) || 1,
       ux = vx / dist,
       uy = vy / dist;
@@ -306,7 +314,10 @@ export class CombatFx {
     const g = this.view.g;
     ctx.save();
     const lift = this.view.state?.table?.aura?.[D.t.id] === 'fly' ? FLY * D.s : 0;
-    ctx.translate(D.x, D.y - 0.6 * D.s - lift - ease.out(k) * 0.6);
+    if (this.view.world?.covil) {
+      faceCamera(ctx,D.x,D.y);
+      ctx.translate(0,-.8*D.s-ease.out(k)*.6);
+    } else ctx.translate(D.x, D.y - 0.6 * D.s - lift - ease.out(k) * 0.6);
     ctx.scale(1 / (z * g), 1 / (z * g));
     const pop = k < 0.12 ? 1 + (1 - k / 0.12) * 0.8 : 1;
     ctx.scale(pop, pop);

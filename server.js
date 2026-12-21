@@ -380,10 +380,9 @@ app.use('/vendor/addons', express.static(path.join(__dirname, 'node_modules/thre
 app.use('/vendor/three', express.static(path.join(__dirname, 'node_modules/three/build')));
 app.use(express.static(path.join(__dirname, 'public')));
 for (const f of ['sheet.js', 'items.js', 'sector-rules.js', 'salvage.js']) app.get('/shared/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, f)));
-// sector-rules.js imports the camp's props from ./public/camp.js
-app.get('/shared/public/relics.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/relics.js')));
-app.get('/shared/public/camp.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/camp.js')));
-app.get('/shared/public/hull.js', (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public/hull.js')));
+// Relative dependencies of /shared/sector-rules.js in the browser.
+for (const f of ['relics.js', 'camp.js', 'hull.js', 'saurian-height.js', 'covil-grid.js'])
+  app.get('/shared/public/' + f, (_req, res) => res.type('application/javascript').sendFile(path.join(__dirname, 'public', f)));
 // ----- rules book: the GM's own PDF, stored on this server only, GM-only access -----
 const BOOK_DIR = path.join(DATA_DIR, 'books');
 const bookPath = (code) => path.join(BOOK_DIR, `${code.replace(/[^A-Z0-9]/g, '')}.pdf`);

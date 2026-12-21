@@ -12,7 +12,10 @@ import { kit, Batch } from './batch.js';
 import { beam, wear, handBeam } from '../vehicles-data.js';
 import { actor, vehicle, soot, rust } from './models.js';
 import { updateForest, buildLand, allowed, disposeLayer, heightAt } from './land.js';
-import { projection, yaw, elevation, pitch } from './projection.js';
+import { projection, yaw, pitch } from './projection.js';
+import { isCovil, heightAtCell, footHeight, covilLevel } from '../saurian-height.js';
+import { emitInterior } from './covil-interior.js';
+import { CovilPrint } from './covil-print.js';
 import { upright } from './controls.js';
 import { iconById } from '../tokens.js';
 
@@ -22,7 +25,7 @@ export class World {
     this.view = view;
     this.turn = Number(localStorage.getItem('zone3d.turn')) & 3;
     this.angle = yaw(this.turn);
-    this.axes = projection(this.angle);
+    this.alignCamera();
     const auto = matchMedia('(max-width: 760px)').matches ? 'low' : 'high';
     const quality = localStorage.getItem('zone3d.quality');
     this.quality = ['low', 'medium', 'high', 'ultra'].includes(quality) ? quality : auto;
@@ -76,6 +79,34 @@ export class World {
     this.rigs = new Rigs(this);
     this.water = false;
   }
+  alignCamera() {
+    // At 45° yaw a 30° camera gives an exact two-across, one-down grid.
+    this.covil = isCovil(this.view.state?.sector);
+    this.axes = projection(this.angle, this.covil ? .5 : pitch);
+  }
+  loadCovil(name) {
+    this.covilAssets ??= new Set();
+    if (this.covilAssets.has(name)) return;
+    this.covilAssets.add(name);
+    loader().loadAsync('/assets3d/' + name + '.glb').then(({scene}) => {
+      if (this.dead) return this.freeModel(scene);
+      const hull = name === 'covil-hull';
+      scene.traverse(m => {
+        if (!m.isMesh) return;
+        const mat = m.material;
+        mat.roughness = .92;
+        mat.metalness = 0;
+        if (mat.map) {
+          mat.map.magFilter = T.NearestFilter;
+          mat.map.minFilter = T.NearestMipmapLinearFilter;
+        }
+        m.receiveShadow = m.castShadow = true;
+        this.paint.finish(mat, hull ? 'hull' : 'board');
+      });
+      this.heroes.set(name, scene);
+      this.refresh = this.view.dirty = true;
+    }).catch(err => console.warn('Covil', name, err));
+  }
   loadHeroes() {
     const needModels = this.view.state.sector?.camp && !this.modelsRequested;
     if (this.loading && !needModels) return;
@@ -115,6 +146,7 @@ export class World {
     model.traverse((m) => {
       if (m.isMesh) {
         m.geometry.dispose();
+        m.material.map?.dispose();
         m.material.dispose();
       }
     });
@@ -122,6 +154,7 @@ export class World {
   dispose() {
     this.dead = true;
     this.rigs.dispose();
+    this.print?.dispose();
     disposeLayer(this.scene);
     this.kit.dispose();
     this.paint.dispose();
@@ -151,7 +184,7 @@ export class World {
         this.angle = yaw(this.turn);
         this.tween = null;
       }
-      this.axes = projection(this.angle);
+      this.alignCamera();
       this.view.dirty = true;
     }
     if (this.rigs.actions.size) this.view.dirty = true;
@@ -171,11 +204,20 @@ export class World {
     const v = this.view,
       s = v.state;
     if (s.sector?.camp || station(s.sector)) this.loadHeroes();
+    if (this.covil !== isCovil(s.sector)) this.alignCamera();
+    const deck = 'covil-' + -covilLevel(s.sector);
+    if (this.covil) {
+      this.loadCovil(deck);
+      if (!covilLevel(s.sector)) this.loadCovil('covil-hull');
+    } else if (this.print) {
+      this.print.dispose();
+      this.print = null;
+    }
     if (this.prev === s && !this.refresh && this.bg === v.bg) return;
     this.prev = s;
     this.refresh = false;
     this.paint.sight(s);
-    const surfaceKey = [v.groundKey, s.map.cols, s.map.rows, v.g, JSON.stringify(s.map.placement)].join('|');
+    const surfaceKey = [this.covil && this.heroes.has(deck) ? deck : '', v.groundKey, s.map.cols, s.map.rows, v.g, JSON.stringify(s.map.placement)].join('|');
     if (this.surface && (surfaceKey !== this.surfaceKey || this.bg !== v.bg)) {
       disposeLayer(this.surface);
       this.surface = null;
@@ -201,7 +243,7 @@ export class World {
   // The foot cell keeps priority. A raised head or a vehicle can also be clicked.
   pick(w, spots = false) {
     const v = this.view;
-    const screen = v.project(w.x / v.g, w.y / v.g);
+    const screen = w.screen || v.project(w.x / v.g, w.y / v.g);
     this.ray.setFromCamera(
       { x: (screen.x / v.c.clientWidth) * 2 - 1, y: 1 - (screen.y / v.c.clientHeight) * 2 },
       this.camera,
@@ -231,10 +273,11 @@ export class World {
     const u = v.g * v.cam.z,
       x = (w / 2 - v.cam.x) / u,
       z = (h / 2 - v.cam.y) / u;
-    if (w !== this.width || h !== this.height) {
+    if (w !== this.width || h !== this.height || this.pixelMode !== this.covil) {
+      this.pixelMode = this.covil;
       this.width = w;
       this.height = h;
-      r.setPixelRatio(Math.min(this.dpr, devicePixelRatio));
+      r.setPixelRatio(this.covil ? 1 : Math.min(this.dpr, devicePixelRatio));
       r.setSize(w, h, false);
     }
     updateForest(this, u > (this.low ? 21 : 13), x, z, w / u, h / u);
@@ -243,12 +286,12 @@ export class World {
     cam.top = h / (2 * u);
     cam.bottom = -cam.top;
     cam.updateProjectionMatrix();
-    const span = Math.cos(elevation) * 1000;
-    cam.position.set(x + span * Math.sin(this.angle), pitch * 1000, z + span * Math.cos(this.angle));
+    const span = this.axes.lift * 1000;
+    cam.position.set(x + span * Math.sin(this.angle), this.axes.pitch * 1000, z + span * Math.cos(this.angle));
     cam.lookAt(x, 0, z);
     const night = !!v.night;
     const ark = (s.sector?.camp && !s.sector.floor) || station(s.sector);
-    this.sun.position.set(x - 26, ark ? 24 : 41, z + (ark ? -23 : 19));
+    this.sun.position.set(x - 26, ark || this.covil ? 24 : 41, z + (ark ? -23 : 19));
     this.sun.target.position.set(x, 0, z);
     const level = s.sector?.floors?.[s.sector.floor]?.level ?? 0;
     const [key, sky, ground, direct, ambient] = lightPalette(s.sector?.env, level, night);
@@ -257,21 +300,23 @@ export class World {
     this.hemi.color.set(sky);
     this.hemi.groundColor.set(ground);
     this.hemi.intensity = ambient;
-    r.shadowMap.enabled = !this.low && u > 30 && !this.paint.uniforms.restricted.value;
-    const lamps = night
+    r.shadowMap.enabled = !this.low && u > (this.covil ? 16 : 30) && !this.paint.uniforms.restricted.value;
+    const lamps = this.covil ? this.arkLamps.filter(([a,,b]) => allowed(s,a,b)) : night
       ? v.night.lights.filter((p) => allowed(s, p.x, p.y)).map((p) => [p.x, 1.08, p.y])
       : ark ? this.arkLamps.filter(([a,,b]) => allowed(s, Math.floor(a), Math.floor(b))) : [];
     const near = lamps.length
       ? lamps.map((p) => ({ p, d: (p[0] - x) ** 2 + (p[2] - z) ** 2 })).sort((a, b) => a.d - b.d)
       : [];
     this.lights.forEach((l, i) => {
-      l.intensity = near[i] ? (night ? 6 : 3.3) + (v.reducedMotion.matches ? 0 : 0.4 * Math.sin(now * 0.006 + i)) : 0;
+      l.color.set(near[i]?.p[3] ?? 0xff9a47);
+      l.intensity = near[i] ? (near[i].p[4] ?? (night ? 6 : 3.3)) + (v.reducedMotion.matches ? 0 : 0.4 * Math.sin(now * 0.006 + i)) : 0;
       if (near[i]) l.position.set(...near[i].p);
     });
-    // Station NPCs are stationed indoors. Keep exteriors visible until a
+    // Some residents live indoors. Keep exteriors visible until a
     // player enters, combat starts, or the GM chooses the cutaway.
+    const privateRoofs = station(s.sector) || this.covil;
     const eyes = s.tokens
-      .filter((t) => (s.isGM ? !t.ride && (!station(s.sector) || t.owner || s.table?.fight) : t.owner === s.me))
+      .filter((t) => (s.isGM ? !t.ride && (!privateRoofs || t.owner || s.table?.fight || (this.covil && t.id === v.walker.pilot)) : t.owner === s.me))
       .map((t) => {
         const p = v.glidePos(t.id, now) || t;
         return { x: p.x + t.size / 2, y: p.y + t.size / 2 };
@@ -294,9 +339,13 @@ export class World {
       ? Math.min(0.073, Math.max(0, (u - 6) * 0.004)) : 0;
     uniforms.elapsed.value = v.reducedMotion.matches ? 0 : now / 1000;
     uniforms.focusRadius.value = 0;
+    uniforms.targetPoint.value.w = 0;
+    const targetId = this.covil && (s.table?.fight?.pending?.to || v.tactics?.targetId);
     const a = this.actors;
     a.begin();
-    if (u > 12)
+    if (this.covil && level < 0 && u > 12)
+      emitInterior(s.sector, a, (x,z) => allowed(s,x,z), uniforms.elapsed.value, s.map.cols);
+    else if (u > 12)
       emit(s.sector, level, s.map.cols, a, (x, z) => allowed(s, x, z), uniforms.elapsed.value, this.low);
     this.rigs.begin();
     const draw = a.put.bind(a);
@@ -322,7 +371,7 @@ export class World {
     }
     for (const item of s.sector?.items || []) {
       if (!allowed(s, item.x, item.y) || v.underRoof(item.x, item.y)) continue;
-      a.at(item.x + 0.5, 0.03, item.y + 0.5, 0.58, 0.58, 0.58);
+      a.at(item.x + 0.5, heightAtCell(s.sector,item.x,item.y) + 0.03, item.y + 0.5, 0.58, 0.58, 0.58);
       findModel(draw, item.kind);
       draw('base', item.found ? 0xffbe44 : 0xad9360, 0, 0.005, 0, 1.31, 1, 1.31);
     }
@@ -333,25 +382,31 @@ export class World {
         size = t.size || 1;
       if (t.owner !== s.me && (!allowed(s, t.x, t.y) || v.underRoof(pos.x + size / 2, pos.y + size / 2)))
         continue;
-      if (s.isGM && station(s.sector) && this.roofs.some(({group,b}) =>
+      if (s.isGM && privateRoofs && this.roofs.some(({group,b}) =>
         group.visible && heightAt(b, Math.floor(pos.x)-b.x, Math.floor(pos.y)-b.y)>0)) continue;
       this.shown.add(t.id);
       const dragging = v.drag?.type === 'token' && v.drag.t.id === t.id;
       const o = dragging ? null : v.fx.offset(t.id, now);
-      const cx = (dragging ? v.drag.wx / v.g : pos.x + (o?.dx || 0)) + size / 2;
-      const cz = (dragging ? v.drag.wy / v.g : pos.y + (o?.dy || 0)) + size / 2;
-      const k = size * (t.scale || 1);
-      if (dragging || t.id === s.table?.fight?.active || (!uniforms.focusRadius.value && t.owner === s.me)) {
-        uniforms.focusPoint.value.set(cx, 0.54 * k, cz);
-        uniforms.focusRadius.value = 0.66 * k;
-      }
       const dead = s.table?.npc?.[t.id]?.defeated;
       const stair = !dragging && !dead && !v.reducedMotion.matches && stairPose(v.stairMotion, t, now);
       if (stair) v.dirty = true;
       else if (v.stairMotion?.id === t.id) v.stairMotion = null;
+      const ladder = stair && v.stairMotion.ladder;
+      const approach = ladder ? Math.min(1,stair.grip) : 0;
+      const cx = (dragging ? v.drag.wx / v.g : pos.x + (o?.dx || 0)) + size / 2
+        + (ladder ? (ladder.x-t.x)*approach : 0);
+      const cz = (dragging ? v.drag.wy / v.g : pos.y + (o?.dy || 0)) + size / 2
+        + (ladder ? (ladder.y-t.y)*approach : 0);
+      const k = size * (t.scale || 1);
+      const floor = dragging ? heightAtCell(s.sector,cx,cz) : footHeight(s.sector,pos,size);
+      if (t.id === targetId) uniforms.targetPoint.value.set(cx,floor+.54*k,cz,.84*k);
+      if (dragging || t.id === s.table?.fight?.active || (!uniforms.focusRadius.value && t.owner === s.me)) {
+        uniforms.focusPoint.value.set(cx, floor + 0.54 * k, cz);
+        uniforms.focusRadius.value = (this.covil ? .84 : .66) * k;
+      }
       const radius = k * (t.veh ? 0.36 : 0.183),
         height = k * (t.veh || dead ? 0.46 : 1.13),
-        lift = k * ((o?.lift || 0) + (stair?.lift || 0));
+        lift = floor + k * ((o?.lift || 0) + (stair?.lift || 0));
       this.picks.push({
         id: t.id,
         box: new T.Box3(
@@ -367,8 +422,8 @@ export class World {
           l.intensity = 32;
           l.distance = len;
           l.angle = half;
-          l.position.set(cx, 0.62 * k, cz);
-          l.target.position.set(cx + Math.cos(ang) * 4, 0, cz + Math.sin(ang) * 4);
+          l.position.set(cx, floor + 0.62 * k, cz);
+          l.target.position.set(cx + Math.cos(ang) * 4, floor, cz + Math.sin(ang) * 4);
         }
       }
       const walking = !dragging && !dead && !t.veh && p && p.k < 1;
@@ -376,7 +431,7 @@ export class World {
       const phase = dragged ? 2 * Math.PI * v.drag.distance / k
         : stair ? stair.phase : walking ? walkingPhase(p, k)
         : t.veh && p && !v.reducedMotion.matches ? (p.k + p.n) * Math.PI : 0;
-      a.at(cx, 0.012, cz, k, 1, k);
+      a.at(cx, floor + (this.covil ? 0.025 : 0.012), cz, k, 1, k);
       draw('shade', soot, 0, 0, 0, 0.79, 1, 0.65);
       const ring =
         s.table?.fight?.active === t.id || t.veh?.riders?.includes(s.table?.fight?.active)
@@ -392,7 +447,7 @@ export class World {
       if (o?.glow) draw('base', 0xb7f875, 0, 0.02, 0, 1.12, 1, 1.12);
       a.at(
         cx,
-        dead ? 0.219 * k : 0.024 + lift,
+        dead ? floor + 0.219 * k : 0.024 + lift,
         cz,
         k,
         k,
@@ -457,7 +512,7 @@ export class World {
       if (!allowed(s, x, z) || v.underRoof(x, z)) return false;
       const size = t.size,
         scale = run ? size : Math.max(0.001, size * (1 - progress));
-      a.at(x + size / 2, run ? 0.03 : progress, z + size / 2, scale, scale, scale, facing[t.dir]);
+      a.at(x + size / 2, heightAtCell(s.sector,x+size/2,z+size/2) + (run ? 0.03 : progress), z + size / 2, scale, scale, scale, facing[t.dir]);
       const phase = run ? elapsed * 0.036 : 0;
       if (!this.rigs.pose(t, a.root, phase, now, false, { alpha: 1 - progress }))
         actor(draw, t.icon || 'human', iconById[t.icon]?.color || rust, 0.48 * Math.sin(phase), 0);
@@ -466,7 +521,10 @@ export class World {
     });
     this.rigs.end(now);
     a.finish();
-    r.render(scene, cam);
+    if (this.covil) {
+      this.print ??= new CovilPrint();
+      this.print.render(r,scene,cam,w,h,u,this.low,level===0,uniforms);
+    } else r.render(scene, cam);
   }
   nearCamera(x, y, k) {
     const p = this.view.project(x, y),
@@ -490,12 +548,13 @@ export class World {
     this.labels.push(rect);
     return true;
   }
-  badge(ctx, t, x, y) {
+  badge(ctx, t, x, y, lift) {
     if (!this.shown?.has(t.id)) return;
     const { state: s, g, cam } = this.view,
       w = g * t.size;
     ctx.save();
-    ctx.translate(x + w / 2, y + w / 2);
+    const center = this.view.raised((x+w/2)/g,(y+w/2)/g,lift);
+    ctx.translate(center.x*g,center.y*g);
     if (g * cam.z >= 19 && t.label)
       upright(ctx, 0, 0, () => {
         const name = s.table?.npc?.[t.id]?.defeated ? 'Derrotado' : (t.hidden ? '◌ ' : '') + t.label;

@@ -1,5 +1,7 @@
 import { recap } from './combat-panel.js';
 import { initTactics } from './tactical-ui.js';
+import { attackRange, elevationNote } from './tactics.js';
+import { isCovil } from './saurian-height.js';
 import { relics, nextRelic } from './relics.js';
 import { dieFace } from './die-face.js';
 import { arena, events } from './camp.js';
@@ -336,7 +338,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
         react = q.step === 'react',
         actor = react || guard ? q.to : q.from,
         d = guard ? q.defense : q.attack;
-      let body = pair(q.from, q.to);
+      let body = pair(q.from, q.to) + (q.altitude ? note(e(q.altitude)) : '');
       if (!own(actor)) body += note('Aguardando ' + title(actor) + '…');
       else if (react)
         body +=
@@ -399,7 +401,11 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
       const options = choices(
         targets,
         (x) => x.id,
-        (x) => x.name,
+        (x) => {
+          if (!t || !isCovil(S.sector)) return x.name;
+          const aim = attackRange(S.sector, t, coords(x.id), f.scale);
+          return [x.name, elevationNote(aim), aim.steep && 'Sem corpo a corpo'].filter(Boolean).join(' · ');
+        },
       );
       h += box(
         'Vez de ' + title(k),
@@ -416,6 +422,7 @@ export function initMesa({ $, esc: e, send, toast, showTab, mapView, viewCenterC
             : turn.action
               ? group(
                   sel('to', 'Alvo', options, selected, true),
+                  isCovil(S.sector) ? note('Atacar de cima dá +1 dado. De baixo, −1. Com três ou mais níveis de diferença, o ajuste dobra. Corpo a corpo exige no máximo um nível de desnível.') : '',
                   row(b('Lutar', 'attack', { kind: 'fight' }, 'hot'), b('Atirar', 'attack', { kind: 'shoot' })),
                 )
               : '') +

@@ -549,6 +549,12 @@ header .tx-btn svg { width: 16px; height: 16px; }
 #tactics .tx-die { width:10px; height:10px; border-radius:1px }
 #tactics .tx-die:after { inset:3px }
 #tactics .tx-readout { padding:1px 0 4px; color:#c9c4b8; font-weight:500 }
+#tactics .tx-height {
+  flex:none; font-weight:700; font-variant-numeric:tabular-nums;
+  padding:2px 6px; border-left:3px solid currentColor;
+}
+#tactics .tx-height.high { color:#b5ed9c; background:#344c2999 }
+#tactics .tx-height.low { color:#ffac84; background:#5a2c2299 }
 #tactics .order-print {
   display:block; width:24px; height:24px; flex:none;
   background:url('/art/orders.webp') no-repeat 0 0/400% 400%;

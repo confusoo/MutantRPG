@@ -18,7 +18,8 @@ import {
 } from './mesa-core.js';
 import { check } from './checks.js';
 import { commerce } from './trading.js';
-import { conflict, settleFight } from './conflict.js';
+import { conflict, settleFight, aimAt } from './conflict.js';
+import { isCovil } from './public/saurian-height.js';
 import {
   origins,
   startingBuild,
@@ -88,8 +89,10 @@ function cast(r, p, z) {
   if (f && targeted) {
     const t = Object.values(r.tokens).find(t => t.owner ? t.owner === z.to : t.id === z.to);
     fail(t && f.turn[t.id] && tokenVisible(r, t, p), 'Selecione um participante visível.');
-    if (['Mordida', 'Garras', 'Espinhos', 'Transferir trauma', 'Absorver atributo'].includes(effect))
-      fail(gap(actor, t) <= 1, 'Aproxime-se do alvo.');
+    const touch = ['Mordida', 'Garras', 'Espinhos', 'Transferir trauma', 'Absorver atributo'].includes(effect);
+    if (touch) fail(gap(actor, t) <= 1, 'Aproxime-se do alvo.');
+    if (isCovil(activeSector(r)) && (touch || trauma || effect === 'Emitir podridão'))
+      aimAt(r, p, actor, t, touch ? 'fight' : 'shoot');
   }
   let result = manualPowers.has(effect) ? ' • Resolver com o Mestre (p. ' + card[1] + ')' : '';
   if (defense) {
