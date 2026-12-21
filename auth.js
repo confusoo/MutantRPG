@@ -87,5 +87,5 @@ export function createAuth(env = process.env) {
     res.status(401).json({ error: 'Log in first.' });
   }
 
-  return { enabled, routes, guard, allowSocket: (req, cb) => cb(null, loggedIn(req)) };
+  return { enabled, routes, guard, loggedIn, allowSocket: (req, cb) => cb(null, loggedIn(req)) };
 }
